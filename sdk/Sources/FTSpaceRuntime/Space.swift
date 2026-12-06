@@ -77,10 +77,7 @@ import Glibc
 
     /// Forgets the connection and everything on it (the tests, between cases).
     package func reset() {
-        source?.cancel()
-        source = nil
-        if let c = conn { fts_disconnect(c) }
-        conn = nil
+        drop()
         nextId = 1
         freeIds = []
         freedThisCommit = []
@@ -202,11 +199,23 @@ import Glibc
     private func hungUp() { failed("the shared space hung up") }
 
     private func failed(_ why: String) {
-        source?.cancel()
-        source = nil
-        if let c = conn { fts_disconnect(c) }
-        conn = nil
+        drop()
         onHangUp(why)
+    }
+
+    /// Ends the connection. Its socket closes once the read source is cancelled: libdispatch
+    /// needs the descriptor until then, or a socket opened meanwhile, given the same number,
+    /// never hears from its own source.
+    private func drop() {
+        guard let c = conn else { return }
+        conn = nil
+        if let s = source {
+            s.setCancelHandler { fts_disconnect(c) }
+            s.cancel()
+        } else {
+            fts_disconnect(c)
+        }
+        source = nil
     }
 }
 
