@@ -39,8 +39,19 @@ let glassGap = 0.002
         let handler: _AnyGesture
         let start: Point3D
         let entity: AnyObject?
-        /// Nil once what it was on has gone: the drag ends there, with nothing more told.
-        let at: (ft_ev_event) -> Point3D?
+        /// Where a later event is, nil once what it was on has gone (the drag ends there, with
+        /// nothing more told). None for a layer's: it follows `start` by the event's translation,
+        /// since a view that grows while dragged makes its layer again under the drag.
+        let point: ((ft_ev_event) -> Point3D?)?
+
+        func at(_ e: ft_ev_event) -> Point3D? {
+            if let point { return point(e) }
+            var e = e
+            let t = withUnsafeBytes(of: &e.translation) { Array($0.bindMemory(to: Float.self)) }
+            // scene space is metres, y up; a window's points are y down
+            return Point3D(x: start.x + Double(t[0]) * pointsPerMeter, y: start.y - Double(t[1]) * pointsPerMeter,
+                           z: start.z + Double(t[2]) * pointsPerMeter)
+        }
     }
 
     package init(spec: SceneSpec, scene: UInt32) {
@@ -215,7 +226,7 @@ let glassGap = 0.002
         default: break
         }
         let tap = Int(e.kind) == Int(FT_TAP.rawValue)
-        let candidates: [(handler: _AnyGesture, at: (ft_ev_event) -> Point3D?, entity: AnyObject?)]
+        let candidates: [(handler: _AnyGesture, at: (ft_ev_event) -> Point3D?, entity: AnyObject?, later: ((ft_ev_event) -> Point3D?)?)]
         let object = Space.shared.object(e.entity)
         if let layer = object as? LiveLayer {
             guard let p = layer.point(local) else { return }
@@ -223,29 +234,24 @@ let glassGap = 0.002
                 .sorted { $0.element.depth != $1.element.depth ? $0.element.depth > $1.element.depth : $0.offset < $1.offset }
             candidates = hit.flatMap { t in
                 t.element.handlers.map { h in
-                    (h, { [weak layer] (ev: ft_ev_event) -> Point3D? in
-                        var ev = ev
-                        let l = withUnsafeBytes(of: &ev.local) { Array($0.bindMemory(to: Float.self)) }
-                        guard let p = layer?.point(l) else { return nil }
-                        return Point3D(x: Double(p.x) - Double(t.element.rect.minX), y: Double(p.y) - Double(t.element.rect.minY), z: 0)
-                    }, nil as AnyObject?)
+                    (h, { _ in Point3D(x: Double(p.x) - Double(t.element.rect.minX), y: Double(p.y) - Double(t.element.rect.minY), z: 0) },
+                     nil as AnyObject?, nil)
                 }
             }
         } else if let object, let h = hosts.first(where: { $0.host.owns(object) }), let p = placements[ObjectIdentifier(h.host)] {
-            candidates = h.gestures.map { g in
-                (g, { (ev: ft_ev_event) -> Point3D? in
-                    var ev = ev
-                    let s = withUnsafeBytes(of: &ev.point) { Array($0.bindMemory(to: Float.self)) }
-                    return p.local(scene: SIMD3(s[0], s[1], s[2]))
-                }, object as AnyObject?)
+            let at = { (ev: ft_ev_event) -> Point3D? in
+                var ev = ev
+                let s = withUnsafeBytes(of: &ev.point) { Array($0.bindMemory(to: Float.self)) }
+                return p.local(scene: SIMD3(s[0], s[1], s[2]))
             }
+            candidates = h.gestures.map { g in (g, at, object as AnyObject?, at) }
         } else {
             return
         }
         for c in candidates {
             guard let at = c.at(e) else { continue }
             if c.handler.handle(_GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)) {
-                if !tap { drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, at: c.at) }
+                if !tap { drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later) }
                 return
             }
         }

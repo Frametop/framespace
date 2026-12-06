@@ -107,7 +107,7 @@ bool World::Close(uint64_t app, uint32_t scene) {
     while (!stack.empty()) {
         const App::Entity &e = a->entities_.at(stack.back());
         stack.pop_back();
-        a->gone_.insert(e.id);
+        a->gone_[e.id] = scene;
         stack.insert(stack.end(), e.children.begin(), e.children.end());
     }
     for (uint32_t r : std::vector<uint32_t>(a->scenes_[scene].roots)) a->Drop(a->entities_.at(r));

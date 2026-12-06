@@ -1,5 +1,5 @@
 // Taps and drags on a window's 2D layers: a drag whose layer went (made again at a new size)
-// ends there instead of reading the freed layer; a gesture only for entities leaves the view it's
+// goes on by how far it moved, to its end, without reading the freed layer; a gesture only for entities leaves the view it's
 // on untappable; and an attachment that draws the same still runs this build's handlers.
 import CFTSpace
 import XCTest
@@ -9,6 +9,7 @@ import XCTest
 
 @MainActor private final class Seen {
     static var values: [Int] = []
+    static var locations: [CGPoint] = []
 }
 
 /// Wider once dragged: its layer (out in front, so a layer of its own) is made again.
@@ -16,9 +17,13 @@ private struct Grows: View {
     @State private var wide = false
     var body: some View {
         Color.red.frame(width: wide ? 300 : 200, height: 100)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { _ in
+            .gesture(DragGesture(minimumDistance: 0).onChanged {
                 Seen.values.append(1)
+                Seen.locations.append($0.location)
                 wide = true
+            }.onEnded {
+                Seen.values.append(-1)
+                Seen.locations.append($0.location)
             })
             .offset(z: 10)
     }
@@ -63,6 +68,7 @@ final class WindowTests: XCTestCase {
             RealitySync.shared.reset()
             Space.shared.reset()
             Seen.values = []
+            Seen.locations = []
         }
     }
 
@@ -102,7 +108,7 @@ final class WindowTests: XCTestCase {
         return e
     }
 
-    func testADragWhoseLayerWentEnds() {
+    func testADragWhoseLayerWentGoesOn() {
         MainActor.assumeIsolated {
             var (fake, sent) = open(WindowGroup(id: "w") { Grows() }) { !targets($0).isEmpty }
             let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
@@ -116,10 +122,20 @@ final class WindowTests: XCTestCase {
                 return sent.contains { $0.is(FT_ENTITY_GONE) && $0.read(ft_id.self).id == layer }
             }
             XCTAssertTrue(sent.contains { $0.is(FT_ENTITY_GONE) && $0.read(ft_id.self).id == layer }, "the old layer went")
-            fake.send(FT_EV_EVENT, event(FT_DRAG_CHANGE, scene: scene, entity: layer, gesture: 7))
-            fake.send(FT_EV_EVENT, event(FT_DRAG_END, scene: scene, entity: layer, gesture: 7))
-            spin { false }
-            XCTAssertEqual(Seen.values.count, 1, "nothing more from a drag on a layer that's gone")
+            // 1 cm right and 5 mm down in the scene a step: 10 points right, 5 down
+            for k in 1...5 {
+                var change = event(FT_DRAG_CHANGE, scene: scene, entity: layer, gesture: 7)
+                change.translation = (0.01 * Float(k), -0.005 * Float(k), 0)
+                fake.send(FT_EV_EVENT, change)
+            }
+            var end = event(FT_DRAG_END, scene: scene, entity: layer, gesture: 7)
+            end.translation = (0.05, -0.025, 0)
+            fake.send(FT_EV_EVENT, end)
+            spin { Seen.values.last == -1 }
+            XCTAssertEqual(Seen.values, [1, 1, 1, 1, 1, 1, -1], "every change told, then the end")
+            guard let start = Seen.locations.first, let last = Seen.locations.last else { return }
+            XCTAssertEqual(last.x - start.x, 50, accuracy: 0.01)
+            XCTAssertEqual(last.y - start.y, 25, accuracy: 0.01)
         }
     }
 

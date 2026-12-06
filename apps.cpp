@@ -107,15 +107,15 @@ void Listener::Tick() {
     for (;;) {
         const int fd = accept4(listen_, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (fd < 0) break;
-        if (conns_.size() >= kMaxApps) {   // each may hold FT_MAX_BYTES: so many and no more
-            std::fprintf(stderr, "space: %d apps already, no more\n", kMaxApps);
-            close(fd);
-            continue;
-        }
         // only this user's programs: the socket is abstract, so anyone on the machine could connect
         ucred cred{};
         socklen_t cl = sizeof cred;
         if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &cl) != 0 || cred.uid != getuid()) {
+            close(fd);
+            continue;
+        }
+        if (conns_.size() >= kMaxApps) {   // each may hold FT_MAX_BYTES: so many and no more
+            std::fprintf(stderr, "space: %d apps already, no more\n", kMaxApps);
             close(fd);
             continue;
         }

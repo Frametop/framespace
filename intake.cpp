@@ -43,8 +43,9 @@ class Mapped {
 public:
     Mapped(int fd, size_t want) {
         struct stat st;
-        if (fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && size_t(st.st_size) >= want && want > 0 &&
-            (fcntl(fd, F_GET_SEALS) & kSeals) == kSeals) {
+        const int seals = fd >= 0 ? fcntl(fd, F_GET_SEALS) : -1;   // -1 for a file that can't be sealed at all
+        if (seals >= 0 && (seals & kSeals) == kSeals && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+            size_t(st.st_size) >= want && want > 0) {
             void *p = mmap(nullptr, want, PROT_READ, MAP_PRIVATE, fd, 0);
             if (p != MAP_FAILED) data_ = p, size_ = want;
         }
@@ -283,6 +284,8 @@ std::string App::Apply(const Pending &p) {
             ft_id s;
             std::memcpy(&s, b, sizeof s);
             closed_.erase(s.id);
+            for (auto g = gone_.begin(); g != gone_.end();)   // it has heard: their ids are free again
+                g = g->second == s.id ? gone_.erase(g) : std::next(g);
             auto it = scenes_.find(s.id);
             if (it == scenes_.end()) return "";   // the viewer may have closed it already
             for (uint32_t r : std::vector<uint32_t>(it->second.roots)) Drop(entities_.at(r));
@@ -311,10 +314,19 @@ std::string App::Apply(const Pending &p) {
             ft_entity e;
             std::memcpy(&e, b, sizeof e);
             if (e.id && closed_.count(e.scene)) {   // into a scene the viewer closed: gone with it
-                if (entities_.count(e.id)) Drop(entities_.at(e.id));
+                if (entities_.count(e.id)) {   // with what's under it, each held until it's taken back
+                    std::vector<uint32_t> stack{e.id};
+                    while (!stack.empty()) {
+                        const Entity &n = entities_.at(stack.back());
+                        stack.pop_back();
+                        gone_[n.id] = e.scene;
+                        stack.insert(stack.end(), n.children.begin(), n.children.end());
+                    }
+                    Drop(entities_.at(e.id));
+                }
                 // an id it's yet to take back still counts: it holds its place until then
                 else if (!gone_.count(e.id) && entities_.size() + gone_.size() >= FT_MAX_ENTITIES) return "too many entities";
-                gone_.insert(e.id);
+                gone_[e.id] = e.scene;
                 return "";
             }
             if (!e.id || !scenes_.count(e.scene)) return "ENTITY " + std::to_string(e.id) + ": 0, or no scene " + std::to_string(e.scene);
@@ -323,8 +335,8 @@ std::string App::Apply(const Pending &p) {
             auto it = entities_.find(e.id);
             if (e.parent && Depth(e.parent) + (it == entities_.end() ? 1 : Height(e.id)) > kMaxDepth)
                 return "ENTITY " + std::to_string(e.id) + ": more than " + std::to_string(kMaxDepth) + " deep";
-            if (it == entities_.end()) {
-                if (entities_.size() + gone_.size() >= FT_MAX_ENTITIES) return "too many entities";
+            if (it == entities_.end()) {   // an id held for a closed scene, taken back here, keeps its place
+                if (!gone_.count(e.id) && entities_.size() + gone_.size() >= FT_MAX_ENTITIES) return "too many entities";
                 Entity n;
                 n.id = e.id, n.scene = e.scene, n.parent = e.parent, n.name = Text(e.name, sizeof e.name);
                 entities_[e.id] = std::move(n);

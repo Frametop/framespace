@@ -1,10 +1,11 @@
 // ft-space's apps, from libftspace's calls to what the server draws and can hit (world.h,
 // apps.h, ftspace.h): a client and the server's core over a socket pair, a GPU that only counts.
 // Covers commits applied together, the scene graph's transforms, opacity and enabling,
-// re-parenting, input targets, every refusal an app can earn (an unsealed memfd among them),
-// the limits (every entity in one commit, ids held for closed scenes), transforms past a float,
-// what's told waiting while the socket is full, names kept to a line, and everything going when
-// the app hangs up.
+// re-parenting, input targets, every refusal an app can earn (an unsealed memfd and a file that
+// can't be sealed among them), the limits (every entity in one commit, ids held for closed scenes,
+// also under one moved into one, and apps at once), transforms past a float, faces on a turned
+// scene's box still drawn, what's told waiting while the socket is full, names kept to a line,
+// and everything going when the app hangs up.
 #include "../apps.h"
 #include "../world.h"
 
@@ -14,14 +15,17 @@ extern "C" {
 
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <atomic>
 #include <mutex>
 #include <cmath>
 #include <cstdio>
+#include <cstddef>
 #include <cstring>
 #include <thread>
+#include <vector>
 
 static int failures = 0;
 #define CHECK(c)                                                    \
@@ -245,6 +249,23 @@ static void TestLateAfterClose() {
 }
 
 // One refusal: what the app sent, and the words the reason has.
+// A 4x4 texture whose pixels are in `fd`, sent past libftspace (which seals its own); `fd` closed.
+static void SendTexture(fts_conn *c, int fd) {
+    struct ft_texture t{1, 4, 4, FT_RGBA8_SRGB};
+    ft_head h{FT_TEXTURE, 0, sizeof t};
+    uint8_t buf[sizeof h + sizeof t];
+    std::memcpy(buf, &h, sizeof h), std::memcpy(buf + sizeof h, &t, sizeof t);
+    iovec iov{buf, sizeof buf};
+    alignas(cmsghdr) char ctl[CMSG_SPACE(sizeof(int))] = {};
+    msghdr m{};
+    m.msg_iov = &iov, m.msg_iovlen = 1, m.msg_control = ctl, m.msg_controllen = sizeof ctl;
+    cmsghdr *cm = CMSG_FIRSTHDR(&m);
+    cm->cmsg_level = SOL_SOCKET, cm->cmsg_type = SCM_RIGHTS, cm->cmsg_len = CMSG_LEN(sizeof(int));
+    std::memcpy(CMSG_DATA(cm), &fd, sizeof fd);
+    sendmsg(fts_fd(c), &m, 0);
+    close(fd);
+}
+
 static void Refused(const char *what, void (*send)(fts_conn *), const char *words) {
     int sv[2];
     socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
@@ -307,21 +328,17 @@ static void TestRefusals() {
     }, "no sealed memfd");
     Refused("an unsealed memfd", [](fts_conn *c) {
         // it could be cut short while the server reads it: SIGBUS, and every app's scenes gone
-        struct ft_texture t{1, 4, 4, FT_RGBA8_SRGB};
-        ft_head h{FT_TEXTURE, 0, sizeof t};
-        uint8_t buf[sizeof h + sizeof t];
-        std::memcpy(buf, &h, sizeof h), std::memcpy(buf + sizeof h, &t, sizeof t);
         const int fd = memfd_create("unsealed", MFD_CLOEXEC);
         if (ftruncate(fd, 64) != 0) std::printf("FAIL ftruncate\n"), ++failures;
-        iovec iov{buf, sizeof buf};
-        alignas(cmsghdr) char ctl[CMSG_SPACE(sizeof(int))] = {};
-        msghdr m{};
-        m.msg_iov = &iov, m.msg_iovlen = 1, m.msg_control = ctl, m.msg_controllen = sizeof ctl;
-        cmsghdr *cm = CMSG_FIRSTHDR(&m);
-        cm->cmsg_level = SOL_SOCKET, cm->cmsg_type = SCM_RIGHTS, cm->cmsg_len = CMSG_LEN(sizeof(int));
-        std::memcpy(CMSG_DATA(cm), &fd, sizeof fd);
-        sendmsg(fts_fd(c), &m, 0);
-        close(fd);
+        SendTexture(c, fd);
+    }, "no sealed memfd");
+    Refused("a file that can't be sealed", [](fts_conn *c) {
+        // a file on disk has no seals at all (F_GET_SEALS fails): no better than an unsealed memfd
+        char name[] = "ft-space-unsealed-XXXXXX";
+        const int fd = mkstemp(name);
+        unlink(name);
+        if (fd < 0 || ftruncate(fd, 64) != 0) std::printf("FAIL a file in the working folder\n"), ++failures;
+        SendTexture(c, fd);
     }, "no sealed memfd");
     Refused("an entity in no scene", [](fts_conn *c) {
         fts_entity(c, 1, 9, 0, "x");
@@ -405,6 +422,39 @@ static void TestLimits() {
     fts_disconnect(c);
 }
 
+// Ids held for a scene the viewer closed are free again once the app says it heard (SCENE_GONE),
+// and one of them can be taken back for a new entity even at the limit.
+static void TestHeldIdsFreed() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Again", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {1, 1, 1};
+    fts_scene(c, 1, FT_VOLUME, size, "first");
+    for (uint32_t i = 1; i <= FT_MAX_ENTITIES; ++i) fts_entity(c, i, 1, 0, "e");
+    CHECK(fts_commit(c) == 0);
+    s.Settle();
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        CHECK(s.w.Close(s.app->id(), 1));
+    }
+    fts_scene(c, 2, FT_VOLUME, size, "second");
+    fts_entity(c, 1, 2, 0, "taken back");   // at the limit, before it says it heard
+    fts_scene_gone(c, 1);
+    for (uint32_t i = FT_MAX_ENTITIES + 1; i < 2 * FT_MAX_ENTITIES; ++i) fts_entity(c, i, 2, 0, "e");
+    CHECK(fts_commit(c) == 0);
+    fts_message msg;
+    std::string told;
+    while (fts_next(c, &msg, 500) == 1)
+        if (msg.type == FT_EV_ERROR) told = msg.u.error.text;
+    CHECK(told.empty() && !s.gone);
+    if (!told.empty()) std::printf("  told: %s\n", told.c_str());
+    fts_disconnect(c);
+}
+
 // Transforms in range one by one, but scaled up one under another past a float: not drawn, and
 // nothing under them either (no NaN reaches the renderer's sort).
 static void TestOverflowNotDrawn() {
@@ -437,6 +487,103 @@ static void TestOverflowNotDrawn() {
         for (const auto &t : s.w.Targets()) CHECK(math34::Finite(t.world));
     }
     fts_disconnect(c);
+}
+
+// A face on its scene's box, in a scene placed turned (as the second and third apps are):
+// taken to the room and back in floats it lands either side of the box, and is still drawn.
+static void TestFacesOnTheBoxDrawn() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Flush", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {0.3f, 0.3f, 0.3f};
+    fts_scene(c, 1, FT_VOLUME, size, "s");
+    fts_shape box;
+    fts_shape_box(&box, 0.3f, 0.3f, 0.3f);
+    fts_send_shape(c, 1, &box);
+    fts_shape_free(&box);
+    fts_entity(c, 1, 1, 0, "box");
+    fts_model(c, 1, 1, 0, nullptr);
+    CHECK(fts_commit(c) == 0);
+    s.Settle();
+    int outside = 0, tried = 0;
+    for (double yaw = -1.2; yaw <= 1.2; yaw += 0.05) {
+        std::lock_guard<std::mutex> g(s.lock);
+        CHECK(s.w.Move(s.app->id(), 1, math34::YawAt(yaw, 1, 0.34f, 1.35f, -1.1f)));
+        for (const auto &d : s.w.Draws()) {
+            for (int k = 0; k < 8; ++k) {
+                const float corner[3] = {k & 1 ? 0.15f : -0.15f, k & 2 ? 0.15f : -0.15f, k & 4 ? 0.15f : -0.15f};
+                float room[3], back[3];
+                math34::Apply(d.world, corner, room);
+                math34::Apply(d.sceneInverse, room, back);
+                ++tried;
+                for (int a = 0; a < 3; ++a) outside += back[a] < d.clipLo[a] || back[a] > d.clipHi[a];
+            }
+        }
+    }
+    CHECK(tried > 0 && outside == 0);
+    if (outside) std::printf("  %d of %d corners clipped\n", outside, tried);
+    fts_disconnect(c);
+}
+
+// An entity moved into a scene the viewer closed goes with everything under it, and their ids
+// wait to be taken back: a change to one under it, sent before the app heard, is no error.
+static void TestMovedIntoClosed() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Mover", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {1, 1, 1}, m[12] = {1, 0, 0, 0.1f, 0, 1, 0, 0, 0, 0, 1, 0};
+    fts_scene(c, 1, FT_VOLUME, size, "closes");
+    fts_scene(c, 2, FT_VOLUME, size, "stays");
+    fts_entity(c, 10, 2, 0, "parent");
+    fts_entity(c, 11, 2, 10, "child");
+    CHECK(fts_commit(c) == 0);
+    s.Settle();
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        CHECK(s.w.Close(s.app->id(), 1));
+    }
+    fts_entity(c, 10, 1, 0, "parent");   // into the closed one, before it heard
+    fts_transform(c, 11, m);
+    CHECK(fts_commit(c) == 0);
+    fts_message msg;
+    std::string told;
+    while (fts_next(c, &msg, 300) == 1)
+        if (msg.type == FT_EV_ERROR) told = msg.u.error.text;
+    CHECK(told.empty() && !s.gone);
+    if (!told.empty()) std::printf("  told: %s\n", told.c_str());
+    fts_disconnect(c);
+}
+
+// The apps' socket takes kMaxApps apps at once; the next is hung up on.
+static void TestAppCap() {
+    CountingGpu gpu;
+    world::World w{gpu};
+    apps::Listener l{w};
+    const std::string name = "ft_space_test_" + std::to_string(getpid());
+    CHECK(l.Open(name));
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    std::memcpy(addr.sun_path + 1, name.data(), name.size());
+    const socklen_t len = socklen_t(offsetof(sockaddr_un, sun_path) + 1 + name.size());
+    std::vector<int> fds;
+    for (int i = 0; i <= apps::kMaxApps; ++i) {
+        const int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+        CHECK(connect(fd, reinterpret_cast<sockaddr *>(&addr), len) == 0);
+        fds.push_back(fd);
+        l.Tick();
+    }
+    CHECK(l.count() == size_t(apps::kMaxApps));
+    char b;
+    CHECK(recv(fds.back(), &b, 1, MSG_DONTWAIT) == 0);   // the one too many: hung up on
+    for (int fd : fds) close(fd);
 }
 
 // What an app is told waits, in order, while its socket is full; one that never reads is let go.
@@ -572,6 +719,10 @@ int main() {
     TestRefusals();
     TestLimits();
     TestOverflowNotDrawn();
+    TestHeldIdsFreed();
+    TestFacesOnTheBoxDrawn();
+    TestMovedIntoClosed();
+    TestAppCap();
     TestBacklog();
     TestNamesOneLine();
     if (failures) return std::printf("%d failed\n", failures), 1;

@@ -76,11 +76,15 @@ struct Draw {
 
 // What of a scene's content shows and takes input: its box, as visionOS cuts a volume's content
 // to its bounds. A window's content may stand out from it or sink behind it by kWindowDepth (a
-// window's own depth is often 0). In the scene's own space.
+// window's own depth is often 0). In the scene's own space, a millimetre over (kClipMargin): a
+// face or a flat target on the box itself, taken to the room and back in floats, lands either
+// side of it, and would draw torn or be missed.
 constexpr float kWindowDepth = 0.25f;
+constexpr float kClipMargin = 1e-3f;
 inline void Bounds(uint32_t kind, const float lo[3], const float hi[3], float outLo[3], float outHi[3]) {
     for (int k = 0; k < 3; ++k) outLo[k] = lo[k], outHi[k] = hi[k];
     if (kind == FT_WINDOW) outLo[2] = std::min(lo[2], -kWindowDepth), outHi[2] = std::max(hi[2], kWindowDepth);
+    for (int k = 0; k < 3; ++k) outLo[k] -= kClipMargin, outHi[k] += kClipMargin;
 }
 
 // Something that can be hit.
@@ -184,7 +188,7 @@ private:
     // went with them, until the app takes their ids back: what the app sends them meanwhile is
     // late, not wrong (it can't have heard yet), so it's ignored rather than hung up on.
     std::set<uint32_t> closed_;
-    std::set<uint32_t> gone_;
+    std::map<uint32_t, uint32_t> gone_;   // id -> the closed scene it went with, freed with its SCENE_GONE
     std::map<uint32_t, Scene> scenes_;
     std::vector<Pending> pending_;
     std::deque<std::vector<uint8_t>> out_;
