@@ -13,6 +13,7 @@ extern "C" {
 #include "../sdk/Sources/CFTSpace/include/ftspace.h"
 }
 
+#include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -338,6 +339,8 @@ static void TestRefusals() {
         const int fd = mkstemp(name);
         unlink(name);
         if (fd < 0 || ftruncate(fd, 64) != 0) std::printf("FAIL a file in the working folder\n"), ++failures;
+        // on tmpfs a file has seals of its own (F_SEAL_SEAL), and this proves less: say so
+        if (fcntl(fd, F_GET_SEALS) >= 0) std::printf("note: the working folder is tmpfs; run from a disk to test a file with no seals\n");
         SendTexture(c, fd);
     }, "no sealed memfd");
     Refused("an entity in no scene", [](fts_conn *c) {

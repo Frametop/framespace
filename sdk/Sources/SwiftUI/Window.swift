@@ -40,17 +40,20 @@ let glassGap = 0.002
         let start: Point3D
         let entity: AnyObject?
         /// Where a later event is, nil once what it was on has gone (the drag ends there, with
-        /// nothing more told). None for a layer's: it follows `start` by the event's translation,
-        /// since a view that grows while dragged makes its layer again under the drag.
+        /// nothing more told). None for a layer's: it follows `start` by how far the event's `local`
+        /// moved from the press's, since a view that grows while dragged makes its layer again
+        /// under the drag. ft-space reads `local` in the entity as it stood at the press, so this
+        /// holds for an attachment's layer turned or scaled too, as the layer's own mapping does.
         let point: ((ft_ev_event) -> Point3D?)?
+        let local: [Float]
 
         func at(_ e: ft_ev_event) -> Point3D? {
             if let point { return point(e) }
             var e = e
-            let t = withUnsafeBytes(of: &e.translation) { Array($0.bindMemory(to: Float.self)) }
-            // scene space is metres, y up; a window's points are y down
-            return Point3D(x: start.x + Double(t[0]) * pointsPerMeter, y: start.y - Double(t[1]) * pointsPerMeter,
-                           z: start.z + Double(t[2]) * pointsPerMeter)
+            let l = withUnsafeBytes(of: &e.local) { Array($0.bindMemory(to: Float.self)) }
+            // a layer's space is metres, y up; its points are y down (ftui_layer_point)
+            return Point3D(x: start.x + Double(l[0] - local[0]) * pointsPerMeter, y: start.y - Double(l[1] - local[1]) * pointsPerMeter,
+                           z: start.z + Double(l[2] - local[2]) * pointsPerMeter)
         }
     }
 
@@ -251,7 +254,7 @@ let glassGap = 0.002
         for c in candidates {
             guard let at = c.at(e) else { continue }
             if c.handler.handle(_GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)) {
-                if !tap { drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later) }
+                if !tap { drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later, local: local) }
                 return
             }
         }

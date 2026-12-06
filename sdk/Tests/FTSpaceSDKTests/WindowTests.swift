@@ -1,8 +1,11 @@
 // Taps and drags on a window's 2D layers: a drag whose layer went (made again at a new size)
-// goes on by how far it moved, to its end, without reading the freed layer; a gesture only for entities leaves the view it's
-// on untappable; and an attachment that draws the same still runs this build's handlers.
+// goes on by how far it moved, to its end, without reading the freed layer; one on an attachment
+// turned and scaled moves as far along the view as the hand does; a gesture only for entities
+// leaves the view it's on untappable; and an attachment that draws the same still runs this
+// build's handlers.
 import CFTSpace
 import XCTest
+import simd
 @testable import FTSpaceRuntime
 @testable import RealityKit
 @testable import SwiftUI
@@ -10,6 +13,27 @@ import XCTest
 @MainActor private final class Seen {
     static var values: [Int] = []
     static var locations: [CGPoint] = []
+    static var ended = false
+}
+
+/// A pad in an attachment, turned side on and drawn twice the size.
+private struct Pad: View {
+    static let turn = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0))
+    var body: some View {
+        RealityView { content, attachments in
+            if let pad = attachments.entity(for: "pad") {
+                pad.scale = SIMD3<Float>(repeating: 2)
+                pad.orientation = Pad.turn
+                content.add(pad)
+            }
+        } attachments: {
+            Attachment(id: "pad") {
+                Color.red.frame(width: 200, height: 100)
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { Seen.locations.append($0.location) }
+                        .onEnded { Seen.locations.append($0.location); Seen.ended = true })
+            }
+        }
+    }
 }
 
 /// Wider once dragged: its layer (out in front, so a layer of its own) is made again.
@@ -69,6 +93,7 @@ final class WindowTests: XCTestCase {
             Space.shared.reset()
             Seen.values = []
             Seen.locations = []
+            Seen.ended = false
         }
     }
 
@@ -122,20 +147,44 @@ final class WindowTests: XCTestCase {
                 return sent.contains { $0.is(FT_ENTITY_GONE) && $0.read(ft_id.self).id == layer }
             }
             XCTAssertTrue(sent.contains { $0.is(FT_ENTITY_GONE) && $0.read(ft_id.self).id == layer }, "the old layer went")
-            // 1 cm right and 5 mm down in the scene a step: 10 points right, 5 down
+            // 1 cm right and 5 mm down along the layer a step: 10 points right, 5 down
             for k in 1...5 {
                 var change = event(FT_DRAG_CHANGE, scene: scene, entity: layer, gesture: 7)
-                change.translation = (0.01 * Float(k), -0.005 * Float(k), 0)
+                change.local = (0.01 * Float(k), -0.005 * Float(k), 0)
                 fake.send(FT_EV_EVENT, change)
             }
             var end = event(FT_DRAG_END, scene: scene, entity: layer, gesture: 7)
-            end.translation = (0.05, -0.025, 0)
+            end.local = (0.05, -0.025, 0)
             fake.send(FT_EV_EVENT, end)
             spin { Seen.values.last == -1 }
             XCTAssertEqual(Seen.values, [1, 1, 1, 1, 1, 1, -1], "every change told, then the end")
             guard let start = Seen.locations.first, let last = Seen.locations.last else { return }
             XCTAssertEqual(last.x - start.x, 50, accuracy: 0.01)
             XCTAssertEqual(last.y - start.y, 25, accuracy: 0.01)
+        }
+    }
+
+    func testADragOnATurnedScaledAttachmentFollowsTheView() {
+        MainActor.assumeIsolated {
+            let (fake, sent) = open(WindowGroup(id: "v") { Pad() }.windowStyle(.volumetric)) { !targets($0).isEmpty }
+            let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
+            guard let pad = targets(sent).first else { return XCTFail("the attachment takes no drag") }
+            // as ft-space tells it (input.cpp Input::Send): `local` along the pad, the rest in the scene
+            func at(_ kind: ft_event_kind, _ x: Float) -> ft_ev_event {
+                var e = event(kind, scene: scene, entity: pad, gesture: 9)
+                let s = Pad.turn.act(SIMD3(x, 0, 0) * 2)
+                e.local = (x, 0, 0)
+                e.point = (s.x, s.y, s.z)
+                e.translation = (s.x, s.y, s.z)
+                return e
+            }
+            fake.send(FT_EV_EVENT, at(FT_DRAG_BEGIN, 0))
+            for k in 1...5 { fake.send(FT_EV_EVENT, at(FT_DRAG_CHANGE, 0.01 * Float(k))) }
+            fake.send(FT_EV_EVENT, at(FT_DRAG_END, 0.05))
+            spin { Seen.ended }
+            guard let start = Seen.locations.first, let last = Seen.locations.last else { return XCTFail("no drag told") }
+            XCTAssertEqual(last.x - start.x, 50, accuracy: 0.01, "5 cm along the pad is 50 of its points, turned and scaled")
+            XCTAssertEqual(last.y - start.y, 0, accuracy: 0.01)
         }
     }
 
