@@ -231,6 +231,11 @@ bool App::Under(uint32_t entity, uint32_t ancestor) const {
     return false;
 }
 
+void App::Heard(uint32_t scene) {
+    if (!closed_.erase(scene)) return;
+    for (auto g = gone_.begin(); g != gone_.end();) g = g->second == scene ? gone_.erase(g) : std::next(g);
+}
+
 void App::Drop(Entity &e) {
     for (uint32_t c : std::vector<uint32_t>(e.children)) Drop(entities_.at(c));
     std::vector<uint32_t> *list = nullptr;
@@ -264,7 +269,7 @@ std::string App::Apply(const Pending &p) {
             std::memcpy(pl.size, sc.size, sizeof pl.size);
             Send(FT_EV_PLACED, &pl, sizeof pl);
             scenes_[s.id] = std::move(sc);
-            closed_.erase(s.id);
+            Heard(s.id);   // a closed one's id made again: it has heard, as with SCENE_GONE
             return "";
         }
         case FT_SCENE_SIZE: {
@@ -283,9 +288,7 @@ std::string App::Apply(const Pending &p) {
         case FT_SCENE_GONE: {
             ft_id s;
             std::memcpy(&s, b, sizeof s);
-            closed_.erase(s.id);
-            for (auto g = gone_.begin(); g != gone_.end();)   // it has heard: their ids are free again
-                g = g->second == s.id ? gone_.erase(g) : std::next(g);
+            Heard(s.id);
             auto it = scenes_.find(s.id);
             if (it == scenes_.end()) return "";   // the viewer may have closed it already
             for (uint32_t r : std::vector<uint32_t>(it->second.roots)) Drop(entities_.at(r));

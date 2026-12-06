@@ -170,6 +170,7 @@ private:
     std::string Commit();
     void Send(uint16_t type, const void *body, size_t size);
     void Drop(Entity &e);
+    void Heard(uint32_t scene);   // it knows the viewer closed `scene`: the ids held for it are free
     bool Under(uint32_t entity, uint32_t ancestor) const;
     int Depth(uint32_t entity) const;    // it and the entities it's under
     int Height(uint32_t entity) const;   // it and the deepest line of entities under it

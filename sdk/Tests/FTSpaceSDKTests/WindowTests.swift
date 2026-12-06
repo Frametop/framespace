@@ -138,7 +138,11 @@ final class WindowTests: XCTestCase {
             var (fake, sent) = open(WindowGroup(id: "w") { Grows() }) { !targets($0).isEmpty }
             let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
             guard let layer = targets(sent).first else { return XCTFail("no layer takes the drag") }
-            fake.send(FT_EV_EVENT, event(FT_DRAG_BEGIN, scene: scene, entity: layer, gesture: 7))
+            // as ft-space begins one: once it's gone 1 cm, there, with its translation from the press
+            var begin = event(FT_DRAG_BEGIN, scene: scene, entity: layer, gesture: 7)
+            begin.local = (0.01, 0, 0)
+            begin.translation = (0.01, 0, 0)
+            fake.send(FT_EV_EVENT, begin)
             spin { !Seen.values.isEmpty }
             XCTAssertEqual(Seen.values.count, 1)
             // wider now: the layer is made again, and the one the drag was on freed
@@ -150,11 +154,13 @@ final class WindowTests: XCTestCase {
             // 1 cm right and 5 mm down along the layer a step: 10 points right, 5 down
             for k in 1...5 {
                 var change = event(FT_DRAG_CHANGE, scene: scene, entity: layer, gesture: 7)
-                change.local = (0.01 * Float(k), -0.005 * Float(k), 0)
+                change.local = (0.01 + 0.01 * Float(k), -0.005 * Float(k), 0)
+                change.translation = change.local
                 fake.send(FT_EV_EVENT, change)
             }
             var end = event(FT_DRAG_END, scene: scene, entity: layer, gesture: 7)
-            end.local = (0.05, -0.025, 0)
+            end.local = (0.06, -0.025, 0)
+            end.translation = end.local
             fake.send(FT_EV_EVENT, end)
             spin { Seen.values.last == -1 }
             XCTAssertEqual(Seen.values, [1, 1, 1, 1, 1, 1, -1], "every change told, then the end")

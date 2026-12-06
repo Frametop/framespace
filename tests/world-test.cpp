@@ -425,8 +425,9 @@ static void TestLimits() {
     fts_disconnect(c);
 }
 
-// Ids held for a scene the viewer closed are free again once the app says it heard (SCENE_GONE),
-// and one of them can be taken back for a new entity even at the limit.
+// Ids held for a scene the viewer closed are free again once the app says it heard (SCENE_GONE,
+// or making a scene with that id again), and one of them can be taken back for a new entity even
+// at the limit.
 static void TestHeldIdsFreed() {
     int sv[2];
     socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
@@ -455,6 +456,18 @@ static void TestHeldIdsFreed() {
         if (msg.type == FT_EV_ERROR) told = msg.u.error.text;
     CHECK(told.empty() && !s.gone);
     if (!told.empty()) std::printf("  told: %s\n", told.c_str());
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        CHECK(s.w.Close(s.app->id(), 2));
+    }
+    fts_scene(c, 2, FT_VOLUME, size, "second again");   // no SCENE_GONE first
+    for (uint32_t i = 1; i <= FT_MAX_ENTITIES; ++i) fts_entity(c, i, 2, 0, "e");
+    CHECK(fts_commit(c) == 0);
+    told.clear();
+    while (fts_next(c, &msg, 500) == 1)
+        if (msg.type == FT_EV_ERROR) told = msg.u.error.text;
+    CHECK(told.empty() && !s.gone);
+    if (!told.empty()) std::printf("  told again: %s\n", told.c_str());
     fts_disconnect(c);
 }
 
