@@ -1,0 +1,43 @@
+// ft-space's apps on their sockets (DESIGN.md): it listens on @ft_space_app, takes each app's
+// packets (and the memfd one may carry) to its world::App, and sends what the app is told. An
+// app that breaks the protocol gets an FT_EV_ERROR saying why and is hung up on.
+#pragma once
+
+#include "world.h"
+
+#include <string>
+#include <vector>
+
+namespace apps {
+
+// One connection's next packet: 1 with its type, body and file descriptor (-1: none), 0 when
+// none is waiting, -1 when the app hung up or sent something that isn't a packet.
+int Read(int fd, uint16_t &type, std::vector<uint8_t> &body, int &passed);
+
+// Everything waiting on `fd` to `app`, and what `app` is to be told back. False when the app is
+// to go: it hung up, or broke the protocol (then `why` says how, and it was told).
+bool Pump(int fd, world::App &app, std::string &why);
+// What `app` is to be told, sent without waiting: what doesn't fit is dropped.
+void Flush(int fd, world::App &app);
+
+class Listener {
+public:
+    explicit Listener(world::World &w) : world_(w) {}
+    ~Listener();
+    // False with a line on stderr when the socket can't be had.
+    bool Open(const std::string &name);
+    // New apps in, each app's packets taken, messages out, the gone ones dropped.
+    void Tick();
+    size_t count() const { return conns_.size(); }
+
+private:
+    struct Conn {
+        int fd;
+        uint64_t app;
+    };
+    world::World &world_;
+    int listen_ = -1;
+    std::vector<Conn> conns_;
+};
+
+}  // namespace apps

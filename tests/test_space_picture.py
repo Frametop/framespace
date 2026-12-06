@@ -22,8 +22,8 @@ from importcase import ImportCase  # noqa: E402
 from pngread import read_png  # noqa: E402
 
 TOOL = REPO / 'screens/build/ft-space'
-SOURCES = [*(REPO / 'space').glob('*.*'), *(REPO / 'avatar/view').glob('*'), REPO / 'avatar/room/billboard.h',
-           *(REPO / 'avatar').glob('bodyfile.*'), REPO / 'avatar/vec.h']
+SOURCES = [*(REPO / 'space').glob('*.*'), *(REPO / 'space/sdk/Sources/CFTSpace').rglob('*.[ch]'), *(REPO / 'avatar/view').glob('*'),
+           REPO / 'avatar/room/billboard.h', *(REPO / 'avatar').glob('bodyfile.*'), REPO / 'avatar/vec.h']
 
 
 def built():

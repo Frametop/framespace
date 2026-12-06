@@ -1,7 +1,9 @@
 // The CPU side of ft-space (space/): where a volume stands and the matrices that stand it there,
-// the sheet it is drawn on and what each eye sees through it, when a still head needs no new
-// picture (volume.h), and the commands on its socket (commands.h). No GPU, OpenVR or headset.
+// when a still head needs no new picture (volume.h), the sheet the shared pass is drawn on and
+// what each eye sees through it (sheetplan.h), and the commands on its socket (commands.h). No GPU, OpenVR or headset.
 #include "../commands.h"
+#include "../../avatar/view/mirror.h"
+#include "../sheetplan.h"
 #include "../volume.h"
 
 #include <cmath>
@@ -21,22 +23,6 @@ static bool near(const Vec &a, const Vec &b, double eps = 1e-5) { return (a - b)
 // A point of a model at rest (metres), where the bones put it.
 static Vec moved(const float m[12], const Vec &p) {
     return {m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]};
-}
-
-// A box 0.4 m wide, 1 m tall and 0.2 m deep standing on the floor over the origin, every vertex on the hips.
-static bodyfile::Body box() {
-    bodyfile::Body b;
-    b.unit = 1e-3f;
-    b.present[bodyfile::kHips] = true;
-    for (int i = 0; i < 8; ++i) {
-        const double x = i & 1 ? 0.2 : -0.2, y = i & 2 ? 1.0 : 0.0, z = i & 4 ? 0.1 : -0.1;
-        for (const double c : {x, y, z}) b.pos.push_back(int16_t(std::lround(c / b.unit)));
-        for (int k = 0; k < 3; ++k) b.nrm.push_back(0);
-        b.uv.push_back(0), b.uv.push_back(0);
-        for (int k = 0; k < 4; ++k) b.bones.push_back(uint8_t(bodyfile::kHips)), b.weights.push_back(uint8_t(k ? 0 : 255));
-    }
-    for (const uint16_t i : {0, 1, 3, 0, 3, 2}) b.idx.push_back(i);
-    return b;
 }
 
 static void places() {
@@ -79,38 +65,52 @@ static void places() {
 }
 
 static void sheets() {
-    const std::vector<billboard::Ball> rest = billboard::Balls(box());
-    check("the box is within one ball, on the hips", rest.size() == 1 && rest[0].role == bodyfile::kHips && rest[0].radius > 0.5);
-    volume::Place p;
-    p.at = {0, 0, -2};
-    const Vec eyes[2] = {{-0.032, 1.6, 0}, {0.032, 1.6, 0}};
-    volume::View v;
-    check("seen from 2 m", volume::Seen(rest, p, eyes, v) && v.sees[0] && v.sees[1]);
-    check("its sheet faces the eyes, upright", near(v.sheet.glass.out, {0, 0, 1}) && near(v.sheet.glass.up, {0, 1, 0}));
-    check("...through the box's middle", std::fabs(v.sheet.glass.centre.z + 2) < 1e-6);
-    check("...wide enough to hold it", v.sheet.glass.width >= 2 * rest[0].radius && v.sheet.glass.width == v.sheet.glass.height);
+    // a box 0.4 m wide, 1 m tall and 0.2 m deep on the floor 2 m ahead, and a head 1.6 m up looking at it
+    world::Draw d;
+    d.world = math34::YawAt(0, 1, 0, 0, -2);
+    const float lo[3] = {-0.2f, 0, -0.1f}, hi[3] = {0.2f, 1, 0.1f};
+    for (int i = 0; i < 3; ++i) d.lo[i] = lo[i], d.hi[i] = hi[i];
+    sheetplan::Head h;
+    h.pose.m[1][3] = 1.6f;
+    for (int e = 0; e < 2; ++e) {
+        h.eyeToHead[e].m[0][3] = e ? 0.032f : -0.032f;
+        const float raw[4] = {-1.66f, 1.21f, -1.74f, 1.16f};   // the Frame's left lens
+        for (int i = 0; i < 4; ++i) h.raw[e][i] = raw[i];
+    }
+    const sheetplan::Plan p = sheetplan::Place(h, {d});
+    check("a sheet for the box", p.any);
+    check("it faces the eyes, upright", near(p.out, {0, 0, 1}) && near(p.up, {0, 1, 0}));
+    check("...through the box's middle", std::fabs(p.centre.z + 2) < 1e-6);
     // every corner of the box lands on the sheet for both eyes
-    float m[bodyfile::kRoles][12];
-    volume::Bones(p, m);
+    mirror::Glass g;
+    g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = g.height = p.side;
     bool inside = true;
-    for (int i = 0; i < 8; ++i) {
-        const Vec corner = moved(m[0], {i & 1 ? 0.2 : -0.2, i & 2 ? 1.0 : 0.0, i & 4 ? 0.1 : -0.1});
-        for (int e = 0; e < 2; ++e) {
-            const Vec c = viewmath::Project(v.clip[e], corner);
+    for (int e = 0; e < 2; ++e) {
+        viewmath::Mat4 clip;
+        const sheetplan::Pose at = sheetplan::EyePose(h, e);
+        inside = inside && mirror::Window(g, {at.m[0][3], at.m[1][3], at.m[2][3]}, sheetplan::kNear, sheetplan::kFar, clip);
+        for (int i = 0; i < 8; ++i) {
+            const Vec c = viewmath::Project(clip, {i & 1 ? 0.2 : -0.2, i & 2 ? 1.0 : 0.0, -2 + (i & 4 ? 0.1 : -0.1)});
             inside = inside && std::fabs(c.x) <= 1 && std::fabs(c.y) <= 1 && std::fabs(c.z) <= 1;
         }
     }
     check("every corner is in both eyes' views", inside);
+    check("...and the sheet isn't much bigger than it", p.side < 1.3);
 
-    volume::Place big = p;
-    big.scale = 2;
-    volume::View bigger;
-    check("twice the size, a sheet twice as wide or so", volume::Seen(rest, big, eyes, bigger) && bigger.sheet.glass.width > 1.8 * v.sheet.glass.width - 0.2);
+    world::Draw big = d;
+    big.world = math34::YawAt(0, 2, 0, 0, -2);
+    check("twice the size, a sheet twice as big or so", sheetplan::Place(h, {big}).side > 1.8 * p.side - 0.1);
 
-    const Vec inside_eyes[2] = {{-0.032, 0.5, -2}, {0.032, 0.5, -2}};
-    volume::View none;
-    check("eyes inside it see nothing to draw", !volume::Seen(rest, p, inside_eyes, none));
-    check("no model, nothing to draw", !volume::Seen({}, p, eyes, none));
+    world::Draw wide = d;
+    wide.world = math34::YawAt(0, 40, 0, -30, -2);
+    const sheetplan::Plan clamped = sheetplan::Place(h, {wide});
+    check("one too big for the eyes, a sheet only as big as they see", clamped.any && clamped.side < 2 * 1.74 * 2 * sheetplan::kMargin + 0.2);
+
+    world::Draw behind = d;
+    behind.world = math34::YawAt(0, 1, 0, 0, 3);
+    const sheetplan::Plan back = sheetplan::Place(h, {behind});
+    check("one behind the head, all the eyes see (nothing in front)", back.any && back.side > 3);
+    check("nothing, no sheet", !sheetplan::Place(h, {}).any);
 
     // a head 1.6 m up facing -z, then nudged, stepped and turned
     struct Head {

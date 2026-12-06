@@ -1,0 +1,92 @@
+# ft-space: design
+
+`ft-space` lets apps written for Apple Vision Pro's Shared Space run on the Steam Frame, in SteamVR's home, beside Frametop's panels. The target is an app that puts windows and volumes with real 3D depth into the room. The developer rebuilds it on Linux and it runs. Remote viewers and shared rooms are a separate feature (`avatar/room/`). This document doesn't cover them.
+
+[README.md](README.md) covers running ft-space and its admin commands. This file records what it has to do, how it's split up, what was measured on the Frame, and what each stage delivers.
+
+## What an app in the Shared Space does
+
+- It declares scenes. A `WindowGroup` is a window: 2D SwiftUI that can have depth (`.offset(z:)`, `Model3D`, `RealityView` inside it). A `WindowGroup` with `.windowStyle(.volumetric)` is a volume: a box of 3D content with a fixed size in metres.
+- It describes its 3D content with RealityKit: an entity tree, where entities have transforms, meshes (generated, or loaded from USDZ), materials (`SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial`, `ShaderGraphMaterial` from MaterialX) and components (input target, collision, hover effect, opacity).
+- It never draws pixels itself, never runs its own shaders, and never sees raw gaze or hand data. The system draws every app together, works out hover and hits, and hands the app semantic events: a tap or a drag on an entity.
+- These are out of scope because they aren't in the Shared Space: `ImmersiveSpace` (Full Space), ARKit, and anything that needs a scene app. On the Frame those are a SteamVR game's job.
+
+## The split
+
+```
+ app (Swift, rebuilt on Linux)
+   import SwiftUI, RealityKit         space/sdk: a clean-room subset of both, over...
+   libftspace (C)                     space/sdk/Sources/CFTSpace: the protocol, USD/USDZ loading
+        |  SOCK_SEQPACKET @ft_space_app, meshes and textures in memfds
+ ft-space (render server)             space/: scene graph, one shared depth pass, hit testing
+        |  SteamVR overlays
+ SteamVR home, Frametop's panels
+```
+
+- **ft-space** owns the GPU work and the input. It holds every app's scene graph and draws them all in one depth pass, so content from different apps hides itself correctly. It hit-tests controllers, gaze and hands against the entities apps marked as input targets, draws hover effects itself, and sends apps only taps and drags.
+- **libftspace** is a small C library: connect, make meshes, textures and materials, build the entity tree, commit, read events. It also loads USD and USDZ (tinyusdz, pinned) into a description the app turns into entities. It loads in the app's process, so a malformed file can only crash that app, not the server.
+- **The Swift SDK** provides modules named `SwiftUI` and `RealityKit` (and `simd`) with the subset of each API that Shared Space apps use. `import SwiftUI` and `import RealityKit` then compile unchanged. 2D views are laid out and drawn in the app with Cairo and Pango, and they reach ft-space as textures on quads at their z offsets.
+
+> **Open question for the audit:** shipping modules named `SwiftUI` and `RealityKit` is what makes unmodified sources compile. The API surface is written clean-room from public documentation, with no Apple SDK files. Google v. Oracle suggests reimplementing an API is fair use, but that isn't a guarantee. Renaming the modules (and asking developers to change two imports) is the fallback.
+
+## Measured on the Frame (2026-12-05)
+
+- **Overlays can't depth-test.** They sort by sort order. One overlay per volume (the first version) can't let one app's model pass in front of another's.
+- **Projection overlays work.** `SetOverlayTransformProjection` (transform type 8) takes an eye pose and that eye's raw tangents from `GetProjectionRaw`. The Frame's tangents are y-down: eye 0 is `l -1.6591 r 1.2135 t -1.7428 b 1.1611`, and eye 1 is `l -1.2084 r 1.6708 t -1.7101 b 1.1819`. It needs **one overlay per eye**, each showing its half of the texture through `SetOverlayTextureBounds`. With one overlay, the last eye set wins for both eyes. The texture's first row is `fTop`.
+- **Projection alignment is unproven.** The testbench's capture camera doesn't sit where the faked head pose says, so captures show the projection layer shifted against panels. An offline render of the same matrices (`build/scratch/probe3.cpp`) is correct. Only a person in the headset can tell whether it stays put. See the guided test in `~/Desktop/Projects/HEADSET-TESTS.md`.
+- **The eye tracker moves the eyes.** `GetEyeToHeadTransform` changes by up to about 0.8 mm per sample, even with a still head. Redraw decisions compare the head pose, not the eyes (`volume::Moved`).
+
+## How ft-space draws: the view sheet
+
+The default backend draws everything onto **one world-locked sheet** placed at the head pose of each draw:
+
+- The sheet is a plane facing the head, through the nearest scene, sized to cover what both eyes see of every scene, and no larger than the field of view plus a margin.
+- Each eye's half is drawn as a view through that sheet from the eye's real position (`mirror::Window`, an off-axis frustum). Content has true depth in front of and behind it, the same trick as ft-avatars' mirror.
+- One depth buffer serves all scenes, so apps hide each other correctly.
+- SteamVR reprojects the sheet as a plane, exactly as it would a projection layer, so a late draw under a turning head stays put.
+- It sorts at 4: under Frametop's panels, over ft-avatars' people and mirror.
+
+`--backend projection` uses two projection overlays instead, one per eye with its half of the texture, at the eye's own raw tangents. It's opt-in until a person confirms it stays aligned.
+
+Both backends redraw only when something changed: a scene committed, a hover changed, or the head moved enough to move an eye 0.5 mm. At most one draw every 22 ms.
+
+## The protocol
+
+`space/sdk/Sources/CFTSpace/include/ftspace_proto.h` defines it. In short:
+
+- A connection is one app. Closing it removes everything the app made.
+- One message per packet: a small header, then a fixed struct. Meshes and textures travel as memfds (`SCM_RIGHTS`); the server checks sizes and index ranges, uploads, and closes them.
+- The app names its own ids. Changes are buffered per app and applied together on `COMMIT`, so a frame never shows half an update.
+- The server answers `PLACED` (where a scene stands), `EVENT` (a tap or drag on an entity, with the hit point in the entity's and the scene's space) and `CLOSED`.
+- Limits per app: 16 scenes, 16384 entities, 4096 meshes, 512 MB of meshes and textures. A texture is at most 4096 pixels a side.
+
+## Materials
+
+The server has one shader family: physically based lite (base colour and texture, metallic and roughness, emissive, normal map, opacity and alpha cut-off, unlit). `SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial` and USD's `UsdPreviewSurface` map onto it exactly. MaterialX graphs (`ShaderGraphMaterial`) are reduced to the same inputs where the graph ends in a standard surface or preview surface whose inputs are constants or images. A graph that computes its inputs falls back to its constant inputs, with a warning on stderr.
+
+## Input
+
+- **Controllers:** a ray from the controller. The trigger is a pinch.
+- **Gaze and pinch:** the gaze ray from `ft-gazed` picks the target, and a pinch from either hand taps or drags it. That's visionOS's main input.
+- **Hands, direct:** an index fingertip that touches an input target taps it.
+
+ft-space draws the hover highlight on the entity under the gaze or the ray. Apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never where you look.
+
+Every scene has a grab bar under it, drawn by ft-space: pinch it and move to move the scene. A close button beside it sends `CLOSED`.
+
+## Stages
+
+| Stage | What it delivers | Tested by |
+|---|---|---|
+| 1. Volumes from model files | `ft-space`, admin commands, per-volume sheets | `volume-test`, `test_space_picture.py`, live captures |
+| 2. One shared pass | Scene graph, PBR-lite renderer, view sheet and projection backends; model files become scenes | `scene-test`, offline snapshot, live captures |
+| 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `ft-space-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
+| 4. Assets | USD/USDZ (and glTF) loading in `libftspace`, `ft-space-view FILE` | `asset-test` on files written by the test, live captures |
+| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close | `hit-test`, live with faked controllers and hands |
+| 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass | SDK tests, live captures |
+| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules; the SDK container | `swift test` in the SDK container |
+| 8. Sample apps | Three Tier A apps that also build unchanged for visionOS | Built and run live |
+
+**Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
+**Tier B** (later): animation playback, physics, particles, spatial audio, `RealityView` attachments, ornaments, text meshes.
+**Tier C** (needs Apple): Apple services (SharePlay, StoreKit, iCloud), Metal and `LowLevelMesh`, custom shaders.

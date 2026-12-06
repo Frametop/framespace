@@ -1,6 +1,6 @@
-// ft-space: the shared space (README.md). With a headset on it shows the volumes clients ask
-// for, models standing in the room with depth of their own (space.h). With none it makes a
-// picture of one (picture.h).
+// ft-space: the shared space (README.md, DESIGN.md). With a headset on it draws every app's
+// windows and volumes together, with depth of their own (space.h). With none it makes a
+// picture of a model standing as a volume (picture.h).
 #include "commands.h"
 #include "picture.h"
 #include "space.h"
@@ -13,7 +13,7 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: ft-space [--side PX] [--seconds S] [--status S] [--socket NAME]\n"
+                 "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--seconds S] [--status S] [--socket NAME] [--apps NAME]\n"
                  "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -28,11 +28,15 @@ int main(int argc, char **argv) {
     if (argc >= 4 && !std::strcmp(argv[1], "--snapshot")) snapshot = true, picture.out = argv[2], picture.model = argv[3], i = 4;
     for (; i < argc; ++i) {
         const std::string opt = argv[i];
+        if (opt == "--demo" && !snapshot) {
+            live.demo = true;
+            continue;
+        }
         if (i + 1 >= argc) return Usage();
         const char *val = argv[++i];
         double n = 0;
-        if (opt == "--socket" && !snapshot) {
-            live.own = val;
+        if (!snapshot && (opt == "--socket" || opt == "--apps" || opt == "--backend")) {
+            (opt == "--socket" ? live.own : opt == "--apps" ? live.apps : live.backend) = val;
             continue;
         }
         if (!spacecmd::Number(val, n)) return Usage();

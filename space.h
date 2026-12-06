@@ -1,11 +1,11 @@
-// ft-space with a headset on: the volumes of the shared space (README.md), each a model file's
-// body standing in the room, drawn for each eye on a sheet that faces you (volume.h), as an
-// overlay SteamVR shows over its home and under Frametop's panels.
+// ft-space with a headset on: the shared space (DESIGN.md). Apps connect on @ft_space_app and
+// describe their windows' and volumes' content (apps.h, world.h); ft-space draws every scene in
+// one pass with one depth buffer (meshgpu.h) and shows it over SteamVR's home, under Frametop's
+// panels (backend.h).
 //
-// It starts empty and waits for commands (commands.h), one datagram each on @ft_space,
-// answered to the asker: "ok ..." or "error WHY". A volume is drawn only while it is within 80
-// degrees of where your head looks, and drawn again only when your eyes or the volume moved, so
-// a still head costs nothing.
+// Its own commands (commands.h), one datagram each on @ft_space, answered to the asker ("ok
+// ..." or "error WHY"), put model files up as volumes of its own. It draws again only when what's
+// shown changed or the head moved, so a still head costs nothing.
 #pragma once
 
 #include "../conf/ftsock.h"
@@ -15,8 +15,11 @@
 namespace space {
 
 struct Ask {
-    std::string own = FT_SOCK_SPACE;   // this program's socket
-    int side = 768;       // each eye's picture of a volume, pixels a side
+    std::string own = FT_SOCK_SPACE;       // this program's command socket
+    std::string apps = FT_SOCK_SPACE_APP;  // ...and the apps'
+    std::string backend = "sheet";         // how it shows the picture: "sheet" or "projection"
+    bool demo = false;                     // a scene of three shapes from the start
+    int side = 1024;      // each eye's picture, pixels a side
     double seconds = 0;   // end after this long (0: when told to)
     double status = 0;    // a status line on stdout this often, seconds (0: none)
 };

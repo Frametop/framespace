@@ -1,0 +1,243 @@
+/* The protocol between apps and ft-space, the shared space's render server (space/DESIGN.md).
+ *
+ * An app connects a SOCK_SEQPACKET socket to the abstract address @ft_space_app. One packet is
+ * one message: an ft_head, then the struct its type names, nothing more. A mesh or a texture
+ * comes with one file descriptor (SCM_RIGHTS), a memfd holding its data. Numbers are the
+ * machine's own (the server and its apps share a machine): little-endian on the Frame.
+ *
+ * The app names its scenes, entities, meshes, textures and materials with ids of its own,
+ * 1 and up (0 means none). Changes wait until FT_COMMIT and are then applied together, so a
+ * picture never shows half of an update. Closing the connection takes away everything the app
+ * made. The server answers with the FT_EV_ messages; it closes the connection on a message it
+ * can't take, after an FT_EV_ERROR saying why.
+ *
+ * Coordinates are metres, right-handed, +y up, -z away from the viewer. A scene's own space has
+ * its origin at the middle of its box; its root entities stand in it. A transform is a 3x4
+ * row-major matrix: rows x, y, z of [rotation*scale | translation]. */
+#ifndef FTSPACE_PROTO_H
+#define FTSPACE_PROTO_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define FT_SPACE_SOCKET "ft_space_app"
+#define FT_PROTO_VERSION 1
+#define FT_MAX_PACKET 4096
+
+/* Limits for one app; the server refuses what goes past them (FT_EV_ERROR, then it hangs up). */
+#define FT_MAX_SCENES 16
+#define FT_MAX_ENTITIES 16384
+#define FT_MAX_MESHES 4096
+#define FT_MAX_TEXTURES 1024
+#define FT_MAX_MATERIALS 4096
+#define FT_MAX_BYTES (512u << 20)     /* meshes and textures together */
+#define FT_MAX_TEXTURE_SIDE 4096
+#define FT_MAX_MESH_VERTICES (1u << 22)
+#define FT_MAX_MESH_PARTS 64
+#define FT_MAX_MODEL_MATERIALS 64
+#define FT_NAME 64
+
+enum ft_type {
+    /* app -> server */
+    FT_HELLO = 1,
+    FT_SCENE = 2,
+    FT_SCENE_GONE = 3,
+    FT_MESH = 4,
+    FT_TEXTURE = 5,
+    FT_MATERIAL = 6,
+    FT_FREE = 7,
+    FT_ENTITY = 8,
+    FT_ENTITY_GONE = 9,
+    FT_TRANSFORM = 10,
+    FT_MODEL = 11,
+    FT_INPUT = 12,
+    FT_ENABLED = 13,
+    FT_OPACITY = 14,
+    FT_COMMIT = 15,
+    FT_SCENE_SIZE = 16,
+    /* server -> app */
+    FT_EV_WELCOME = 101,
+    FT_EV_PLACED = 102,
+    FT_EV_EVENT = 103,
+    FT_EV_CLOSED = 104,
+    FT_EV_ERROR = 105,
+};
+
+struct ft_head {
+    uint16_t type;   /* enum ft_type */
+    uint16_t pad;
+    uint32_t size;   /* of what follows: the struct for the type */
+};
+
+struct ft_hello {
+    uint32_t version;     /* FT_PROTO_VERSION */
+    char app[FT_NAME];    /* the app's name, shown on its scenes' bars; NUL-ended */
+};
+
+enum ft_scene_kind { FT_WINDOW = 1, FT_VOLUME = 2 };
+
+/* A scene: a window or a volume, `size` metres (width, height, depth; a window's depth is how
+ * far its content may stand out of it). The server places it in front of the viewer and
+ * answers FT_EV_PLACED. */
+struct ft_scene {
+    uint32_t id;
+    uint32_t kind;        /* enum ft_scene_kind */
+    float size[3];
+    char title[FT_NAME];
+};
+
+struct ft_scene_size {
+    uint32_t id;
+    float size[3];
+};
+
+struct ft_id {
+    uint32_t id;
+};
+
+/* A mesh, with a memfd laid out as: float position[vertices][3], float normal[vertices][3],
+ * float uv[vertices][2], uint32_t index[indices] (triangles), then struct ft_part[parts]. Every
+ * index is below `vertices`, and the parts' triangles are within the indices. A part is drawn
+ * with the material in the slot it names (FT_MODEL's materials). */
+struct ft_mesh {
+    uint32_t id;
+    uint32_t vertices;
+    uint32_t indices;     /* a multiple of 3 */
+    uint32_t parts;       /* 1 to FT_MAX_MESH_PARTS */
+};
+
+struct ft_part {
+    uint32_t first;       /* the first index */
+    uint32_t count;       /* indices, a multiple of 3 */
+    uint32_t slot;        /* which of the model's materials */
+};
+
+enum ft_texture_format { FT_RGBA8_SRGB = 1, FT_RGBA8_LINEAR = 2 };
+
+/* A texture, with a memfd holding width x height RGBA pixels, rows top first. */
+struct ft_texture {
+    uint32_t id;
+    uint32_t width, height;
+    uint32_t format;      /* enum ft_texture_format */
+};
+
+enum ft_material_flags {
+    FT_MAT_UNLIT = 1,         /* its own colour whatever the light */
+    FT_MAT_DOUBLE_SIDED = 2,
+    FT_MAT_BLEND = 4,         /* see-through by its opacity and alpha */
+    FT_MAT_MASK = 8,          /* cut out where alpha is under `cutoff` */
+    FT_MAT_KNOWN = 15,
+};
+
+/* A material: physically based lite. Each colour is linear; a texture id of 0 is none. The
+ * metallic-roughness texture has roughness in G and metallic in B (glTF's layout). */
+struct ft_material {
+    uint32_t id;
+    uint32_t flags;           /* enum ft_material_flags */
+    float base[4];            /* RGBA, times base_tex */
+    float emissive[3];        /* times emissive_tex */
+    float metallic, roughness;
+    float cutoff;
+    float normal_scale;
+    uint32_t base_tex, emissive_tex, normal_tex, mr_tex;
+};
+
+enum ft_free_kind { FT_FREE_MESH = 1, FT_FREE_TEXTURE = 2, FT_FREE_MATERIAL = 3 };
+
+struct ft_free {
+    uint32_t kind;            /* enum ft_free_kind */
+    uint32_t id;
+};
+
+/* An entity in a scene, under `parent` (0: a root of the scene), at the identity until moved. */
+struct ft_entity {
+    uint32_t id;
+    uint32_t scene;
+    uint32_t parent;
+    char name[FT_NAME];
+};
+
+struct ft_transform {
+    uint32_t id;
+    float m[12];
+};
+
+/* What an entity shows: a mesh (0: none) and the material for each of its slots. */
+struct ft_model {
+    uint32_t id;
+    uint32_t mesh;
+    uint32_t count;
+    uint32_t materials[FT_MAX_MODEL_MATERIALS];
+};
+
+enum ft_input_flags {
+    FT_IN_TARGET = 1,         /* taps and drags on it and its children go to the app (InputTargetComponent) */
+    FT_IN_HOVER = 2,          /* the server highlights it while it's looked at or pointed at (HoverEffectComponent) */
+    FT_IN_COLLISION = 4,      /* it can be hit, within its box (CollisionComponent) */
+    FT_IN_KNOWN = 7,
+};
+
+/* How an entity takes input. Its box, in its own space, is `centre` +- `half`; all of `half` 0
+ * is the box round its mesh. Something hit goes to the app when it, or an entity it is under,
+ * is an input target; the event names the entity hit. */
+struct ft_input {
+    uint32_t id;
+    uint32_t flags;           /* enum ft_input_flags */
+    float centre[3];
+    float half[3];
+};
+
+struct ft_enabled {
+    uint32_t id;
+    uint32_t on;              /* 0: it and its children aren't drawn or hit */
+};
+
+struct ft_opacity {
+    uint32_t id;
+    float opacity;            /* 0 to 1, times its parent's */
+};
+
+/* ---- server -> app ---- */
+
+struct ft_ev_welcome {
+    uint32_t version;
+};
+
+/* Where a scene stands: its own space -> the room (SteamVR's standing space). */
+struct ft_ev_placed {
+    uint32_t scene;
+    float pose[12];
+    float size[3];
+};
+
+enum ft_event_kind { FT_TAP = 1, FT_DRAG_BEGIN = 2, FT_DRAG_CHANGE = 3, FT_DRAG_END = 4 };
+enum ft_event_source { FT_SRC_GAZE_PINCH = 1, FT_SRC_CONTROLLER = 2, FT_SRC_TOUCH = 3 };
+
+/* A tap or a drag on an input target. `local`: where it was hit, in the entity's space;
+ * `point`: the same in the scene's space. A drag's `translation` is how far the hit point has
+ * moved since it began, in the scene's space. `gesture` is the same from a drag's beginning to
+ * its end. */
+struct ft_ev_event {
+    uint32_t scene;
+    uint32_t entity;
+    uint32_t kind;            /* enum ft_event_kind */
+    uint32_t source;          /* enum ft_event_source */
+    uint32_t gesture;
+    float local[3];
+    float point[3];
+    float translation[3];
+};
+
+struct ft_ev_error {
+    uint32_t code;            /* the message type it was about */
+    char text[200];
+};
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

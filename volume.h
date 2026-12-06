@@ -1,8 +1,5 @@
-// A volume in the shared space (README.md): a model standing in the room, drawn for each eye on
-// a sheet that faces you, the way a person in a shared room is (../avatar/room/billboard.h), so
-// it has depth of its own in front of the sheet and behind it. The sums: where a volume stands,
-// the skinning matrices that stand it there, the sheet it is drawn on, and when a still head
-// needs no new picture.
+// A model file put up as a volume by ft-space's own commands (README.md). The sums: where it
+// stands, the skinning matrices that stand it there, and when a still head needs no new picture.
 //
 // A volume's model is a model file's body (../avatar/bodyfile.h), drawn rigid: it never moves
 // its bones, so every bone takes its rest pose to the room the same way.
@@ -12,8 +9,7 @@
 
 #include "../avatar/bodyfile.h"
 #include "../avatar/modelfile.h"
-#include "../avatar/room/billboard.h"
-#include "../avatar/view/viewmath.h"
+#include "../avatar/vec.h"
 
 #include <cmath>
 #include <string>
@@ -85,24 +81,6 @@ inline Place Ahead(const Vec &between, const Vec &ahead, double floor, double sc
     p.yaw = Facing(p.at, between);
     p.scale = scale;
     return p;
-}
-
-// What both eyes see of a volume: the sheet it is drawn on, and each eye's view through it.
-struct View {
-    billboard::Sheet sheet;
-    viewmath::Mat4 clip[2];
-    bool sees[2] = {};   // the eye has a view: it isn't at the sheet's plane or behind it
-};
-
-// A volume whose model at rest is within `rest` (billboard::Balls) standing at `p`, seen by
-// eyes at `eyes` (left, right), on a square sheet. False when there is nothing to see of it:
-// no model, all of it right up against an eye, or neither eye in front of the sheet.
-inline bool Seen(const std::vector<billboard::Ball> &rest, const Place &p, const Vec eyes[2], View &out) {
-    float bones[bodyfile::kRoles][12];
-    Bones(p, bones);
-    if (!billboard::Around(billboard::Posed(rest, bones), eyes, 1, out.sheet)) return false;
-    for (int e = 0; e < 2; ++e) out.sees[e] = billboard::EyeView(out.sheet, eyes[e], out.clip[e]);
-    return out.sees[0] || out.sees[1];
 }
 
 // Whether a head pose (SteamVR's row-major 3x4) moved enough since `before` that its eyes moved

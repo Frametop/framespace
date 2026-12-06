@@ -1,6 +1,6 @@
 # The shared space (`space/`)
 
-`ft-space` shows 3D models in the room, beside Frametop's panels, over SteamVR's home. Each model is a **volume**: it stands where you put it, at its own size, and both eyes see it with real depth. Any program can ask for one with a datagram on `@ft_space`. It's experimental, and this is the first of the steps below.
+`ft-space` is Frametop's shared space: apps put windows and 3D volumes in the room, beside Frametop's panels, over SteamVR's home, and ft-space draws all of them together with real depth. The goal is that a visionOS app written for the Shared Space with SwiftUI and RealityKit builds on Linux and runs here. [DESIGN.md](DESIGN.md) has the design, the protocol and the stages; this file covers running it. It's experimental.
 
 ## Why it's built this way
 
@@ -15,18 +15,20 @@ SteamVR on the Frame has the compositor half of this and not the renderer half:
 | Shared Space, volumes | Nothing. Overlays are flat or curved quads, ordered by sort order, never by depth. |
 | The render server | Nothing. **Frametop has to be it.** |
 
-The trick that makes a flat overlay hold a 3D model was already in Frametop: ft-avatars draws each eye's view of a body through a sheet as if the sheet were a window, from that eye's real position, and SteamVR shows the two views side by side on the sheet (`VROverlayFlags_SideBySide_Parallel`). The body then has true depth in front of the sheet and behind it. The mirror, your own body below you and the people in a shared room all work this way ([avatar/README.md](../avatar/README.md#the-mirror)). ft-space draws arbitrary models through the same sheets (`../avatar/view/sheet.h`, `../avatar/room/billboard.h`, `../avatar/view/windowview.h`).
+The trick that makes a flat overlay hold a 3D model was already in Frametop: ft-avatars draws each eye's view of a body through a sheet as if the sheet were a window, from that eye's real position, and SteamVR shows the two views side by side on the sheet (`VROverlayFlags_SideBySide_Parallel`). The body then has true depth in front of the sheet and behind it. The mirror, your own body below you and the people in a shared room all work this way ([avatar/README.md](../avatar/README.md#the-mirror)). ft-space draws every app's content in one pass through one such sheet (`../avatar/view/sheet.h`, `../avatar/view/mirror.h`), with a renderer of its own (`meshgpu.h`).
 
 ## Running it
 
 ```
-screens/build/ft-space [--side PX] [--seconds S] [--status S] [--socket NAME]
+screens/build/ft-space [--backend sheet|projection] [--demo] [--side PX] [--seconds S] [--status S] [--socket NAME] [--apps NAME]
 screens/build/ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
-It's built by `screens/build.sh`, next to ft-avatars, because it's drawn with the same parts. A model is a model file (`NAME.ftmodel`) with a body: `ft-model-import` writes one from a VRM, glTF or FBX avatar ([avatar/README.md](../avatar/README.md)). The model is drawn rigid, in its rest pose.
+It's built by `screens/build.sh`, next to ft-avatars, because it shows its picture on the same parts. Apps connect on `@ft_space_app` (`--apps`) with the C library in `sdk/` (DESIGN.md). `--demo` puts up a scene of three shapes in front of you. `--backend projection` shows the picture on SteamVR's projection overlays, one per eye, instead of the sheet: it's untried by a person yet (`~/Desktop/Projects/HEADSET-TESTS.md`).
 
-With no headset on, `--snapshot` writes what a volume looks like: the model standing in the room's middle, both eyes' views of it through its sheet side by side, clear where it isn't. `--round` walks the eyes round it, and `--yaw` turns the model instead.
+Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: `ft-model-import` writes one from a VRM, glTF or FBX avatar ([avatar/README.md](../avatar/README.md)). The model is drawn rigid, in its rest pose.
+
+With no headset on, `--snapshot` writes what a volume looks like, drawn as live: the model standing in the room's middle, both eyes' views of it through the sheet side by side, clear where it isn't. `--round` walks the eyes round it, and `--yaw` turns the model instead.
 
 ## Commands
 
@@ -38,39 +40,31 @@ One datagram each on `@ft_space`, answered to the asker with `ok ...` or `error 
 | `move NAME X Y Z [YAW [SCALE]]` | Puts it where its floor point is at `X Y Z` (metres, SteamVR's standing space), turned `YAW` degrees from facing -z, at `SCALE` times its size. Omitted values keep their current setting. |
 | `front NAME` | Puts it in front of you again |
 | `remove NAME` | Takes it away |
-| `list` | `ok N`, then one line per volume: name, X Y Z, yaw in degrees, scale, `shown` or `hidden`, path |
-| `state` | `ok` and the last status line: volumes, how many are shown, draws a second, CPU |
+| `list` | `ok N`, then one line per volume: name, X Y Z, yaw in degrees, scale, path |
+| `state` | `ok` and the last status line: apps, scenes, whether the picture is shown, draws a second, CPU |
 | `quit` | Ends it |
 
 ```
 echo -n 'add chair /home/steamos/.local/share/frametop/avatars/chair.ftmodel' | socat -t 1 - ABSTRACT-SENDTO:ft_space,bind=
 ```
 
-Names follow model file names: lower-case letters, digits, `-` and `_`, up to 31. Places reach 20 m from the room's middle each way. Scales run from 0.05 to 10, and there are 8 volumes at most: each one is an overlay, out of SteamVR's 128.
+Names follow model file names: lower-case letters, digits, `-` and `_`, up to 31. Places reach 20 m from the room's middle each way. Scales run from 0.05 to 10, and there are 8 of these volumes at most.
 
 ## How it draws
 
-- **One sheet per volume.** Each volume is one SteamVR overlay (`frametop.space.N`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet stands upright through the model's middle, faces you, and is only as big as the model needs from where your eyes are (`volume.h`, `billboard::Around`).
-- **Drawn only when something moved.** A volume is drawn at most 45 times a second (half the displays' rate), only while it is within 80 degrees of where you look, and only when your head moved enough to move your eyes half a millimetre, or the volume moved. A still head costs nothing. It goes by the head and not the eyes: the Frame's eye tracker moves each eye's place in the head by up to a millimetre at every sample, even with the head still.
-- **Sorted with the overlays.** Volumes sort at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21).
-
-## What it doesn't do yet
-
-These are the next steps on the path toward a shared space like visionOS's, in order:
-
-1. **Props, not only avatars.** The importer writes a body only for a humanoid avatar. A `--prop` mode that writes any mesh as a rigid body (every vertex on the hips) would let ft-space show furniture, tools and other models.
-2. **Volumes as panels.** A grab bar to move and resize them with the controllers, hands and 3D mouse, and a place in `ft-layout`'s layouts, profiles and dashboard pins.
-3. **One shared pass.** All volumes drawn into one per-eye layer (`VROverlayTransform_Projection` / `SetOverlayTransformProjection`, in the pinned OpenVR header but not yet tried on the Frame), so volumes hide each other correctly and share lighting and ground shadows. Then the things that need the space to own its inputs: your tracked hands cutting through volumes, gaze and hand hover worked out inside ft-space, and taps sent to clients as events, so clients never see where you look.
-4. **Scene graphs from clients.** Clients send nodes, transforms and animations as updates, instead of one model file per volume. Clients never send shaders: like visionOS, materials come from a fixed set.
-5. **Unmodified OpenXR apps as volumes (research).** Run an OpenXR runtime (Monado) nested, with SteamVR's poses fed in, and draw its output into a volume, the way ft-screens nests KWin.
+- **One pass for every app.** Every scene's meshes are drawn into one picture with one depth buffer (`meshgpu.h`), so volumes hide each other correctly and share one light. Materials are a fixed set, as in visionOS: physically based (base colour, metallic, roughness, emissive, normal map), unlit, see-through and cut-out. Apps never send shaders.
+- **One sheet.** The picture goes on one SteamVR overlay (`frametop.space`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet faces your head through the nearest scene and is as big as what both eyes see of every scene, and no bigger than they can see (`sheetplan.h`).
+- **Drawn only when something changed.** At most 45 times a second (half the displays' rate), and only when an app committed a change, a scene moved, or your head moved enough to move your eyes half a millimetre. A still head costs nothing. It goes by the head and not the eyes: the Frame's eye tracker moves each eye's place in the head by up to a millimetre at every sample, even with the head still.
+- **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21).
 
 Limits that stay with SteamVR's overlays:
 
-- Overlays don't depth-test against each other, the home environment or the room. Within ft-space, step 3 fixes this. Between a volume and a panel, sort order still decides: a panel always covers a volume.
-- SteamVR reprojects an overlay as a flat plane, so parts of a model far from its sheet shift a little when a draw comes late. A sheet through the model's middle keeps that small.
-- A VR game is exclusive. Volumes don't show inside one, the same as visionOS's Full Space.
+- Overlays don't depth-test against each other, the home environment or the room. Between the shared space and a panel, sort order decides: a panel always covers it.
+- SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late. The projection backend, once a person has tried it, avoids that.
+- A VR game is exclusive. The shared space doesn't show inside one, the same as visionOS's Full Space.
 
 ## Tests
 
-- `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, its sheet and what each eye sees through it, when a still head needs no new picture, and the commands.
+- `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, the sheet and what each eye sees through it (`sheetplan.h`), when a still head needs no new picture, and the commands.
+- `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
 - `tests/test_space_picture.py`: the built `ft-space --snapshot` on a made-up person the importer wrote. The person must appear in both eyes' views, look narrow from the side, grow when scaled up, and give an error with a reason for what can't be drawn. It is skipped where the programs aren't built or there's no GPU.

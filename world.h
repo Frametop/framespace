@@ -1,0 +1,216 @@
+// What ft-space holds of its apps (DESIGN.md): each app's scenes, entities, meshes, textures and
+// materials, taken from protocol messages (ftspace_proto.h), checked, and applied together on a
+// commit. It works out what is to be drawn and what can be hit, in the room. No GPU, SteamVR or
+// sockets here: meshes and textures go to the GPU through a Gpu the caller gives it, and the
+// tests give it one that only counts.
+#pragma once
+
+#include "math34.h"
+#include "sdk/Sources/CFTSpace/include/ftspace_proto.h"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace world {
+
+using math34::M;
+
+// A mesh's data as the protocol carries it, checked.
+struct MeshData {
+    std::vector<float> pos, nrm, uv;   // vertices x 3, x 3, x 2
+    std::vector<uint32_t> idx;
+    std::vector<ft_part> parts;
+    float lo[3] = {}, hi[3] = {};      // the box round its vertices
+};
+
+struct TextureData {
+    int width = 0, height = 0;
+    bool srgb = true;
+    std::vector<uint8_t> rgba;
+};
+
+// Where meshes and textures live once taken: a handle each, 0 for none.
+class Gpu {
+public:
+    virtual ~Gpu() = default;
+    virtual uint32_t Mesh(const MeshData &m) = 0;
+    virtual uint32_t Texture(const TextureData &t) = 0;
+    virtual void FreeMesh(uint32_t handle) = 0;
+    virtual void FreeTexture(uint32_t handle) = 0;
+};
+
+// A material with its textures as the Gpu's handles.
+struct Material {
+    ft_material m{};
+    uint32_t base = 0, emissive = 0, normal = 0, mr = 0;
+};
+
+// One thing to draw: a mesh at `world`, each part with its material.
+struct Draw {
+    M world;
+    uint32_t mesh = 0;                     // the Gpu's handle
+    std::vector<ft_part> parts;
+    std::vector<Material> mats;            // per part (FT_MAT_ flags 0 and white: none given)
+    float opacity = 1;
+    bool hover = false;                    // highlighted: looked at or pointed at
+    float lo[3], hi[3];                    // the mesh's box, its own space
+};
+
+// Something that can be hit.
+struct Target {
+    M world;                 // its own space -> the room
+    float centre[3], half[3];
+    uint64_t app = 0;
+    uint32_t scene = 0, entity = 0;
+    bool input = false;      // it or an entity it's under is an input target: taps go to its app
+    bool hover = false;      // highlighted when hit
+};
+
+// A scene as placed, for the bars ft-space draws under it.
+struct Placed {
+    uint64_t app = 0;
+    uint32_t scene = 0;
+    uint32_t kind = FT_VOLUME;
+    M pose;                  // its own space -> the room
+    float lo[3], hi[3];      // its box, its own space
+    std::string title;
+};
+
+class World;
+
+// One app: what its messages built. Made by World::Join.
+class App {
+public:
+    // One message: its type, the bytes after the header, and the file descriptor that came with
+    // it (-1: none; it's taken, and closed). Empty, or why the app is to be hung up on.
+    std::string Take(uint16_t type, const void *body, size_t size, int fd);
+    // What the server has to tell the app, oldest first; taken.
+    std::vector<std::vector<uint8_t>> Out();
+
+    uint64_t id() const { return id_; }
+    const std::string &name() const { return name_; }
+    size_t bytes() const { return bytes_; }
+    bool greeted() const { return greeted_; }
+
+private:
+    friend class World;
+    struct Mesh {
+        uint32_t handle = 0;
+        std::vector<ft_part> parts;
+        float lo[3], hi[3];
+        size_t bytes = 0;
+    };
+    struct Tex {
+        uint32_t handle = 0;
+        size_t bytes = 0;
+    };
+    struct Entity {
+        uint32_t id = 0, scene = 0, parent = 0;
+        std::string name;
+        M local;
+        uint32_t mesh = 0;
+        std::vector<uint32_t> mats;
+        uint32_t input = 0;
+        float centre[3] = {}, half[3] = {};
+        bool enabled = true;
+        float opacity = 1;
+        std::vector<uint32_t> children;
+    };
+    struct Scene {
+        uint32_t id = 0, kind = FT_VOLUME;
+        float size[3] = {};
+        std::string title;
+        M pose;
+        bool placed = false;
+        float lo[3] = {}, hi[3] = {};   // its box: +- size / 2 for an app's
+        std::vector<uint32_t> roots;
+    };
+    struct Pending {
+        uint16_t type;
+        std::vector<uint8_t> body;
+    };
+
+    App(World &w, uint64_t id) : world_(w), id_(id) {}
+    std::string Apply(const Pending &p);
+    std::string Commit();
+    void Send(uint16_t type, const void *body, size_t size);
+    void Drop(Entity &e);
+    bool Under(uint32_t entity, uint32_t ancestor) const;
+    int Depth(uint32_t entity) const;    // it and the entities it's under
+    int Height(uint32_t entity) const;   // it and the deepest line of entities under it
+    void FreeAll();
+
+    World &world_;
+    uint64_t id_;
+    std::string name_;
+    bool greeted_ = false;
+    size_t bytes_ = 0;
+    std::map<uint32_t, Mesh> meshes_;
+    std::map<uint32_t, Tex> textures_;
+    std::map<uint32_t, Material> materials_;
+    std::map<uint32_t, Entity> entities_;
+    std::map<uint32_t, Scene> scenes_;
+    std::vector<Pending> pending_;
+    std::vector<std::vector<uint8_t>> out_;
+};
+
+// Where a new scene is put: given its size, the place in the room for its own space. The caller
+// works it out from the head.
+using Placer = M (*)(void *ctx, uint32_t kind, const float size[3]);
+
+class World {
+public:
+    explicit World(Gpu &gpu) : gpu_(gpu) {}
+    ~World();
+
+    App &Join();
+    void Leave(App &app);
+    App *Find(uint64_t id);
+
+    // Where new scenes go (none: 1.2 m ahead of the room's middle, at eye height).
+    void PlaceWith(Placer p, void *ctx) { placer_ = p, placerCtx_ = ctx; }
+
+    // A scene made by ft-space itself (an admin command): a mesh with its materials, in the
+    // scene's own space, the scene's box `lo` to `hi`. Owned by the app `owner` (Join it first).
+    // False with `why`.
+    bool Make(App &owner, uint32_t scene, const std::string &title, const MeshData &mesh, const std::vector<ft_material> &mats,
+              const std::vector<TextureData> &textures, std::string &why);
+
+    // Moves a scene; tells its app.
+    bool Move(uint64_t app, uint32_t scene, const M &pose);
+    // Takes a scene away and tells its app (the close button).
+    bool Close(uint64_t app, uint32_t scene);
+
+    // Every enabled entity with a mesh, in the room.
+    std::vector<Draw> Draws() const;
+    std::vector<Target> Targets() const;
+    std::vector<Placed> Scenes() const;
+    // The entity highlighted (0: none).
+    void Hover(uint64_t app, uint32_t entity);
+    // Sends a tap or drag to an app.
+    void Event(uint64_t app, const ft_ev_event &ev);
+
+    // Bumped on every change to what's drawn: a commit, a move, an app leaving, a hover.
+    uint64_t version() const { return version_; }
+    size_t apps() const { return apps_.size(); }
+    Gpu &gpu() { return gpu_; }
+
+private:
+    friend class App;
+    M PlaceNew(uint32_t kind, const float size[3]);
+    void Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, std::vector<Draw> *draws,
+              std::vector<Target> *targets) const;
+
+    Gpu &gpu_;
+    uint64_t next_ = 1, version_ = 0;
+    uint64_t hoverApp_ = 0;
+    uint32_t hoverEntity_ = 0;
+    std::vector<std::unique_ptr<App>> apps_;
+    Placer placer_ = nullptr;
+    void *placerCtx_ = nullptr;
+};
+
+}  // namespace world

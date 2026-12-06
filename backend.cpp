@@ -1,0 +1,211 @@
+// How ft-space shows its one shared pass (backend.h).
+#include "backend.h"
+
+#include "../avatar/room/billboard.h"
+#include "../avatar/view/mirror.h"
+#include "../avatar/view/sheet.h"
+
+#include <GLES2/gl2ext.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace backend {
+
+namespace {
+
+constexpr int kOrder = 4;            // among the overlays: over a shared room's people (3), under the panels (5-21)
+using sheetplan::kNear;
+using sheetplan::kFar;
+using sheetplan::Pose;
+using avatar::Vec;
+
+Vec Col(const Pose &m, int c) { return {m.m[0][c], m.m[1][c], m.m[2][c]}; }
+
+vr::HmdMatrix34_t Vr(const Pose &p) {
+    vr::HmdMatrix34_t r;
+    std::memcpy(r.m, p.m, sizeof r.m);
+    return r;
+}
+
+// GL's 4x4 of the room -> an eye's own space, for an eye at `p` (rotation and place only).
+viewmath::Mat4 ViewOf(const Pose &p) {
+    viewmath::Mat4 r;
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j) r.m[j * 4 + i] = p.m[j][i];
+    for (int i = 0; i < 3; ++i) r.m[12 + i] = -(p.m[0][i] * p.m[0][3] + p.m[1][i] * p.m[1][3] + p.m[2][i] * p.m[2][3]);
+    return r;
+}
+
+// A lens from its tangents (top < 0, as GetProjectionRaw gives them), with the top in the
+// picture's first row.
+viewmath::Mat4 Lens(const float raw[4]) {
+    const double l = raw[0], r = raw[1], up = -raw[2], down = raw[3];
+    viewmath::Mat4 m;
+    for (float &v : m.m) v = 0;
+    m.m[0] = float(2 / (r - l));
+    m.m[8] = float((r + l) / (r - l));
+    m.m[5] = float(-2 / (up + down));          // turned over: the top in the first row
+    m.m[9] = float(-(up - down) / (up + down));
+    m.m[10] = float(-(kFar + kNear) / (kFar - kNear));
+    m.m[14] = float(-2 * kFar * kNear / (kFar - kNear));
+    m.m[11] = -1;
+    return m;
+}
+
+meshgpu::Eye EyeAt(const Pose &pose, const viewmath::Mat4 &clip, int x, int side) {
+    meshgpu::Eye e;
+    e.clip = clip;
+    e.at[0] = pose.m[0][3], e.at[1] = pose.m[1][3], e.at[2] = pose.m[2][3];
+    e.x = x, e.y = 0, e.w = side, e.h = side;
+    return e;
+}
+
+}  // namespace
+
+bool SheetView(const Head &head, const std::vector<world::Draw> &draws, int side, sheetplan::Plan &p, meshgpu::Eye eyes[2]) {
+    p = sheetplan::Place(head, draws);
+    if (!p.any) return false;
+    mirror::Glass g;
+    g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = g.height = p.side;
+    for (int e = 0; e < 2; ++e) {
+        const Pose at = sheetplan::EyePose(head, e);
+        eyes[e] = EyeAt(at, viewmath::Mat4(), e * side, side);
+        eyes[e].sees = mirror::Window(g, Col(at, 3), kNear, kFar, eyes[e].clip);
+    }
+    return eyes[0].sees || eyes[1].sees;
+}
+
+void Light(float out[3]) {
+    const Vec l = billboard::Light();
+    out[0] = float(l.x), out[1] = float(l.y), out[2] = float(l.z);
+}
+
+namespace {
+
+// ---- the sheet ----
+
+class SheetBackend : public Backend {
+public:
+    bool Make(const vroutput::Maker &maker, int side) override {
+        side_ = side;
+        return sheet_.Make(maker, "frametop.space", "Frametop space", kOrder, side, side);
+    }
+    void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
+
+    bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
+        sheetplan::Plan p;
+        meshgpu::Eye eyes[2];
+        if (!SheetView(head, draws, side_, p, eyes)) return Hide(), false;
+        mirror::Glass g;
+        g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = g.height = p.side;
+        vroutput::Buffer &into = sheet_.Next(&g);
+        float light[3];
+        Light(light);
+        r.Draw(draws, eyes, 2, light);
+        vroutput::Fence(maker, into);
+        return true;
+    }
+    bool Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
+    void Hide() override { sheet_.Hide(); }
+    bool drawing() const override { return sheet_.drawing(); }
+    bool visible() const override { return sheet_.visible(); }
+
+private:
+    sheet::Sheet sheet_;
+    int side_ = 0;
+};
+
+// ---- the projection layer ----
+
+class ProjectionBackend : public Backend {
+public:
+    bool Make(const vroutput::Maker &maker, int side) override {
+        side_ = side;
+        for (int e = 0; e < 2; ++e) {
+            const std::string key = "frametop.space.eye" + std::to_string(e);
+            if (vr::VROverlay()->CreateOverlay(key.c_str(), "Frametop space", &overlay_[e]) != vr::VROverlayError_None)
+                return std::fprintf(stderr, "%s: can't create the overlay %s (already running?)\n", maker.who, key.c_str()), false;
+            const vr::VRTextureBounds_t half = {e ? 0.5f : 0.f, 0, e ? 1.f : 0.5f, 1};
+            vr::VROverlay()->SetOverlayTextureBounds(overlay_[e], &half);
+            vr::VROverlay()->SetOverlaySortOrder(overlay_[e], kOrder);
+        }
+        glGenRenderbuffers(1, &depth_);
+        glBindRenderbuffer(GL_RENDERBUFFER, depth_);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, 2 * side, side);
+        for (vroutput::Buffer &b : out_) {
+            if (!vroutput::Make(maker, 2 * side, side, b)) return false;
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return std::fprintf(stderr, "%s: no depth for the projection's buffers\n", maker.who), false;
+        }
+        return true;
+    }
+    void Free(const vroutput::Maker &maker) override {
+        for (auto &o : overlay_)
+            if (o != vr::k_ulOverlayHandleInvalid) vr::VROverlay()->DestroyOverlay(o), o = vr::k_ulOverlayHandleInvalid;
+        for (vroutput::Buffer &b : out_) vroutput::Free(maker, b);
+        if (depth_) glDeleteRenderbuffers(1, &depth_), depth_ = 0;
+    }
+
+    bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
+        if (draws.empty()) return Hide(), false;
+        int pick = 0;
+        while (pick == shown_ || pick == before_) ++pick;
+        drawing_ = pick;
+        meshgpu::Eye eyes[2];
+        for (int e = 0; e < 2; ++e) {
+            const Pose at = sheetplan::EyePose(head, e);
+            eyeAt_[pick][e] = Vr(at);
+            raw_[pick][e] = vr::VROverlayProjection_t{head.raw[e][0], head.raw[e][1], head.raw[e][2], head.raw[e][3]};
+            eyes[e] = EyeAt(at, viewmath::Mul(Lens(head.raw[e]), ViewOf(at)), e * side_, side_);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, out_[pick].fbo);
+        float light[3];
+        Light(light);
+        r.Draw(draws, eyes, 2, light);
+        vroutput::Fence(maker, out_[pick]);
+        return true;
+    }
+
+    bool Show(const vroutput::Maker &maker) override {
+        if (drawing_ < 0 || !vroutput::Passed(maker, out_[drawing_])) return false;
+        vr::Texture_t tex = {&out_[drawing_].handle, vr::TextureType_SharedTextureHandle, vr::ColorSpace_Gamma};
+        for (int e = 0; e < 2; ++e) {
+            vr::VROverlay()->SetOverlayTransformProjection(overlay_[e], vr::TrackingUniverseStanding, &eyeAt_[drawing_][e], &raw_[drawing_][e], vr::EVREye(e));
+            vr::VROverlay()->SetOverlayTexture(overlay_[e], &tex);
+        }
+        before_ = shown_, shown_ = drawing_, drawing_ = -1;
+        if (!visible_)
+            for (auto o : overlay_) vr::VROverlay()->ShowOverlay(o);
+        visible_ = true;
+        return true;
+    }
+    void Hide() override {
+        if (visible_)
+            for (auto o : overlay_) vr::VROverlay()->HideOverlay(o);
+        visible_ = false;
+    }
+    bool drawing() const override { return drawing_ >= 0; }
+    bool visible() const override { return visible_; }
+
+private:
+    vr::VROverlayHandle_t overlay_[2] = {vr::k_ulOverlayHandleInvalid, vr::k_ulOverlayHandleInvalid};
+    vroutput::Buffer out_[3];
+    vr::HmdMatrix34_t eyeAt_[3][2];
+    vr::VROverlayProjection_t raw_[3][2];
+    GLuint depth_ = 0;
+    int side_ = 0, shown_ = -1, before_ = -1, drawing_ = -1;
+    bool visible_ = false;
+};
+
+}  // namespace
+
+std::unique_ptr<Backend> Make(const std::string &name) {
+    if (name == "sheet") return std::make_unique<SheetBackend>();
+    if (name == "projection") return std::make_unique<ProjectionBackend>();
+    return nullptr;
+}
+
+}  // namespace backend
