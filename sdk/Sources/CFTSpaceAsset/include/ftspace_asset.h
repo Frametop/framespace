@@ -84,6 +84,11 @@ struct fts_asset_node {
 /* Node `i`, 0 to entities - 2 (the root isn't a node), parents before children. */
 int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out);
 
+/* A picture on its own (RealityKit's TextureResource(named:)): the PNG or JPEG at `path` as
+ * RGBA8, rows top first, halved to the protocol's largest side. `out->rgba` is the caller's to
+ * free(). 0, or -1 with a reason in `err`. */
+int fts_image_load(const char *path, struct fts_asset_image *out, char *err, size_t err_size);
+
 #ifdef __cplusplus
 }
 #endif

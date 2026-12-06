@@ -288,10 +288,10 @@ let glassGap = 0.002
     private var flags: UInt32?
     private(set) var taps: [(rect: CGRect, depth: Int, handlers: [_AnyGesture])] = []
 
-    init?(conn: OpaquePointer, scene: UInt32, w: Int, h: Int) {
+    init?(conn: OpaquePointer, scene: UInt32, parent: UInt32 = 0, w: Int, h: Int) {
         let id = Space.shared.newId()
         let scale = Float(min(Double(FTUI_SCALE), 4096 / Double(max(w, h, 1))))
-        guard let l = ftui_layer_new(conn, id, scene, 0, Float(w), Float(h), scale) else {
+        guard let l = ftui_layer_new(conn, id, scene, parent, Float(w), Float(h), scale) else {
             fputs("\(Space.shared.appName): a \(w) x \(h) layer: \(String(cString: strerror(errno)))\n", stderr)
             Space.shared.release(id)
             return nil

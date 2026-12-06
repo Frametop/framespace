@@ -88,8 +88,12 @@ package struct HostSpec {
     private var current: LayerSpec
     private var depth = 0
 
-    init(root: CGRect) {
-        current = LayerSpec(path: "root", frame: root, z: 0, hover: false, root: true)
+    /// Everything drawn on one layer (an attachment's), not cut to what's on it.
+    private let flat: Bool
+
+    init(root: CGRect, flat: Bool = false) {
+        self.flat = flat
+        current = LayerSpec(path: "root", frame: root, z: 0, hover: false, root: !flat)
         layers = [current]
     }
 
@@ -106,6 +110,12 @@ package struct HostSpec {
     /// What `body` draws goes on a layer of its own over `frame`, `dz` metres out from the one
     /// it's on (and a millimetre more, so it's never level with it).
     package func layer(path: String, frame: CGRect, dz: Double, hover: Bool, _ body: () -> Void) {
+        if flat {
+            depth += 1
+            body()
+            depth -= 1
+            return
+        }
         let outer = current
         let l = LayerSpec(path: path, frame: frame, z: outer.z + dz + 0.001, hover: hover, root: false)
         layers.append(l)

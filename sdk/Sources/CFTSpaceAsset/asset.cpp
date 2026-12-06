@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 
@@ -248,6 +249,29 @@ int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out) {
     out->name = n.name.c_str(), out->parent = n.parent, out->mesh = n.mesh;
     std::memcpy(out->m, n.m, sizeof n.m);
     out->materials = uint32_t(n.mats.size()), out->mats = n.mats.data();
+    return 0;
+}
+
+int fts_image_load(const char *path, struct fts_asset_image *out, char *err, size_t err_size) {
+    if (err && err_size) err[0] = 0;
+    *out = {};
+    std::vector<uint8_t> bytes;
+    ftasset::Image im;
+    if (!path || !ftasset::ReadFile(path, size_t(256) << 20, bytes)) {
+        if (err) std::snprintf(err, err_size, "%s: can't read it", path ? path : "(null)");
+        return -1;
+    }
+    if (!ftasset::DecodeImage(bytes.data(), bytes.size(), im)) {
+        if (err) std::snprintf(err, err_size, "%s: not a PNG or JPEG", path);
+        return -1;
+    }
+    auto *rgba = static_cast<uint8_t *>(std::malloc(im.rgba.size()));
+    if (!rgba) {
+        if (err) std::snprintf(err, err_size, "out of memory");
+        return -1;
+    }
+    std::memcpy(rgba, im.rgba.data(), im.rgba.size());
+    *out = {uint32_t(im.width), uint32_t(im.height), uint32_t(FT_RGBA8_SRGB), rgba};
     return 0;
 }
 
