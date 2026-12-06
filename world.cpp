@@ -250,12 +250,14 @@ std::string App::Apply(const Pending &p) {
             std::memcpy(pl.size, sc.size, sizeof pl.size);
             Send(FT_EV_PLACED, &pl, sizeof pl);
             scenes_[s.id] = std::move(sc);
+            closed_.erase(s.id);
             return "";
         }
         case FT_SCENE_SIZE: {
             ft_scene_size s;
             std::memcpy(&s, b, sizeof s);
             auto it = scenes_.find(s.id);
+            if (it == scenes_.end() && closed_.count(s.id)) return "";
             if (it == scenes_.end() || !FiniteAll(s.size, 3)) return "SCENE_SIZE: no such scene, or a bad size";
             Scene &sc = it->second;
             for (int k = 0; k < 3; ++k) {
@@ -267,6 +269,7 @@ std::string App::Apply(const Pending &p) {
         case FT_SCENE_GONE: {
             ft_id s;
             std::memcpy(&s, b, sizeof s);
+            closed_.erase(s.id);
             auto it = scenes_.find(s.id);
             if (it == scenes_.end()) return "";   // the viewer may have closed it already
             for (uint32_t r : std::vector<uint32_t>(it->second.roots)) Drop(entities_.at(r));
@@ -294,6 +297,11 @@ std::string App::Apply(const Pending &p) {
         case FT_ENTITY: {
             ft_entity e;
             std::memcpy(&e, b, sizeof e);
+            if (e.id && closed_.count(e.scene)) {   // into a scene the viewer closed: gone with it
+                if (entities_.count(e.id)) Drop(entities_.at(e.id));
+                gone_.insert(e.id);
+                return "";
+            }
             if (!e.id || !scenes_.count(e.scene)) return "ENTITY " + std::to_string(e.id) + ": 0, or no scene " + std::to_string(e.scene);
             if (e.parent && (!entities_.count(e.parent) || entities_.at(e.parent).scene != e.scene))
                 return "ENTITY " + std::to_string(e.id) + ": no parent " + std::to_string(e.parent) + " in that scene";
@@ -322,6 +330,7 @@ std::string App::Apply(const Pending &p) {
                 }
             }
             (e.parent ? entities_.at(e.parent).children : scenes_.at(e.scene).roots).push_back(e.id);
+            gone_.erase(e.id);
             return "";
         }
         case FT_ENTITY_GONE: {
@@ -329,12 +338,14 @@ std::string App::Apply(const Pending &p) {
             std::memcpy(&e, b, sizeof e);
             auto it = entities_.find(e.id);
             if (it != entities_.end()) Drop(it->second);   // gone already with its scene: fine
+            gone_.erase(e.id);
             return "";
         }
         case FT_TRANSFORM: {
             ft_transform t;
             std::memcpy(&t, b, sizeof t);
             auto it = entities_.find(t.id);
+            if (it == entities_.end() && Late(t.id)) return "";
             if (it == entities_.end()) return "TRANSFORM: no entity " + std::to_string(t.id);
             M m;
             std::memcpy(m.m, t.m, sizeof m.m);
@@ -346,6 +357,7 @@ std::string App::Apply(const Pending &p) {
             ft_model m;
             std::memcpy(&m, b, sizeof m);
             auto it = entities_.find(m.id);
+            if (it == entities_.end() && Late(m.id)) return "";
             if (it == entities_.end()) return "MODEL: no entity " + std::to_string(m.id);
             if (m.count > FT_MAX_MODEL_MATERIALS) return "MODEL: too many materials";
             it->second.mesh = m.mesh;
@@ -356,6 +368,7 @@ std::string App::Apply(const Pending &p) {
             ft_input in;
             std::memcpy(&in, b, sizeof in);
             auto it = entities_.find(in.id);
+            if (it == entities_.end() && Late(in.id)) return "";
             if (it == entities_.end()) return "INPUT: no entity " + std::to_string(in.id);
             if ((in.flags & ~uint32_t(FT_IN_KNOWN)) || !FiniteAll(in.centre, 3) || !FiniteAll(in.half, 3)) return "INPUT: unknown flags or a bad box";
             it->second.input = in.flags;
@@ -366,6 +379,7 @@ std::string App::Apply(const Pending &p) {
             ft_enabled en;
             std::memcpy(&en, b, sizeof en);
             auto it = entities_.find(en.id);
+            if (it == entities_.end() && Late(en.id)) return "";
             if (it == entities_.end()) return "ENABLED: no entity " + std::to_string(en.id);
             it->second.enabled = en.on != 0;
             return "";
@@ -374,6 +388,7 @@ std::string App::Apply(const Pending &p) {
             ft_opacity o;
             std::memcpy(&o, b, sizeof o);
             auto it = entities_.find(o.id);
+            if (it == entities_.end() && Late(o.id)) return "";
             if (it == entities_.end() || !std::isfinite(o.opacity)) return "OPACITY: no entity " + std::to_string(o.id);
             it->second.opacity = std::min(std::max(o.opacity, 0.f), 1.f);
             return "";
@@ -385,7 +400,7 @@ std::string App::Apply(const Pending &p) {
 void App::FreeAll() {
     for (auto &m : meshes_) world_.gpu_.FreeMesh(m.second.handle);
     for (auto &t : textures_) world_.gpu_.FreeTexture(t.second.handle);
-    meshes_.clear(), textures_.clear(), materials_.clear(), entities_.clear(), scenes_.clear();
+    meshes_.clear(), textures_.clear(), materials_.clear(), entities_.clear(), scenes_.clear(), closed_.clear(), gone_.clear();
     bytes_ = 0;
 }
 
@@ -485,8 +500,16 @@ bool World::Move(uint64_t app, uint32_t scene, const M &pose) {
 bool World::Close(uint64_t app, uint32_t scene) {
     App *a = Find(app);
     if (!a || !a->scenes_.count(scene)) return false;
+    std::vector<uint32_t> stack(a->scenes_[scene].roots);
+    while (!stack.empty()) {
+        const App::Entity &e = a->entities_.at(stack.back());
+        stack.pop_back();
+        a->gone_.insert(e.id);
+        stack.insert(stack.end(), e.children.begin(), e.children.end());
+    }
     for (uint32_t r : std::vector<uint32_t>(a->scenes_[scene].roots)) a->Drop(a->entities_.at(r));
     a->scenes_.erase(scene);
+    a->closed_.insert(scene);
     ft_id c{scene};
     a->Send(FT_EV_CLOSED, &c, sizeof c);
     ++version_;

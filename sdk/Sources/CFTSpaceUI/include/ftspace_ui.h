@@ -33,6 +33,9 @@ typedef struct ftui_layer ftui_layer;
 ftui_layer *ftui_layer_new(fts_conn *c, uint32_t id, uint32_t scene, uint32_t parent, float w, float h, float scale);
 /* Frees what the layer holds in the app; what it sent stays until fts_entity_gone and fts_free. */
 void ftui_layer_free(ftui_layer *l);
+/* Takes the layer out of the space (its entity, mesh, texture and material, at the next commit)
+ * and frees it. 0, or -1 with errno set when a send failed (it's freed either way). */
+int ftui_layer_gone(ftui_layer *l);
 
 /* Its middle at (x, y, z) metres in its parent's space. */
 int ftui_layer_place(ftui_layer *l, float x, float y, float z);

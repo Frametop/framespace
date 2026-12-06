@@ -48,6 +48,42 @@ struct fts_ids {
  * set when a send failed (ftspace.h). Nothing shows until fts_commit. */
 uint32_t fts_asset_send(fts_conn *c, const fts_asset *a, uint32_t scene, uint32_t parent, struct fts_ids *ids);
 
+/* ---- reading a model in the app, for a library that keeps its own tree (the Swift SDK's
+ * Entity(named:)). Pointers stay valid until fts_asset_free. ---- */
+
+/* The transform from the file's units and up axis to metres, +y up: the root's. */
+void fts_asset_root(const fts_asset *a, float m[12]);
+
+struct fts_asset_image {
+    uint32_t width, height;
+    uint32_t format;              /* FT_RGBA8_SRGB or FT_RGBA8_LINEAR */
+    const uint8_t *rgba;          /* rows top first */
+};
+/* Image `i` (0 to textures - 1). 0, or -1 with EINVAL past the end; the same for those below. */
+int fts_asset_image(const fts_asset *a, uint32_t i, struct fts_asset_image *out);
+
+struct fts_asset_mesh {
+    uint32_t vertices, indices, parts;
+    const float *pos, *nrm, *uv;  /* 3, 3 and 2 a vertex; nrm and uv may be NULL */
+    const uint32_t *idx;
+    const struct ft_part *part;
+};
+int fts_asset_mesh(const fts_asset *a, uint32_t i, struct fts_asset_mesh *out);
+
+/* Material `i`. Its texture fields hold an image's index plus one (0: none), not an id. */
+int fts_asset_material(const fts_asset *a, uint32_t i, struct ft_material *out);
+
+struct fts_asset_node {
+    const char *name;
+    int32_t parent;               /* an earlier node, or -1: under the root */
+    float m[12];                  /* to its parent */
+    int32_t mesh;                 /* -1: none */
+    uint32_t materials;           /* one material index a slot */
+    const uint32_t *mats;
+};
+/* Node `i`, 0 to entities - 2 (the root isn't a node), parents before children. */
+int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out);
+
 #ifdef __cplusplus
 }
 #endif

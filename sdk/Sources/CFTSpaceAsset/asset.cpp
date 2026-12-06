@@ -218,4 +218,37 @@ uint32_t fts_asset_send(fts_conn *c, const fts_asset *asset, uint32_t scene, uin
     return ent0;
 }
 
+void fts_asset_root(const fts_asset *a, float m[12]) { std::memcpy(m, a->a.root, sizeof a->a.root); }
+
+int fts_asset_image(const fts_asset *a, uint32_t i, struct fts_asset_image *out) {
+    if (i >= a->a.images.size()) return errno = EINVAL, -1;
+    const ftasset::Image &im = a->a.images[i];
+    *out = {uint32_t(im.width), uint32_t(im.height), uint32_t(im.srgb ? FT_RGBA8_SRGB : FT_RGBA8_LINEAR), im.rgba.data()};
+    return 0;
+}
+
+int fts_asset_mesh(const fts_asset *a, uint32_t i, struct fts_asset_mesh *out) {
+    if (i >= a->a.meshes.size()) return errno = EINVAL, -1;
+    const ftasset::Mesh &m = a->a.meshes[i];
+    *out = {uint32_t(m.pos.size() / 3), uint32_t(m.idx.size()), uint32_t(m.parts.size()), m.pos.data(), m.nrm.empty() ? nullptr : m.nrm.data(),
+            m.uv.empty() ? nullptr : m.uv.data(), m.idx.data(), m.parts.data()};
+    return 0;
+}
+
+int fts_asset_material(const fts_asset *a, uint32_t i, struct ft_material *out) {
+    if (i >= a->a.mats.size()) return errno = EINVAL, -1;
+    *out = a->a.mats[i];
+    out->id = 0;
+    return 0;
+}
+
+int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out) {
+    if (i >= a->a.nodes.size()) return errno = EINVAL, -1;
+    const ftasset::Node &n = a->a.nodes[i];
+    out->name = n.name.c_str(), out->parent = n.parent, out->mesh = n.mesh;
+    std::memcpy(out->m, n.m, sizeof n.m);
+    out->materials = uint32_t(n.mats.size()), out->mats = n.mats.data();
+    return 0;
+}
+
 }  // extern "C"

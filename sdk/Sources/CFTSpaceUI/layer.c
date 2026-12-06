@@ -55,6 +55,19 @@ void ftui_layer_free(ftui_layer *l) {
     free(l);
 }
 
+int ftui_layer_gone(ftui_layer *l) {
+    if (!l) return 0;
+    int err = fts_entity_gone(l->c, l->id) || fts_free(l->c, FT_FREE_MESH, l->id);
+    if (!err && l->shown >= 0) {
+        const uint32_t id = l->shown ? (l->id | FTUI_ALT) : l->id;
+        err = fts_free(l->c, FT_FREE_MATERIAL, id) || fts_free(l->c, FT_FREE_TEXTURE, id);
+    }
+    const int e = errno;
+    ftui_layer_free(l);
+    errno = e;
+    return err ? -1 : 0;
+}
+
 int ftui_layer_place(ftui_layer *l, float x, float y, float z) {
     const float m[12] = {1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z};
     return fts_transform(l->c, l->id, m);

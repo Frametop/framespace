@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -140,6 +141,8 @@ private:
     };
 
     App(World &w, uint64_t id) : world_(w), id_(id) {}
+    // A change the app sent before it heard its scene was closed: let through, doing nothing.
+    bool Late(uint32_t entity) const { return gone_.count(entity) != 0; }
     std::string Apply(const Pending &p);
     std::string Commit();
     void Send(uint16_t type, const void *body, size_t size);
@@ -158,6 +161,11 @@ private:
     std::map<uint32_t, Tex> textures_;
     std::map<uint32_t, Material> materials_;
     std::map<uint32_t, Entity> entities_;
+    // Scenes the viewer closed, until the app hears and sends SCENE_GONE, and the entities that
+    // went with them, until the app takes their ids back: what the app sends them meanwhile is
+    // late, not wrong (it can't have heard yet), so it's ignored rather than hung up on.
+    std::set<uint32_t> closed_;
+    std::set<uint32_t> gone_;
     std::map<uint32_t, Scene> scenes_;
     std::vector<Pending> pending_;
     std::vector<std::vector<uint8_t>> out_;

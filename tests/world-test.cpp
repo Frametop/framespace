@@ -183,6 +183,64 @@ static void TestCommitAndGraph() {
     fts_close(c);
 }
 
+// The viewer closes a scene while the app is still sending to it: what the app sends before it
+// hears is late, not wrong, so it's ignored and the app isn't hung up on.
+static void TestLateAfterClose() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Late", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {0.5f, 0.5f, 0.5f};
+    CHECK(fts_scene(c, 1, FT_VOLUME, size, "Closed") == 0);
+    CHECK(fts_entity(c, 10, 1, 0, "root") == 0);
+    CHECK(fts_entity(c, 11, 1, 10, "child") == 0);
+    CHECK(fts_commit(c) == 0);
+    s.Settle();
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        CHECK(s.w.Close(s.app->id(), 1));
+        apps::Flush(s.fd, *s.app);
+    }
+    // sent before the app heard: changes to its entities, a new one in it, and a new size
+    const float m[12] = {1, 0, 0, 0.1f, 0, 1, 0, 0, 0, 0, 1, 0};
+    CHECK(fts_transform(c, 11, m) == 0);
+    CHECK(fts_opacity(c, 10, 0.5f) == 0);
+    CHECK(fts_enabled(c, 11, 0) == 0);
+    CHECK(fts_input(c, 10, FT_IN_TARGET, nullptr, nullptr) == 0);
+    CHECK(fts_entity(c, 12, 1, 10, "new") == 0);
+    CHECK(fts_transform(c, 12, m) == 0);
+    CHECK(fts_scene_size(c, 1, size) == 0);
+    CHECK(fts_commit(c) == 0);
+    fts_message msg;
+    bool closed = false, error = false;
+    while (fts_next(c, &msg, 100) == 1) {
+        if (msg.type == FT_EV_CLOSED && msg.u.closed.id == 1) closed = true;
+        if (msg.type == FT_EV_ERROR) error = true, std::printf("  told: %s\n", msg.u.error.text);
+    }
+    CHECK(closed && !error);
+    s.Settle();
+    CHECK(!s.gone);
+    // the app hears and takes its ids back; a fresh scene and the same ids work again
+    CHECK(fts_scene_gone(c, 1) == 0);
+    CHECK(fts_entity_gone(c, 10) == 0 && fts_entity_gone(c, 11) == 0 && fts_entity_gone(c, 12) == 0);
+    CHECK(fts_commit(c) == 0);
+    CHECK(fts_scene(c, 1, FT_VOLUME, size, "Again") == 0);
+    CHECK(fts_entity(c, 10, 1, 0, "root") == 0);
+    CHECK(fts_commit(c) == 0);
+    s.Settle();
+    CHECK(!s.gone);
+    // ...and a change to an entity that never was is wrong again
+    CHECK(fts_transform(c, 99, m) == 0 && fts_commit(c) == 0);
+    bool told = false;
+    while (fts_next(c, &msg, 200) == 1)
+        if (msg.type == FT_EV_ERROR) told = std::strstr(msg.u.error.text, "no entity 99") != nullptr;
+    CHECK(told);
+    fts_close(c);
+}
+
 // One refusal: what the app sent, and the words the reason has.
 static void Refused(const char *what, void (*send)(fts_conn *), const char *words) {
     int sv[2];
@@ -343,6 +401,7 @@ int main() {
     TestShapes();
     TestHelloFirst();
     TestCommitAndGraph();
+    TestLateAfterClose();
     TestRefusals();
     if (failures) return std::printf("%d failed\n", failures), 1;
     std::printf("ok\n");
