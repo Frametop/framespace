@@ -189,7 +189,7 @@ private:
     // went with them, until the app takes their ids back: what the app sends them meanwhile is
     // late, not wrong (it can't have heard yet), so it's ignored rather than hung up on.
     std::set<uint32_t> closed_;
-    std::map<uint32_t, uint32_t> gone_;   // id -> the closed scene it went with, freed with its SCENE_GONE
+    std::map<uint32_t, uint32_t> gone_;   // id -> the closed scene it went with, freed by Heard
     std::map<uint32_t, Scene> scenes_;
     std::vector<Pending> pending_;
     std::deque<std::vector<uint8_t>> out_;

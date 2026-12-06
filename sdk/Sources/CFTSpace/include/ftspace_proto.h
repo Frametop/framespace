@@ -217,8 +217,9 @@ struct ft_ev_placed {
 enum ft_event_kind { FT_TAP = 1, FT_DRAG_BEGIN = 2, FT_DRAG_CHANGE = 3, FT_DRAG_END = 4 };
 enum ft_event_source { FT_SRC_GAZE_PINCH = 1, FT_SRC_CONTROLLER = 2, FT_SRC_TOUCH = 3 };
 
-/* A tap or a drag on an input target. `local`: where it was hit, in the entity's space;
- * `point`: the same in the scene's space. A drag's `translation` is how far the hit point has
+/* A tap or a drag on an input target. `local`: where it was hit, in the entity's space (for a
+ * drag, the entity and scene as they stood at its press, to its end); `point`: the same in the
+ * scene's space. A drag's `translation` is how far the hit point has
  * moved since it began, in the scene's space. `gesture` is the same from a drag's beginning to
  * its end. */
 struct ft_ev_event {

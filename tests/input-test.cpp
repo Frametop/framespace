@@ -212,6 +212,30 @@ static void TestDrag() {
     CHECK(r.Events().empty());
 }
 
+// A drag's `local` is in the entity as it stood at the press, all the way to its end: the SDK
+// follows a 2D view's drag by it (Window.swift Drag.at), and the view's layer may be made again,
+// or its scene moved, mid-drag.
+static void TestDragLocalFromThePress() {
+    Rig r;
+    const float dist = 1.1f;
+    r.Ray(1, 0, 1.4f, 0, 0, 0, -1, true);
+    r.Ray(1, 0, 1.4f, 0, 0.05f / dist, 0, -1, true);
+    auto s = r.w.Scenes();
+    CHECK(s.size() == 1);
+    if (s.size() != 1) return;
+    math34::M moved = s[0].pose;
+    moved.m[3] += 0.5f;   // half a metre to the right, mid-drag
+    CHECK(r.w.Move(r.app->id(), 1, moved));
+    r.Ray(1, 0, 1.4f, 0, 0.08f / dist, 0, -1, true);
+    r.Ray(1, 0, 1.4f, 0, 0.08f / dist, 0, -1, false);
+    auto ev = r.Events();
+    CHECK(ev.size() == 3);
+    if (ev.size() != 3) return;
+    const float local = ev[1].local[0] - ev[0].local[0], along = ev[1].translation[0] - ev[0].translation[0];
+    CHECK(Near(local, along, 0.002f) && Near(local, 0.03f, 0.005f));
+    if (!Near(local, along, 0.002f)) std::printf("  local moved %.4f, the ray %.4f\n", local, along);
+}
+
 static void TestMove() {
     Rig r;
     const float y = 1.4f - 0.235f;   // the bar's height
@@ -396,6 +420,7 @@ int main() {
     TestCast();
     TestTap();
     TestDrag();
+    TestDragLocalFromThePress();
     TestMove();
     TestClose();
     TestTouch();
