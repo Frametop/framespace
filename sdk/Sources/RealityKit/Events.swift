@@ -128,7 +128,7 @@ public struct QueryPredicate<Value> {
 }
 
 extension QueryPredicate where Value == Entity {
-    @MainActor public static func has<T: Component>(_ type: T.Type) -> QueryPredicate<Entity> {
+    public static func has<T: Component>(_ type: T.Type) -> QueryPredicate<Entity> {
         QueryPredicate { e in MainActor.assumeIsolated { e.components.has(type) } }
     }
 }
