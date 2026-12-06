@@ -7,6 +7,8 @@
 #include "backend.h"
 #include "admin.h"
 #include "handcut.h"
+#include "input.h"
+#include "laser.h"
 #include "volume.h"
 
 #include <signal.h>
@@ -64,7 +66,8 @@ int Run(const Ask &ask) {
     world::World world(renderer);
     admin::Looking looking;
     world.PlaceWith(admin::PlaceAhead, &looking);
-    admin::Admin own(world);
+    input::Input in(world);
+    admin::Admin own(world, in);
     if (!own.Open(ask.own)) return 1;
     vr::EVRInitError err = vr::VRInitError_None;
     vr::VR_Init(&err, vr::VRApplication_Overlay);
@@ -91,7 +94,11 @@ int Run(const Ask &ask) {
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
         int64_t lastStatus = start, drawnAt = 0;
-        uint64_t drawnVersion = ~0ull;
+        uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
+        laser::Laser laser;
+        handcut::Hands hands;
+        std::vector<handcut::Hands::HandPoints> fingers;
+        vr::VROverlayHandle_t pointable = vr::k_ulOverlayHandleInvalid;
         double drawnFor[3][4] = {};
         int draws = 0;
         double cpu0 = CpuSeconds();
@@ -123,14 +130,37 @@ int Run(const Ask &ask) {
             if (own.quit()) g_stop = 1;
             listener.Tick();
 
+            // pointing: SteamVR's laser on the sheet, the commands' rays, and index fingertips
+            mirror::Glass glass;
+            vr::VROverlayHandle_t overlay = vr::k_ulOverlayHandleInvalid;
+            const bool onSheet = show->Pointable(overlay, glass);
+            if (overlay != pointable) laser.Take(overlay), pointable = overlay;
+            if (onSheet) {
+                laser.Tick(glass, poses, now);
+                laser.Mask(glass, looking.between, world.Scenes());
+            }
+            std::vector<input::Pointer> rays = onSheet ? laser.Pointers() : std::vector<input::Pointer>();
+            for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
+            std::vector<input::Touch> tips = own.Touches();
+            fingers.clear();
+            if (valid && hands.Update(hp.mDeviceToAbsoluteTracking, now)) hands.Points(now, false, 0, fingers);
+            for (const auto &f : fingers) {
+                input::Touch t;
+                t.id = f.id;
+                std::memcpy(t.tip, f.p[8], sizeof t.tip);   // the index fingertip
+                tips.push_back(t);
+            }
+            in.Tick(rays, tips);
+
             show->Show(maker);
-            if (valid && !show->drawing() && now - drawnAt >= kDrawNs && (world.version() != drawnVersion || volume::Moved(drawnFor, pose))) {
+            if (valid && !show->drawing() && now - drawnAt >= kDrawNs && (world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose))) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
-                const std::vector<world::Draw> list = world.Draws();
+                std::vector<world::Draw> list = world.Draws();
+                in.AddDraws(list);
                 if (show->Draw(head, list, renderer, maker)) ++draws;
                 std::memcpy(drawnFor, pose, sizeof drawnFor);
-                drawnVersion = world.version(), drawnAt = now;
+                drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
@@ -146,6 +176,7 @@ int Run(const Ask &ask) {
             std::this_thread::sleep_until(tick + std::chrono::microseconds(world.Scenes().empty() && !listener.count() ? 100000 : 5555));
         }
         show->Free(maker);
+        in.Free();
         world.Clear();
     }
     renderer.Done();

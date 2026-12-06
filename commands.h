@@ -7,6 +7,11 @@
 //   remove NAME
 //   list                              each volume, a line each
 //   state                             the last status line
+//   scenes                            every scene, apps' too: a line each
+//   point ID X Y Z DX DY DZ [down]    a ray of the commands' own, pressing or not, until...
+//   point ID off                      ...it's taken away
+//   touch ID X Y Z | touch ID off     a fingertip of the commands' own
+//   input                             what each ray meets
 //   quit
 #pragma once
 
@@ -19,13 +24,17 @@ namespace spacecmd {
 extern const char *const kUsage;   // the commands, for an answer to one that isn't
 
 struct Command {
-    enum Kind { kBad, kAdd, kMove, kFront, kRemove, kList, kState, kQuit } kind = kBad;
+    enum Kind { kBad, kAdd, kMove, kFront, kRemove, kList, kState, kQuit, kScenes, kPoint, kTouch, kInput } kind = kBad;
     std::string name;    // the volume's: what modelfile::NameOk allows
     std::string path;    // add: the model file, the rest of the line
     volume::Vec at;      // move
     double yaw = 0;      // move, radians (given in degrees)
     double scale = 1;    // move
     bool hasYaw = false, hasScale = false;   // move: given, else the volume keeps its own
+    unsigned id = 0;     // point, touch: which ray or fingertip
+    volume::Vec dir;     // point: where it points (at: where it starts; touch: where the tip is)
+    bool down = false;   // point: pressing
+    bool off = false;    // point, touch: taken away
     std::string why;     // kBad: what is wrong with the line
 };
 

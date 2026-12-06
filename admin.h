@@ -4,11 +4,13 @@
 #pragma once
 
 #include "../avatar/vec.h"
+#include "input.h"
 #include "volume.h"
 #include "world.h"
 
 #include <map>
 #include <string>
+#include <vector>
 
 namespace admin {
 
@@ -25,7 +27,8 @@ math34::M PlaceAhead(void *ctx, uint32_t kind, const float size[3]);
 
 class Admin {
 public:
-    explicit Admin(world::World &w) : world_(w), app_(w.Join()) {}
+    // `in` answers `input`; the rays and fingertips the commands give are Pointers() and Touches().
+    Admin(world::World &w, input::Input &in) : world_(w), input_(in), app_(w.Join()) {}
     ~Admin();
 
     // Its socket. False with a line on stderr.
@@ -37,6 +40,10 @@ public:
 
     // The demo scene (--demo): three shapes at a table's height in front of the head.
     void Demo(const Looking &l);
+
+    // The rays and fingertips given by `point` and `touch`, for input::Input::Tick.
+    std::vector<input::Pointer> Pointers() const;
+    std::vector<input::Touch> Touches() const;
 
     bool quit() const { return quit_; }
     size_t count() const { return named_.size(); }
@@ -52,9 +59,14 @@ private:
 
     std::string Add(const std::string &name, const std::string &path, const Looking &l);
     std::string List() const;
+    std::string Scenes() const;
+    void Forget();   // the volumes whose scene went (their close button)
 
     world::World &world_;
+    input::Input &input_;
     world::App &app_;
+    std::map<unsigned, input::Pointer> pointers_;
+    std::map<unsigned, input::Touch> touches_;
     std::map<std::string, Shown> named_;
     uint32_t next_ = 1;
     int sock_ = -1;

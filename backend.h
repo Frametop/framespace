@@ -9,6 +9,7 @@
 // reads with no copy, and put a picture up only once the GPU has finished it.
 #pragma once
 
+#include "../avatar/view/mirror.h"
 #include "meshgpu.h"
 #include "sheetplan.h"
 #include "vroutput.h"
@@ -33,6 +34,12 @@ public:
     virtual void Hide() = 0;
     virtual bool drawing() const = 0;
     virtual bool visible() const = 0;
+    // The overlay SteamVR's laser lands on and where it stands now, when this backend has one
+    // (the sheet). The projection layer takes no laser.
+    virtual bool Pointable(vr::VROverlayHandle_t &overlay, mirror::Glass &at) const {
+        (void)overlay, (void)at;
+        return false;
+    }
 };
 
 // The sheet for `head` and each eye's view through it, each eye `side` pixels square, side by

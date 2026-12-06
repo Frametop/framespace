@@ -112,6 +112,10 @@ public:
     void Hide() override { sheet_.Hide(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
+    bool Pointable(vr::VROverlayHandle_t &overlay, mirror::Glass &at) const override {
+        overlay = sheet_.handle();
+        return overlay != vr::k_ulOverlayHandleInvalid && sheet_.visible() && sheet_.Shown(at);
+    }
 
 private:
     sheet::Sheet sheet_;

@@ -66,13 +66,15 @@ The server has one shader family: physically based lite (base colour and texture
 
 ## Input
 
-- **Controllers:** a ray from the controller. The trigger is a pinch.
-- **Gaze and pinch:** the gaze ray from `ft-gazed` picks the target, and a pinch from either hand taps or drags it. That's visionOS's main input.
-- **Hands, direct:** an index fingertip that touches an input target taps it.
+- **Rays, through SteamVR's laser:** Steam reads the controllers itself, so an overlay process can't take their triggers ([docs/design-input.md](../docs/design-input.md)). The sheet takes SteamVR's laser mouse instead, the way Frametop's panels do, and every pointer Frametop has drives that laser: a controller's, the gaze pointer's (Frametop's gaze mode, where a pinch is the click), and a hand's ray. ft-space turns the laser's point on the sheet and the pointing device's pose into a ray through the room, keeps it in the device's own space so it turns with the device between events, and takes the left button as the press (`laser.h`). The sheet's intersection mask covers only what each scene, its bar and its close button cover from the eyes (`laserplan.h`), so the laser passes through the clear rest of the sheet to the panels behind.
+- **Hands, direct:** an index fingertip (the hand tracker's landmark 8, as the cameras saw it) that comes within 4 mm of an input target touches it, and lets go 2 cm out. Moving while touching drags.
+- **Commands:** `point` and `touch` give rays and fingertips by hand, for tests and headless runs.
 
-ft-space draws the hover highlight on the entity under the gaze or the ray. Apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never where you look.
+`input.h` finds what each ray meets first (an input target's collision box, or a scene's bar or close button) and lights up what the first ray is on: the entity's hover highlight, or ft-space's own parts. Apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never a ray or where you look. A press let go within 1 cm of where it was pressed taps; past that it drags. An event's `local` is in the entity's space, `point` in the scene's, and a drag's `translation` is how far it moved in the scene's space. A ray that goes mid-drag ends the drag where it was, and taps nothing.
 
-Every scene has a grab bar under it, drawn by ft-space: pinch it and move to move the scene. A close button beside it sends `CLOSED`.
+Every scene has a grab bar under it, drawn by ft-space (`chrome.h`): press it and move to carry the scene. The point pressed stays under the ray at the distance it was pressed, and the scene turns about +y to face where the ray comes from; the app hears `PLACED`. The round button beside the bar closes the scene (`CLOSED`) when a press is let go on it.
+
+Open: the projection backend takes no laser yet, and gaze with a pinch reaches the shared space only through Frametop's gaze mode, not from `ft-gazed` directly.
 
 ## Stages
 
@@ -82,7 +84,7 @@ Every scene has a grab bar under it, drawn by ft-space: pinch it and move to mov
 | 2. One shared pass | Scene graph, PBR-lite renderer, view sheet and projection backends; model files become scenes | `scene-test`, offline snapshot, live captures |
 | 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `ft-space-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
 | 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
-| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close | `hit-test`, live with faked controllers and hands |
+| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser on the sheet, fingertips | `input-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
 | 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass | SDK tests, live captures |
 | 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules; the SDK container | `swift test` in the SDK container |
 | 8. Sample apps | Three Tier A apps that also build unchanged for visionOS | Built and run live |

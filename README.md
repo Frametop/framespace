@@ -59,6 +59,10 @@ One datagram each on `@ft_space`, answered to the asker with `ok ...` or `error 
 | `remove NAME` | Takes it away |
 | `list` | `ok N`, then one line per volume: name, X Y Z, yaw in degrees, scale, path |
 | `state` | `ok` and the last status line: apps, scenes, whether the picture is shown, draws a second, CPU |
+| `scenes` | `ok N`, then one line per scene, apps' and the volumes': app, scene, `window` or `volume`, X Y Z, yaw in degrees, its box's low and high corners (its own space), title |
+| `point ID X Y Z DX DY DZ [down]` | A ray from `X Y Z` along `DX DY DZ`, pressing with `down`, as a controller's laser would be: it lights up what it's on, and presses tap, drag, move a scene by its bar or close it. It stays until changed or `point ID off`. For tests and trying apps with no controller. |
+| `touch ID X Y Z` | An index fingertip at `X Y Z`, until `touch ID off`: touching an app's input target taps it, moving while touching drags |
+| `input` | `ok`, then one line per ray: its id, then what it's on (app, scene, entity, and `entity`, `bar` or `close`) or `none`, and 1 while pressing |
 | `quit` | Ends it |
 
 ```
@@ -66,6 +70,14 @@ echo -n 'add chair /home/steamos/.local/share/frametop/avatars/chair.ftmodel' | 
 ```
 
 Names follow model file names: lower-case letters, digits, `-` and `_`, up to 31. Places reach 20 m from the room's middle each way. Scales run from 0.05 to 10, and there are 8 of these volumes at most.
+
+## Pointing
+
+Every pointer Frametop has reaches the shared space through SteamVR's laser: a controller's, the gaze pointer's and a hand's ray all drive it. The laser lands on the sheet, and ft-space turns the point it lands on and the pointing device's pose back into a ray through the room (`laser.h`). Only the parts of the sheet in front of a scene take the laser, so it passes through the rest to the panels behind. With the hand tracker running, index fingertips touch apps' targets directly.
+
+What a ray is on lights up. A press let go where it was pressed taps; one that moves more than a centimetre drags, and apps hear where in their scene. Each scene has a grab bar under it, drawn by ft-space: press it and move to carry the scene, which turns to face you. The round button beside the bar closes the scene when a press is let go on it.
+
+The projection backend takes no laser yet: point with the sheet backend (the default).
 
 ## How it draws
 
@@ -84,6 +96,8 @@ Limits that stay with SteamVR's overlays:
 
 - `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, the sheet and what each eye sees through it (`sheetplan.h`), when a still head needs no new picture, and the commands.
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
+- `tests/input-test.cpp` (in `just test-c`, under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and the laser's sheet maths (`laserplan.h`).
+- `tests/test_space_input.py`: `ft-space --headless` with `ft-space-demo` and the `point` command: a press on the ball taps it, one that moves drags the cone, and the close button closes the scene. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_apps.py`: `ft-space --headless` with `ft-space-demo` connected: the app's volume must show in both eyes, ft-space's commands must see the app, and its volume must go when it does. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_assets.py`: the same model written as USDA, USDZ and GLB must read the same with `ft-space-view --info`, and show in both eyes through `ft-space --headless`: its colours, its texture the right way up, its cube from outside. Files reaching outside their folder, and files that aren't models, are refused with a reason. Skipped where the programs aren't built; the pictures also need a GPU.
 - `tests/test_space_picture.py`: the built `ft-space --snapshot` on a made-up person the importer wrote. The person must appear in both eyes' views, look narrow from the side, grow when scaled up, and give an error with a reason for what can't be drawn. It is skipped where the programs aren't built or there's no GPU.

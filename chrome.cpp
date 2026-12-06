@@ -1,0 +1,100 @@
+// ft-space's grab bar and close button (chrome.h).
+#include "chrome.h"
+
+extern "C" {
+#include "sdk/Sources/CFTSpace/include/ftspace.h"
+}
+
+#include <algorithm>
+#include <cstring>
+
+namespace chrome {
+
+namespace {
+
+constexpr float kBarWidth = 0.14f, kBarThick = 0.012f;   // visionOS's bar: a short pill under the middle
+constexpr float kBelow = 0.035f;                          // its middle, under the scene's box
+constexpr float kCloseRadius = 0.011f, kCloseGap = 0.03f;
+constexpr float kReach = 0.008f;                          // how much bigger a hit box is
+
+world::MeshData FromShape(const fts_shape &s) {
+    world::MeshData m;
+    m.pos.assign(s.pos, s.pos + s.vertices * 3);
+    m.nrm.assign(s.nrm, s.nrm + s.vertices * 3);
+    m.uv.assign(s.uv, s.uv + s.vertices * 2);
+    m.idx.assign(s.idx, s.idx + s.indices);
+    m.parts.push_back({0, s.indices, 0});
+    for (int k = 0; k < 3; ++k) m.lo[k] = 1e30f, m.hi[k] = -1e30f;
+    for (uint32_t v = 0; v < s.vertices; ++v)
+        for (int k = 0; k < 3; ++k) m.lo[k] = std::min(m.lo[k], s.pos[v * 3 + k]), m.hi[k] = std::max(m.hi[k], s.pos[v * 3 + k]);
+    return m;
+}
+
+uint32_t Make(world::Gpu &gpu, bool bar, uint32_t &count) {
+    fts_shape s{};
+    if ((bar ? fts_shape_box(&s, kBarWidth, kBarThick, kBarThick) : fts_shape_sphere(&s, kCloseRadius, 16)) != 0) return 0;
+    const uint32_t handle = gpu.Mesh(FromShape(s));
+    count = s.indices;
+    fts_shape_free(&s);
+    return handle;
+}
+
+}  // namespace
+
+void Box(const world::Placed &s, Part part, float centre[3], float half[3], bool hit) {
+    const float y = s.lo[1] - kBelow, z = s.hi[2];
+    const float grow = hit ? kReach : 0;
+    if (part == Part::Bar) {
+        centre[0] = (s.lo[0] + s.hi[0]) / 2, centre[1] = y, centre[2] = z;
+        half[0] = kBarWidth / 2 + grow, half[1] = half[2] = kBarThick / 2 + grow;
+    } else {
+        centre[0] = (s.lo[0] + s.hi[0]) / 2 - kBarWidth / 2 - kCloseGap, centre[1] = y, centre[2] = z;
+        half[0] = half[1] = half[2] = kCloseRadius + grow;
+    }
+}
+
+void Reach(const world::Placed &s, float lo[3], float hi[3]) {
+    for (int k = 0; k < 3; ++k) lo[k] = s.lo[k], hi[k] = s.hi[k];
+    for (Part part : {Part::Bar, Part::Close}) {
+        float c[3], h[3];
+        Box(s, part, c, h, true);
+        for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], c[k] - h[k]), hi[k] = std::max(hi[k], c[k] + h[k]);
+    }
+}
+
+void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, uint64_t hoverApp, uint32_t hoverScene, Part hover,
+                      std::vector<world::Draw> &out) {
+    if (!bar_) bar_ = Make(gpu, true, barCount_);
+    if (!close_) close_ = Make(gpu, false, closeCount_);
+    for (const world::Placed &s : scenes) {
+        for (Part part : {Part::Bar, Part::Close}) {
+            const uint32_t mesh = part == Part::Bar ? bar_ : close_;
+            if (!mesh) continue;
+            float c[3], h[3];
+            Box(s, part, c, h, false);
+            world::Draw d;
+            math34::M at;
+            at.m[3] = c[0], at.m[7] = c[1], at.m[11] = c[2];
+            d.world = math34::Mul(s.pose, at);
+            d.mesh = mesh;
+            d.parts.push_back({0, part == Part::Bar ? barCount_ : closeCount_, 0});
+            world::Material m;
+            m.m.flags = FT_MAT_UNLIT | FT_MAT_BLEND;
+            const float grey = part == Part::Bar ? 0.85f : 0.3f;
+            m.m.base[0] = m.m.base[1] = m.m.base[2] = grey, m.m.base[3] = 0.8f;
+            m.m.roughness = 1, m.m.cutoff = 0.5f, m.m.normal_scale = 1;
+            d.mats.push_back(m);
+            d.hover = s.app == hoverApp && s.scene == hoverScene && part == hover;
+            for (int k = 0; k < 3; ++k) d.lo[k] = -h[k], d.hi[k] = h[k];
+            out.push_back(std::move(d));
+        }
+    }
+}
+
+void Chrome::Free(world::Gpu &gpu) {
+    if (bar_) gpu.FreeMesh(bar_);
+    if (close_) gpu.FreeMesh(close_);
+    bar_ = close_ = 0;
+}
+
+}  // namespace chrome

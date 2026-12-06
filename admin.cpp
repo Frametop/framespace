@@ -9,8 +9,11 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <iterator>
 
 namespace admin {
 
@@ -63,10 +66,27 @@ std::string Admin::Do(const std::string &line, const Looking &l, const std::stri
         case spacecmd::Command::kBad: return "error " + c.why + " (" + spacecmd::kUsage + ")";
         case spacecmd::Command::kQuit: return quit_ = true, "ok";
         case spacecmd::Command::kState: return "ok " + state;
-        case spacecmd::Command::kList: return List();
+        case spacecmd::Command::kList: return Forget(), List();
+        case spacecmd::Command::kScenes: return Scenes();
+        case spacecmd::Command::kInput: return "ok\n" + input_.Describe();
+        case spacecmd::Command::kPoint: {
+            if (c.off) return pointers_.erase(c.id), "ok";
+            input::Pointer &p = pointers_[c.id];
+            p.id = 1000000 + c.id, p.source = FT_SRC_CONTROLLER, p.pressed = c.down;   // apart from the live space's own rays
+            const double o[3] = {c.at.x, c.at.y, c.at.z}, d[3] = {c.dir.x, c.dir.y, c.dir.z};
+            for (int k = 0; k < 3; ++k) p.origin[k] = float(o[k]), p.dir[k] = float(d[k]);
+            return "ok";
+        }
+        case spacecmd::Command::kTouch: {
+            if (c.off) return touches_.erase(c.id), "ok";
+            input::Touch &t = touches_[c.id];
+            t.id = 1000000 + c.id, t.tip[0] = float(c.at.x), t.tip[1] = float(c.at.y), t.tip[2] = float(c.at.z);
+            return "ok";
+        }
         case spacecmd::Command::kAdd: return Add(c.name, c.path, l);
         default: break;
     }
+    Forget();
     auto it = named_.find(c.name);
     if (it == named_.end()) return "error no volume called " + c.name;
     Shown &v = it->second;
@@ -123,6 +143,42 @@ std::string Admin::Add(const std::string &name, const std::string &path, const L
     world_.Move(app_.id(), v.scene, Pose(v.place));
     named_[name] = v;
     return "ok";
+}
+
+std::vector<input::Pointer> Admin::Pointers() const {
+    std::vector<input::Pointer> out;
+    for (const auto &p : pointers_) out.push_back(p.second);
+    return out;
+}
+
+std::vector<input::Touch> Admin::Touches() const {
+    std::vector<input::Touch> out;
+    for (const auto &t : touches_) out.push_back(t.second);
+    return out;
+}
+
+void Admin::Forget() {
+    const std::vector<world::Placed> scenes = world_.Scenes();
+    for (auto it = named_.begin(); it != named_.end();) {
+        const bool there = std::any_of(scenes.begin(), scenes.end(), [&](const world::Placed &p) { return p.app == app_.id() && p.scene == it->second.scene; });
+        it = there ? std::next(it) : named_.erase(it);
+    }
+}
+
+// Every scene, a line each: app, scene, kind, where its own space's origin is in the room, which
+// way its front faces (degrees from +z, about +y), its box, and its title.
+std::string Admin::Scenes() const {
+    const std::vector<world::Placed> scenes = world_.Scenes();
+    std::string out = "ok " + std::to_string(scenes.size());
+    for (const world::Placed &p : scenes) {
+        char line[300];
+        const double yaw = std::atan2(double(p.pose.m[2]), double(p.pose.m[10])) * 180 / volume::kPi;
+        std::snprintf(line, sizeof line, "\n%llu %u %s %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.3f %.3f %.3f ", static_cast<unsigned long long>(p.app), p.scene,
+                      p.kind == FT_WINDOW ? "window" : "volume", p.pose.m[3], p.pose.m[7], p.pose.m[11], yaw, p.lo[0], p.lo[1], p.lo[2], p.hi[0], p.hi[1],
+                      p.hi[2]);
+        out += line + p.title;
+    }
+    return out;
 }
 
 std::string Admin::List() const {

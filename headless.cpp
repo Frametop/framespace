@@ -37,7 +37,8 @@ int Run(const space::Ask &ask, const std::string &out) {
         world::World world(renderer);
         admin::Looking looking;
         world.PlaceWith(admin::PlaceAhead, &looking);
-        admin::Admin own(world);
+        input::Input in(world);
+        admin::Admin own(world, in);
         apps::Listener listener(world);
         if (!own.Open(ask.own) || !listener.Open(ask.apps)) status = 1;
         const backend::Head head = sheetplan::HeadAt(looking.between, looking.ahead);
@@ -47,7 +48,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         }
         const auto start = std::chrono::steady_clock::now();
         auto drawnAt = start - kDrawEvery;
-        uint64_t drawn = ~0ull;
+        uint64_t drawn = ~0ull, drawnInput = ~0ull;
         int pictures = 0;
         while (status == 0 && !g_stop && !own.quit() &&
                (ask.seconds <= 0 || std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < ask.seconds)) {
@@ -56,8 +57,10 @@ int Run(const space::Ask &ask, const std::string &out) {
             std::snprintf(line, sizeof line, "%zu apps, %zu scenes; %d pictures", listener.count(), world.Scenes().size(), pictures);
             own.Tick(looking, line);
             listener.Tick();
-            if (world.version() != drawn && now - drawnAt >= kDrawEvery) {
-                const std::vector<world::Draw> draws = world.Draws();
+            in.Tick(own.Pointers(), own.Touches());
+            if ((world.version() != drawn || in.version() != drawnInput) && now - drawnAt >= kDrawEvery) {
+                std::vector<world::Draw> draws = world.Draws();
+                in.AddDraws(draws);
                 sheetplan::Plan plan;
                 meshgpu::Eye eyes[2];
                 glBindFramebuffer(GL_FRAMEBUFFER, canvas.fbo);
@@ -74,11 +77,12 @@ int Run(const space::Ask &ask, const std::string &out) {
                     std::fprintf(stderr, "space: can't write %s\n", out.c_str());
                     status = 1;
                 }
-                drawn = world.version(), drawnAt = now, ++pictures;
+                drawn = world.version(), drawnInput = in.version(), drawnAt = now, ++pictures;
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
             std::this_thread::sleep_until(now + std::chrono::milliseconds(5));
         }
+        in.Free();
         world.Clear();
     }
     renderer.Done();

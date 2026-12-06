@@ -155,6 +155,23 @@ static void commands() {
     c = Parse("fly chair");
     check("an unknown command says so", c.kind == Command::kBad && c.why.find("fly") != std::string::npos);
     check("an empty line is refused", Parse("").kind == Command::kBad && Parse("   ").kind == Command::kBad);
+    check("scenes and input take nothing", Parse("scenes").kind == Command::kScenes && Parse("input").kind == Command::kInput &&
+                                            Parse("scenes all").kind == Command::kBad);
+    c = Parse("point 3 0 1.4 0 0 0 -1 down");
+    check("point: a ray, pressed", c.kind == Command::kPoint && c.id == 3 && c.down && !c.off && c.dir.z == -1 && c.at.y > 1.39);
+    c = Parse("point 3 0 1.4 0 0 0 -1");
+    check("...or not", c.kind == Command::kPoint && !c.down);
+    c = Parse("point 3 off");
+    check("...or gone", c.kind == Command::kPoint && c.off && c.id == 3);
+    check("point refuses a ray with no way", Parse("point 3 0 1.4 0 0 0 0").kind == Command::kBad);
+    check("...an id that isn't one", Parse("point -1 0 1 0 0 0 -1").kind == Command::kBad && Parse("point 9999999 off").kind == Command::kBad &&
+                                         Parse("point x off").kind == Command::kBad);
+    check("...a number too big or missing", Parse("point 1 5000 1 0 0 0 -1").kind == Command::kBad && Parse("point 1 0 1 0 0 0").kind == Command::kBad);
+    check("...or a last word but down", Parse("point 1 0 1 0 0 0 -1 up").kind == Command::kBad);
+    c = Parse("touch 2 0 1.4 -1");
+    check("touch: a fingertip", c.kind == Command::kTouch && c.id == 2 && !c.off && c.at.z == -1);
+    check("...or gone", Parse("touch 2 off").kind == Command::kTouch && Parse("touch 2 off").off);
+    check("...and nothing more", Parse("touch 2 0 1 -1 down").kind == Command::kBad && Parse("touch 2 0 1").kind == Command::kBad);
 }
 
 int main() {
