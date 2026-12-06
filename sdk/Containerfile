@@ -11,7 +11,8 @@
 #   cairo-devel, pango-devel   2D layers, drawn in the app (libftspace_ui)
 #
 # Build:  podman build -t localhost/ftspace-sdk -f space/sdk/Containerfile space/sdk
-# Use:    space/sdk/build.sh --sdk   (or podman run ... localhost/ftspace-sdk, see space/README.md)
+# Use:    podman run ... localhost/ftspace-sdk space/sdk/build.sh, or swift build in an app's package
+#         (space/README.md, "Building apps"; space/samples/README.md)
 FROM registry.fedoraproject.org/fedora-toolbox:44@sha256:034cb7c472038e2d879ddc19568106a1342aa24403f0d641a0f73dda638707ad
 
 RUN dnf -y install --setopt=install_weak_deps=False \

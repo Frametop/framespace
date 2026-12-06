@@ -87,6 +87,23 @@ Every scene has a grab bar under it, drawn by ft-space (`chrome.h`): press it an
 
 Open: the projection backend takes no laser yet, and gaze with a pinch reaches the shared space only through Frametop's gaze mode, not from `ft-gazed` directly.
 
+## The Swift SDK
+
+`space/sdk` builds as a Swift package of three modules an app imports, `SwiftUI`, `RealityKit` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: ft-space's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
+
+What it has, from Apple's public documentation:
+
+- **Scenes.** `App`, `WindowGroup` and `Window`, `.volumetric`, `defaultSize` (in points or metres), `openWindow` and `dismissWindow`. The first scene opens at launch. The app ends with its last scene.
+- **2D views.** Text, images (an SF Symbol name draws the nearest Unicode character), shapes and paths, colours and gradients, stacks, `ForEach`, `Spacer`, `Divider`, Button, Toggle, Slider, Stepper and ProgressView, glass, padding, frames, `.offset(z:)`, and SwiftUI's layout as its documentation describes it. State: `@State`, `@Binding`, `@Observable` with `@Bindable`, `@Environment`. Lifecycle: `onAppear`, `onDisappear`, `task`, `onChange`.
+- **3D content.** `RealityView` (make, update, attachments, placeholder), `Model3D` with `resizable` and `scaledToFit` (fitting width and height, as visionOS's does), entities and their tree, transforms and `look(at:)`, coordinate conversion, `ModelEntity`, generated meshes (box, sphere, cone, cylinder, plane), `SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial` with textures, opacity, enabled.
+- **Models from files.** `Entity(named:in:)`, `Entity(contentsOf:)`, `Entity.load` and `loadModel`, and `Model3D(named:)`, from the app's bundle or a path: USD, USDA, USDC, USDZ, glTF, GLB (`libftspace_asset`).
+- **Input.** `SpatialTapGesture`, `TapGesture` and `DragGesture` on views, and on entities with `targetedToAnyEntity` and `targetedToEntity`, with `InputTargetComponent`, `CollisionComponent` (and `generateCollisionShapes`) and `HoverEffectComponent`.
+- **Frames.** Custom components and systems (`registerComponent`, `registerSystem`, `EntityQuery`), `SceneEvents.Update`, `move(to:)`, and `FromToByAnimation` and `OrbitAnimation`, stepped at 90 Hz while something wants frames.
+
+What builds and does nothing yet, so apps compile: physics and collision events, lights and shadows, anchors, spatial audio, particles, text meshes, a model file's own animations, two-handed gestures and long presses, toolbars, ornaments, sheets, SwiftUI animations, scrolling (a ScrollView lays its content out at full length), navigation and tabs (the root, the first tab), and `ImmersiveSpace`, which is a SteamVR game's job on the Frame. A call that isn't there at all fails to build, which says which.
+
+`swift test` (`Tests/FTSpaceSDKTests`) runs the SDK against a stand-in for ft-space on the other end of a socket pair: what a RealityKit tree sends and in what order, only what changed after that, what goes taking its resources, a volume opening through SwiftUI and a tap reaching its gesture, and hang-ups.
+
 ## Stages
 
 | Stage | What it delivers | Tested by |
@@ -97,9 +114,9 @@ Open: the projection backend takes no laser yet, and gaze with a pinch reaches t
 | 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
 | 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser on the sheet, fingertips | `input-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
 | 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass; the SDK container | `test_space_windows.py` (`ft-space-window` on `ft-space --headless`), `input-test`, live captures |
-| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules; the SDK container | `swift test` in the SDK container |
-| 8. Sample apps | Three Tier A apps that also build unchanged for visionOS | Built and run live |
+| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (a stand-in ft-space over a socket pair), the samples |
+| 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), visionOS sources unchanged; `samples/bundle.sh` makes a folder that runs in Frametop's image | Each run on `ft-space --headless` and pressed on with `point`, live captures |
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
-**Tier B** (later): animation playback, physics, particles, spatial audio, `RealityView` attachments, ornaments, text meshes.
+**Tier B** (partly here): transform animations, custom systems and `RealityView` attachments are in; physics, particles, spatial audio, a model file's animations, ornaments and text meshes are later.
 **Tier C** (needs Apple): Apple services (SharePlay, StoreKit, iCloud), Metal and `LowLevelMesh`, custom shaders.
