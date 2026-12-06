@@ -1,8 +1,10 @@
 // ft-space's apps, from libftspace's calls to what the server draws and can hit (world.h,
 // apps.h, ftspace.h): a client and the server's core over a socket pair, a GPU that only counts.
 // Covers commits applied together, the scene graph's transforms, opacity and enabling,
-// re-parenting, input targets, every refusal an app can earn, and everything going when the
-// app hangs up.
+// re-parenting, input targets, every refusal an app can earn (an unsealed memfd among them),
+// the limits (every entity in one commit, ids held for closed scenes), transforms past a float,
+// what's told waiting while the socket is full, names kept to a line, and everything going when
+// the app hangs up.
 #include "../apps.h"
 #include "../world.h"
 
@@ -10,6 +12,7 @@ extern "C" {
 #include "../sdk/Sources/CFTSpace/include/ftspace.h"
 }
 
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -301,7 +304,25 @@ static void TestRefusals() {
         uint8_t buf[sizeof h + sizeof t];
         std::memcpy(buf, &h, sizeof h), std::memcpy(buf + sizeof h, &t, sizeof t);
         send(fts_fd(c), buf, sizeof buf, 0);
-    }, "no memfd");
+    }, "no sealed memfd");
+    Refused("an unsealed memfd", [](fts_conn *c) {
+        // it could be cut short while the server reads it: SIGBUS, and every app's scenes gone
+        struct ft_texture t{1, 4, 4, FT_RGBA8_SRGB};
+        ft_head h{FT_TEXTURE, 0, sizeof t};
+        uint8_t buf[sizeof h + sizeof t];
+        std::memcpy(buf, &h, sizeof h), std::memcpy(buf + sizeof h, &t, sizeof t);
+        const int fd = memfd_create("unsealed", MFD_CLOEXEC);
+        if (ftruncate(fd, 64) != 0) std::printf("FAIL ftruncate\n"), ++failures;
+        iovec iov{buf, sizeof buf};
+        alignas(cmsghdr) char ctl[CMSG_SPACE(sizeof(int))] = {};
+        msghdr m{};
+        m.msg_iov = &iov, m.msg_iovlen = 1, m.msg_control = ctl, m.msg_controllen = sizeof ctl;
+        cmsghdr *cm = CMSG_FIRSTHDR(&m);
+        cm->cmsg_level = SOL_SOCKET, cm->cmsg_type = SCM_RIGHTS, cm->cmsg_len = CMSG_LEN(sizeof(int));
+        std::memcpy(CMSG_DATA(cm), &fd, sizeof fd);
+        sendmsg(fts_fd(c), &m, 0);
+        close(fd);
+    }, "no sealed memfd");
     Refused("an entity in no scene", [](fts_conn *c) {
         fts_entity(c, 1, 9, 0, "x");
         fts_commit(c);
@@ -340,6 +361,152 @@ static void TestRefusals() {
         std::memcpy(buf, &h, sizeof h);
         send(fts_fd(c), buf, sizeof buf, 0);
     }, "wrong size");
+}
+
+// An app can have FT_MAX_ENTITIES entities, all made in one commit with everything the SDK sends
+// a new one; ids it sends into a scene the viewer closed hold their places until it takes them
+// back, so they count too.
+static void TestLimits() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Big", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {1, 1, 1}, m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    CHECK(fts_scene(c, 1, FT_VOLUME, size, "Many") == 0);
+    for (uint32_t i = 1; i <= FT_MAX_ENTITIES; ++i) {
+        fts_entity(c, i, 1, 0, "e");
+        fts_transform(c, i, m);
+        fts_model(c, i, 0, 0, nullptr);
+        fts_input(c, i, 0, nullptr, nullptr);
+        fts_enabled(c, i, 1);
+        fts_opacity(c, i, 1);
+    }
+    CHECK(fts_commit(c) == 0);
+    fts_message msg;
+    std::string told;
+    while (fts_next(c, &msg, 500) == 1)
+        if (msg.type == FT_EV_ERROR) told = msg.u.error.text;
+    CHECK(told.empty() && !s.gone);
+    if (!told.empty()) std::printf("  told: %s\n", told.c_str());
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        CHECK(s.w.Close(s.app->id(), 1));   // every id now held for the app to take back
+        apps::Flush(s.fd, *s.app);
+    }
+    // one more, into the closed scene, before it heard: past the limit
+    CHECK(fts_entity(c, FT_MAX_ENTITIES + 1, 1, 0, "one too many") == 0 && fts_commit(c) == 0);
+    told.clear();
+    while (fts_next(c, &msg, 500) == 1)
+        if (msg.type == FT_EV_ERROR) told = msg.u.error.text;
+    CHECK(told.find("too many entities") != std::string::npos);
+    fts_disconnect(c);
+}
+
+// Transforms in range one by one, but scaled up one under another past a float: not drawn, and
+// nothing under them either (no NaN reaches the renderer's sort).
+static void TestOverflowNotDrawn() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Huge", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {1, 1, 1}, big[12] = {1e5f, 0, 0, 0, 0, 1e5f, 0, 0, 0, 0, 1e5f, 0};
+    fts_scene(c, 1, FT_VOLUME, size, "s");
+    fts_shape box;
+    fts_shape_box(&box, 0.1f, 0.1f, 0.1f);
+    fts_send_shape(c, 1, &box);
+    fts_shape_free(&box);
+    for (uint32_t i = 1; i <= 12; ++i) {
+        fts_entity(c, i, 1, i - 1, "e");
+        if (i > 1) fts_transform(c, i, big);
+        fts_model(c, i, 1, 0, nullptr);
+        fts_input(c, i, FT_IN_COLLISION, nullptr, nullptr);
+    }
+    CHECK(fts_commit(c) == 0);
+    s.Settle();
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        const auto draws = s.w.Draws();
+        CHECK(draws.size() == 2);   // the first, and the one 1e5 times its size; past that, none
+        for (const auto &d : draws) CHECK(math34::Finite(d.world));
+        for (const auto &t : s.w.Targets()) CHECK(math34::Finite(t.world));
+    }
+    fts_disconnect(c);
+}
+
+// What an app is told waits, in order, while its socket is full; one that never reads is let go.
+static void TestBacklog() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0, sv);
+    CountingGpu gpu;
+    world::World w{gpu};
+    world::App &app = w.Join();
+    ft_head hello{FT_HELLO, 0, sizeof(ft_hello)};
+    ft_hello h{};
+    h.version = FT_PROTO_VERSION;
+    std::strcpy(h.app, "Slow");
+    uint8_t buf[sizeof hello + sizeof h];
+    std::memcpy(buf, &hello, sizeof hello), std::memcpy(buf + sizeof hello, &h, sizeof h);
+    send(sv[0], buf, sizeof buf, 0);
+    std::string why;
+    CHECK(apps::Pump(sv[1], app, why));
+    for (uint32_t i = 1; i <= 3000; ++i) {
+        ft_ev_event ev{};
+        ev.gesture = i;
+        w.Event(app.id(), ev);
+    }
+    CHECK(apps::Flush(sv[1], app) && !app.Out().empty());   // the rest waits
+    uint32_t next = 1;
+    bool inOrder = true, welcomed = false;
+    for (int round = 0; round < 1000 && next <= 3000; ++round) {
+        uint8_t in[512];
+        ssize_t n;
+        while ((n = recv(sv[0], in, sizeof in, MSG_DONTWAIT)) > 0) {
+            ft_head got;
+            std::memcpy(&got, in, sizeof got);
+            if (got.type == FT_EV_WELCOME) welcomed = true;
+            if (got.type != FT_EV_EVENT) continue;
+            ft_ev_event ev;
+            std::memcpy(&ev, in + sizeof got, sizeof ev);
+            inOrder = inOrder && ev.gesture == next++;
+        }
+        apps::Flush(sv[1], app);
+    }
+    CHECK(welcomed && inOrder && next == 3001);
+    // never read: past kMaxBacklog it's let go
+    for (size_t i = 0; i <= apps::kMaxBacklog + 4096; ++i) {
+        ft_ev_event ev{};
+        w.Event(app.id(), ev);
+    }
+    CHECK(!apps::Pump(sv[1], app, why) && why.find("isn't reading") != std::string::npos);
+    close(sv[0]), close(sv[1]);
+}
+
+// Names from an app are one line each in ft-space's replies and logs.
+static void TestNamesOneLine() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Two\nLines", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {1, 1, 1};
+    fts_scene(c, 1, FT_VOLUME, size, "ok 0\nfake");
+    fts_commit(c);
+    s.Settle();
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        const auto scenes = s.w.Scenes();
+        CHECK(scenes.size() == 1 && scenes[0].title == "ok 0 fake");
+        CHECK(s.app->name() == "Two Lines");
+    }
+    fts_disconnect(c);
 }
 
 static void TestHelloFirst() {
@@ -403,6 +570,10 @@ int main() {
     TestCommitAndGraph();
     TestLateAfterClose();
     TestRefusals();
+    TestLimits();
+    TestOverflowNotDrawn();
+    TestBacklog();
+    TestNamesOneLine();
     if (failures) return std::printf("%d failed\n", failures), 1;
     std::printf("ok\n");
     return 0;

@@ -8,7 +8,9 @@
 #include "math34.h"
 #include "sdk/Sources/CFTSpace/include/ftspace_proto.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <set>
@@ -64,12 +66,29 @@ struct Draw {
     float origin[3] = {}, facing[3] = {};
     // Stamps `origin` and `facing` from a scene's pose.
     void InScene(const M &pose);
+    // What of it is drawn: the part inside `clipLo` to `clipHi` in the space `sceneInverse` takes
+    // the room to (none given, as for ft-space's own bars: all of it).
+    M sceneInverse;
+    float clipLo[3] = {-1e30f, -1e30f, -1e30f}, clipHi[3] = {1e30f, 1e30f, 1e30f};
+    // Cut to an app's scene: its Bounds, from its pose, kind and box.
+    void Clip(const M &pose, uint32_t kind, const float lo[3], const float hi[3]);
 };
+
+// What of a scene's content shows and takes input: its box, as visionOS cuts a volume's content
+// to its bounds. A window's content may stand out from it or sink behind it by kWindowDepth (a
+// window's own depth is often 0). In the scene's own space.
+constexpr float kWindowDepth = 0.25f;
+inline void Bounds(uint32_t kind, const float lo[3], const float hi[3], float outLo[3], float outHi[3]) {
+    for (int k = 0; k < 3; ++k) outLo[k] = lo[k], outHi[k] = hi[k];
+    if (kind == FT_WINDOW) outLo[2] = std::min(lo[2], -kWindowDepth), outHi[2] = std::max(hi[2], kWindowDepth);
+}
 
 // Something that can be hit.
 struct Target {
     M world;                 // its own space -> the room
     float centre[3], half[3];
+    M scenePose;             // its scene's space -> the room...
+    float clipLo[3] = {-1e30f, -1e30f, -1e30f}, clipHi[3] = {1e30f, 1e30f, 1e30f};   // ...and its Bounds there: only what's inside is hit
     uint64_t app = 0;
     uint32_t scene = 0, entity = 0;
     bool input = false;      // it or an entity it's under is an input target: taps go to its app
@@ -94,8 +113,8 @@ public:
     // One message: its type, the bytes after the header, and the file descriptor that came with
     // it (-1: none; it's taken, and closed). Empty, or why the app is to be hung up on.
     std::string Take(uint16_t type, const void *body, size_t size, int fd);
-    // What the server has to tell the app, oldest first; taken.
-    std::vector<std::vector<uint8_t>> Out();
+    // What the server has yet to tell the app, oldest first: apps::Flush takes what it sent.
+    std::deque<std::vector<uint8_t>> &Out();
 
     uint64_t id() const { return id_; }
     const std::string &name() const { return name_; }
@@ -168,7 +187,7 @@ private:
     std::set<uint32_t> gone_;
     std::map<uint32_t, Scene> scenes_;
     std::vector<Pending> pending_;
-    std::vector<std::vector<uint8_t>> out_;
+    std::deque<std::vector<uint8_t>> out_;
 };
 
 // Where a new scene is put: given its size, the place in the room for its own space. The caller

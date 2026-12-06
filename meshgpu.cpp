@@ -20,12 +20,15 @@ attribute vec2 aUv;
 uniform mat4 uWorld;
 uniform mat3 uNormal;
 uniform mat4 uClip;
+uniform mat4 uScene;
 varying vec3 vPos;
 varying vec3 vNrm;
 varying vec2 vUv;
+varying vec3 vScene;
 void main() {
     vec4 p = uWorld * vec4(aPos, 1.0);
     vPos = p.xyz;
+    vScene = (uScene * p).xyz;
     vNrm = uNormal * aNrm;
     vUv = aUv;
     gl_Position = uClip * p;
@@ -39,6 +42,9 @@ precision highp float;
 varying vec3 vPos;
 varying vec3 vNrm;
 varying vec2 vUv;
+varying vec3 vScene;
+uniform vec3 uSceneLo;
+uniform vec3 uSceneHi;
 uniform vec3 uEye;
 uniform vec3 uLight;
 uniform vec4 uBase;
@@ -52,6 +58,8 @@ uniform sampler2D tMr;
 const float PI = 3.14159265;
 vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
+    // only what's inside its scene's bounds (world::Bounds)
+    if (any(lessThan(vScene, uSceneLo)) || any(greaterThan(vScene, uSceneHi))) discard;
     vec4 bt = texture2D(tBase, vUv);
     vec4 base = uBase * vec4(lin(bt.rgb), bt.a);
     float alpha = base.a * uLook.z;
@@ -153,6 +161,7 @@ bool Renderer::Init(const char *who) {
     uWorld_ = glGetUniformLocation(prog_, "uWorld"), uNormal_ = glGetUniformLocation(prog_, "uNormal"), uClip_ = glGetUniformLocation(prog_, "uClip");
     uEye_ = glGetUniformLocation(prog_, "uEye"), uLight_ = glGetUniformLocation(prog_, "uLight"), uBase_ = glGetUniformLocation(prog_, "uBase");
     uEmissive_ = glGetUniformLocation(prog_, "uEmissive"), uPbr_ = glGetUniformLocation(prog_, "uPbr"), uLook_ = glGetUniformLocation(prog_, "uLook");
+    uScene_ = glGetUniformLocation(prog_, "uScene"), uSceneLo_ = glGetUniformLocation(prog_, "uSceneLo"), uSceneHi_ = glGetUniformLocation(prog_, "uSceneHi");
     tBase_ = glGetUniformLocation(prog_, "tBase"), tEmissive_ = glGetUniformLocation(prog_, "tEmissive");
     tNormal_ = glGetUniformLocation(prog_, "tNormal"), tMr_ = glGetUniformLocation(prog_, "tMr");
     const uint8_t white[4] = {255, 255, 255, 255}, flat[4] = {128, 128, 255, 255};
@@ -295,6 +304,10 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
                 // the normal matrix: the inverse's transpose, column-major
                 const float nm[9] = {inv.m[0], inv.m[1], inv.m[2], inv.m[4], inv.m[5], inv.m[6], inv.m[8], inv.m[9], inv.m[10]};
                 glUniformMatrix3fv(uNormal_, 1, GL_FALSE, nm);
+                float sc[16];
+                math34::ToGL(d.sceneInverse, sc);
+                glUniformMatrix4fv(uScene_, 1, GL_FALSE, sc);
+                glUniform3fv(uSceneLo_, 1, d.clipLo), glUniform3fv(uSceneHi_, 1, d.clipHi);
                 glBindBuffer(GL_ARRAY_BUFFER, gm->second.vbo);
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm->second.ibo);
                 glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, reinterpret_cast<void *>(0));

@@ -8,10 +8,10 @@ struct OrbitComponent: Component {
 }
 
 /// Moves everything with an OrbitComponent along its circle, every frame.
-struct OrbitSystem: System {
+final class OrbitSystem: System {
     private static let query = EntityQuery(where: .has(OrbitComponent.self))
 
-    init(scene: RealityKit.Scene) {}
+    required init(scene: RealityKit.Scene) {}
 
     func update(context: SceneUpdateContext) {
         for entity in context.entities(matching: Self.query, updatingSystemWhen: .rendering) {

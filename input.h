@@ -75,6 +75,7 @@ private:
         float sceneHit[3] = {};              // where it was pressed in the scene's own space (a move keeps it under the ray)
         float centre[3] = {}, half[3] = {};  // a fingertip's target's box, its own space
         float dist = 0;               // how far along the ray
+        float scale = 1;              // the scene's size, kept while it's moved
         bool dragging = false;
     };
 

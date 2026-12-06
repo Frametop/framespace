@@ -1,8 +1,9 @@
 // ft-space's pointing and touching (input.h, chrome.h, laserplan.h): an app over a socket pair
 // with one input target, rays and fingertips given to Input, and what the app hears back.
 // Covers the nearest hit, tap against drag, drag ends when let go and when the ray goes, a grab
-// bar moving and turning its scene, a close button closing only when let go over it, touches,
-// what lights up, and the laser's sheet maths.
+// bar moving and turning its scene (and keeping its size), a close button closing only when let
+// go over it, touches, what lights up, nothing hit outside its scene's bounds, the glass meshes
+// following the windows, and the laser's sheet maths.
 #include "../apps.h"
 #include "../input.h"
 #include "../laserplan.h"
@@ -289,6 +290,77 @@ static void TestTouch() {
     CHECK(r.Events().empty() && Near(r.w.Scenes()[0].pose.m[3], 0));
 }
 
+// What an app's entity has outside its scene's bounds takes nothing: not a press meant for its
+// own bar, nor one meant for another scene. Here a second scene 1.8 m further off has a target
+// 100 m across, round the eye.
+static void TestClippedToScene() {
+    Rig r;
+    const float size[3] = {0.6f, 0.4f, 0.6f}, centre[3] = {0, 0, 0}, half[3] = {50, 50, 50};
+    fts_scene(r.c, 2, FT_VOLUME, size, "Wall");
+    fts_entity(r.c, 20, 2, 0, "wall");
+    fts_input(r.c, 20, FT_IN_TARGET | FT_IN_COLLISION, centre, half);
+    fts_commit(r.c);
+    r.Pump();
+    r.Heard();
+    CHECK(r.w.Move(r.app->id(), 2, math34::YawAt(0, 1, 0, 1.4, -3)));
+    input::Hit hit;
+    const float o[3] = {0, 1.4f, 0}, ahead[3] = {0, 0, -1};
+    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), o, ahead, hit) && hit.scene == 1 && hit.entity == 10 && Near(hit.t, 1.1f));
+    const float bar[3] = {0, 1.4f - 0.235f, 0};
+    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), bar, ahead, hit) && hit.scene == 1 && hit.part == chrome::Part::Bar);
+    // past scene 1, the wall takes the ray where it enters its own scene
+    const float above[3] = {0, 2.2f, 0}, down[3] = {0, -0.8f, -3};
+    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), above, down, hit) && hit.scene == 2 && hit.entity == 20);
+    // and a fingertip inside the wall but outside its scene touches nothing
+    r.Tip(6, 0, 1.4f, -0.5f);
+    r.Nothing();
+    CHECK(r.Events().empty());
+}
+
+// A scene made bigger stays that size while its bar moves it.
+static void TestMoveKeepsSize() {
+    Rig r;
+    CHECK(r.w.Move(r.app->id(), 1, math34::YawAt(0, 2, 0, 1.4, -1.2)));
+    r.Heard();
+    input::Hit hit;
+    float y = 0;
+    for (float t = 1.4f; t > 0.5f && !y; t -= 0.005f) {   // the bar, wherever twice the size put it
+        const float o[3] = {0, t, 0}, d[3] = {0, 0, -1};
+        if (input::Cast(r.w.Targets(), r.w.Scenes(), o, d, hit) && hit.part == chrome::Part::Bar) y = t;
+    }
+    CHECK(y != 0);
+    r.Ray(1, 0, y, 0, 0, 0, -1, true);
+    r.Ray(1, 0.3f, y, 0, 0, 0, -1, true);
+    r.Ray(1, 0.3f, y, 0, 0, 0, -1, false);
+    auto s = r.w.Scenes();
+    CHECK(s.size() == 1 && Near(s[0].pose.m[3], 0.3f) && Near(std::hypot(s[0].pose.m[0], s[0].pose.m[4], s[0].pose.m[8]), 2));
+}
+
+// A window's glass is one mesh for its size: resized, the old size's goes; closed, its own goes.
+static void TestGlassFollowsWindows() {
+    Rig r;
+    const float size[3] = {0.5f, 0.3f, 0};
+    fts_scene(r.c, 3, FT_WINDOW, size, "Window");
+    fts_commit(r.c);
+    r.Pump();
+    std::vector<world::Draw> chrome;
+    r.in.AddDraws(chrome);
+    const int meshes = r.gpu.meshes;
+    for (int i = 1; i <= 20; ++i) {
+        const float bigger[3] = {0.5f + 0.01f * float(i), 0.3f, 0};
+        fts_scene_size(r.c, 3, bigger);
+        fts_commit(r.c);
+        r.Pump();
+        chrome.clear();
+        r.in.AddDraws(chrome);
+    }
+    CHECK(r.gpu.meshes == meshes);
+    CHECK(r.w.Close(r.app->id(), 3));
+    chrome.clear();
+    r.in.AddDraws(chrome);
+    CHECK(r.gpu.meshes == meshes - 1);
+}
+
 static void TestLaserPlan() {
     mirror::Glass g;
     g.centre = avatar::Vec{0, 1.4, -1};
@@ -327,6 +399,9 @@ int main() {
     TestMove();
     TestClose();
     TestTouch();
+    TestClippedToScene();
+    TestMoveKeepsSize();
+    TestGlassFollowsWindows();
     TestLaserPlan();
     if (failures) return std::printf("%d failed\n", failures), 1;
     std::printf("input-test: ok\n");

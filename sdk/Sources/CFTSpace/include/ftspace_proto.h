@@ -2,7 +2,8 @@
  *
  * An app connects a SOCK_SEQPACKET socket to the abstract address @ft_space_app. One packet is
  * one message: an ft_head, then the struct its type names, nothing more. A mesh or a texture
- * comes with one file descriptor (SCM_RIGHTS), a memfd holding its data. Numbers are the
+ * comes with one file descriptor (SCM_RIGHTS), a memfd holding its data, sealed with at least
+ * F_SEAL_SHRINK and F_SEAL_WRITE (the server refuses one that isn't). Numbers are the
  * machine's own (the server and its apps share a machine): little-endian on the Frame.
  *
  * The app names its scenes, entities, meshes, textures and materials with ids of its own,

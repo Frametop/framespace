@@ -324,7 +324,8 @@ package final class GestureNode: Node {
         c.gestures.append(contentsOf: handlers)
         super.collect(c)
         c.gestures.removeLast(handlers.count)
-        c.tap(frame, handlers)
+        let flat = handlers.filter { !$0.entityOnly }   // those on entities are found through its RealityViews
+        if !flat.isEmpty { c.tap(frame, flat) }
     }
 }
 

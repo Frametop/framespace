@@ -56,6 +56,9 @@ extension BuildContext {
         live?.update(at: .zero, hover: false, taps: d.taps, ops: d.ops)
     }
 
+    /// `d`'s taps on what it shows already, which draws the same.
+    package func retap(_ d: Drawing) { live?.retap(d.taps) }
+
     /// Takes it away.
     package func hide() {
         live?.gone()

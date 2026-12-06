@@ -48,9 +48,17 @@ int Read(int fd, uint16_t &type, std::vector<uint8_t> &body, int &passed) {
     return 1;
 }
 
-void Flush(int fd, world::App &app) {
-    for (const auto &msg : app.Out())
-        if (send(fd, msg.data(), msg.size(), MSG_DONTWAIT | MSG_NOSIGNAL) < 0) {}
+bool Flush(int fd, world::App &app) {
+    auto &out = app.Out();
+    while (!out.empty()) {
+        const auto &msg = out.front();
+        ssize_t n;
+        do n = send(fd, msg.data(), msg.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+        while (n < 0 && errno == EINTR);
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;   // full: the rest waits for the next tick
+        out.pop_front();   // sent, or the socket is gone (Read finds out)
+    }
+    return out.size() <= kMaxBacklog;
 }
 
 bool Pump(int fd, world::App &app, std::string &why) {
@@ -60,7 +68,7 @@ bool Pump(int fd, world::App &app, std::string &why) {
         int passed = -1;
         const int r = Read(fd, type, body, passed);
         if (r == 0) break;
-        if (r < 0) return why = "hung up", Flush(fd, app), false;
+        if (r < 0) return why = "hung up", false;
         why = app.Take(type, body.data(), body.size(), passed);
         if (!why.empty()) {
             ft_ev_error e{};
@@ -74,7 +82,7 @@ bool Pump(int fd, world::App &app, std::string &why) {
             return false;
         }
     }
-    Flush(fd, app);
+    if (!Flush(fd, app)) return why = "it isn't reading what it's sent", false;
     return true;
 }
 
@@ -99,6 +107,11 @@ void Listener::Tick() {
     for (;;) {
         const int fd = accept4(listen_, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
         if (fd < 0) break;
+        if (conns_.size() >= kMaxApps) {   // each may hold FT_MAX_BYTES: so many and no more
+            std::fprintf(stderr, "space: %d apps already, no more\n", kMaxApps);
+            close(fd);
+            continue;
+        }
         // only this user's programs: the socket is abstract, so anyone on the machine could connect
         ucred cred{};
         socklen_t cl = sizeof cred;

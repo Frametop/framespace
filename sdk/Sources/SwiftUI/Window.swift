@@ -1,6 +1,7 @@
 // A window or a volume on the shared space: one ft-space scene, its views built, laid out and
 // drawn on 2D layers (libftspace_ui) before each commit, its 3D content placed, and ft-space's
-// taps and drags turned into its gestures. AppRuntime opens and closes them.
+// taps and drags turned into its gestures. AppRuntime opens and closes them; LiveLayer is one of
+// its 2D layers.
 import CFTSpace
 import CFTSpaceUI
 import FTSpaceRuntime
@@ -38,7 +39,8 @@ let glassGap = 0.002
         let handler: _AnyGesture
         let start: Point3D
         let entity: AnyObject?
-        let at: (ft_ev_event) -> Point3D
+        /// Nil once what it was on has gone: the drag ends there, with nothing more told.
+        let at: (ft_ev_event) -> Point3D?
     }
 
     package init(spec: SceneSpec, scene: UInt32) {
@@ -194,6 +196,8 @@ let glassGap = 0.002
 
     package func closed() {
         tearDown()
+        // the server holds the id for what's still on its way into the scene until it hears this
+        if let conn = Space.shared.conn { Space.shared.call(fts_scene_gone(conn, scene)) }
         AppRuntime.shared?.closed(self)
     }
 
@@ -204,34 +208,32 @@ let glassGap = 0.002
         case Int(FT_DRAG_CHANGE.rawValue), Int(FT_DRAG_END.rawValue):
             guard let d = drags[e.gesture] else { return }
             let ended = Int(e.kind) == Int(FT_DRAG_END.rawValue)
+            guard let at = d.at(e) else { drags[e.gesture] = nil; return }
             if ended { drags[e.gesture] = nil }
-            _ = d.handler.handle(_GestureEvent(kind: ended ? .ended : .changed, entity: d.entity, location3D: d.at(e), startLocation3D: d.start))
+            _ = d.handler.handle(_GestureEvent(kind: ended ? .ended : .changed, entity: d.entity, location3D: at, startLocation3D: d.start))
             return
         default: break
         }
         let tap = Int(e.kind) == Int(FT_TAP.rawValue)
-        let candidates: [(handler: _AnyGesture, at: (ft_ev_event) -> Point3D, entity: AnyObject?)]
+        let candidates: [(handler: _AnyGesture, at: (ft_ev_event) -> Point3D?, entity: AnyObject?)]
         let object = Space.shared.object(e.entity)
         if let layer = object as? LiveLayer {
-            var x: Float = 0, y: Float = 0
-            _ = ftui_layer_point(layer.layer, local, &x, &y)
-            let p = CGPoint(x: Double(x), y: Double(y))
+            guard let p = layer.point(local) else { return }
             let hit = layer.taps.enumerated().filter { $0.element.rect.contains(p) }
                 .sorted { $0.element.depth != $1.element.depth ? $0.element.depth > $1.element.depth : $0.offset < $1.offset }
             candidates = hit.flatMap { t in
                 t.element.handlers.map { h in
-                    (h, { (ev: ft_ev_event) -> Point3D in
+                    (h, { [weak layer] (ev: ft_ev_event) -> Point3D? in
                         var ev = ev
                         let l = withUnsafeBytes(of: &ev.local) { Array($0.bindMemory(to: Float.self)) }
-                        var x: Float = 0, y: Float = 0
-                        _ = ftui_layer_point(layer.layer, l, &x, &y)
-                        return Point3D(x: Double(x) - Double(t.element.rect.minX), y: Double(y) - Double(t.element.rect.minY), z: 0)
+                        guard let p = layer?.point(l) else { return nil }
+                        return Point3D(x: Double(p.x) - Double(t.element.rect.minX), y: Double(p.y) - Double(t.element.rect.minY), z: 0)
                     }, nil as AnyObject?)
                 }
             }
         } else if let object, let h = hosts.first(where: { $0.host.owns(object) }), let p = placements[ObjectIdentifier(h.host)] {
             candidates = h.gestures.map { g in
-                (g, { (ev: ft_ev_event) -> Point3D in
+                (g, { (ev: ft_ev_event) -> Point3D? in
                     var ev = ev
                     let s = withUnsafeBytes(of: &ev.point) { Array($0.bindMemory(to: Float.self)) }
                     return p.local(scene: SIMD3(s[0], s[1], s[2]))
@@ -241,7 +243,7 @@ let glassGap = 0.002
             return
         }
         for c in candidates {
-            let at = c.at(e)
+            guard let at = c.at(e) else { continue }
             if c.handler.handle(_GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)) {
                 if !tap { drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, at: c.at) }
                 return
@@ -275,135 +277,5 @@ let glassGap = 0.002
         hosts = []
         Space.shared.release(scene)
         Space.shared.needsCommit()
-    }
-}
-
-/// One 2D layer on ft-space, kept while its view draws on it.
-@MainActor final class LiveLayer {
-    let id: UInt32
-    let layer: OpaquePointer
-    let w: Int, h: Int
-    private var ops: [DrawOp]?
-    private var at: SIMD3<Float>?
-    private var flags: UInt32?
-    private(set) var taps: [(rect: CGRect, depth: Int, handlers: [_AnyGesture])] = []
-
-    init?(conn: OpaquePointer, scene: UInt32, parent: UInt32 = 0, w: Int, h: Int) {
-        let id = Space.shared.newId()
-        let scale = Float(min(Double(FTUI_SCALE), 4096 / Double(max(w, h, 1))))
-        guard let l = ftui_layer_new(conn, id, scene, parent, Float(w), Float(h), scale) else {
-            fputs("\(Space.shared.appName): a \(w) x \(h) layer: \(String(cString: strerror(errno)))\n", stderr)
-            Space.shared.release(id)
-            return nil
-        }
-        self.id = id
-        layer = l
-        self.w = w
-        self.h = h
-        Space.shared.markSent()
-        Space.shared.register(id, self)
-    }
-
-    func update(at p: SIMD3<Float>, hover: Bool, taps: [(rect: CGRect, depth: Int, handlers: [_AnyGesture])], ops: [DrawOp]) {
-        self.taps = taps
-        if at != p {
-            at = p
-            Space.shared.call(ftui_layer_place(layer, p.x, p.y, p.z))
-        }
-        let f: UInt32 = hover ? FT_IN_TARGET.rawValue | FT_IN_HOVER.rawValue | FT_IN_COLLISION.rawValue
-            : taps.isEmpty ? 0 : FT_IN_TARGET.rawValue | FT_IN_COLLISION.rawValue
-        if flags != f {
-            flags = f
-            Space.shared.call(ftui_layer_input(layer, f))
-        }
-        if self.ops != ops {
-            self.ops = ops
-            guard let cr = ftui_layer_draw(layer) else { return }
-            draw(ops, on: cr)
-            Space.shared.call(ftui_layer_show(layer, cr))
-        }
-    }
-
-    func gone() {
-        if ftui_layer_gone(layer) != 0 { Space.shared.call(-1) } else { Space.shared.markSent() }
-        Space.shared.release(id)
-    }
-}
-
-// MARK: the app
-
-/// The app's scenes, and the windows open from them.
-@MainActor package final class AppRuntime {
-    package static var shared: AppRuntime?
-    package let specs: [SceneSpec]
-    package private(set) var windows: [WindowHost] = []
-    package var environment = EnvironmentValues()
-    private let app: Any
-
-    init(app: Any, specs: [SceneSpec]) {
-        self.app = app
-        self.specs = specs
-    }
-
-    /// Connects, opens the first scene, and runs the main queue for good.
-    package static func run<A: App>(_ type: A.Type) -> Never {
-        let app = A()
-        let rt = AppRuntime(app: app, specs: sceneSpecs(app.body))
-        shared = rt
-        Space.shared.connect(app: appName())
-        Space.shared.addFlusher(order: 0) { AppRuntime.shared?.flush() }
-        guard let first = rt.specs.first else {
-            fputs("\(appName()): no window or volume to open\n", stderr)
-            exit(1)
-        }
-        rt.open(first)
-        dispatchMain()
-    }
-
-    static func appName() -> String {
-        let name = ProcessInfo.processInfo.processName
-        return name.isEmpty ? "App" : name
-    }
-
-    func flush() {
-        for w in windows { w.render() }
-    }
-
-    @discardableResult package func open(_ spec: SceneSpec) -> WindowHost? {
-        if let w = windows.first(where: { $0.spec === spec }) { return w }
-        guard let conn = Space.shared.conn else { return nil }
-        let id = Space.shared.newId()
-        let w = WindowHost(spec: spec, scene: id)
-        var size: [Float] = [Float(w.size.width), Float(w.size.height), Float(w.size.depth)]
-        Space.shared.call(fts_scene(conn, id, spec.volumetric ? FT_VOLUME.rawValue : FT_WINDOW.rawValue, &size, spec.title ?? AppRuntime.appName()))
-        Space.shared.scene(id, host: w)
-        windows.append(w)
-        w.invalidate()
-        return w
-    }
-
-    package func open(id: String) {
-        guard let spec = specs.first(where: { $0.id == id }) else {
-            fputs("\(AppRuntime.appName()): no window \"\(id)\" to open\n", stderr)
-            return
-        }
-        open(spec)
-    }
-
-    package func dismiss(id: String) {
-        for w in windows where w.spec.id == id { w.dismiss() }
-    }
-
-    /// `w` closed, by the viewer or the app. The app ends with its last window, as on visionOS.
-    func closed(_ w: WindowHost) {
-        windows.removeAll { $0 === w }
-        if windows.isEmpty {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    Space.shared.flush()
-                    exit(0)
-                }
-            }
-        }
     }
 }

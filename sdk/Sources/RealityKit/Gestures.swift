@@ -35,22 +35,28 @@ public struct EntityTargetValue<Value> {
 extension Gesture {
     /// Only on entities (with an InputTargetComponent and a CollisionComponent, here or above).
     public func targetedToAnyEntity() -> _HandledGesture<EntityTargetValue<Value>> {
-        _HandledGesture(_recognizer().mapped { e, v in (e.entity as? Entity).map { EntityTargetValue(entity: $0, gestureValue: v) } })
+        onEntities { e, v in (e.entity as? Entity).map { EntityTargetValue(entity: $0, gestureValue: v) } }
     }
     /// Only on `entity`, or an entity under it.
     public func targetedToEntity(_ entity: Entity) -> _HandledGesture<EntityTargetValue<Value>> {
-        _HandledGesture(_recognizer().mapped { e, v in
+        onEntities { e, v in
             guard let hit = e.entity as? Entity else { return nil }
             var a: Entity? = hit
             while let x = a, x !== entity { a = x.parent }
             return a == nil ? nil : EntityTargetValue(entity: hit, gestureValue: v)
-        })
+        }
     }
     /// Only on entities `predicate` takes.
     public func targetedToEntity(where predicate: QueryPredicate<Entity>) -> _HandledGesture<EntityTargetValue<Value>> {
-        _HandledGesture(_recognizer().mapped { e, v in
+        onEntities { e, v in
             guard let hit = e.entity as? Entity, predicate.test(hit) else { return nil }
             return EntityTargetValue(entity: hit, gestureValue: v)
-        })
+        }
+    }
+
+    private func onEntities(_ f: @escaping (_GestureEvent, Value) -> EntityTargetValue<Value>?) -> _HandledGesture<EntityTargetValue<Value>> {
+        var r = _recognizer().mapped(f)
+        r.entityOnly = true
+        return _HandledGesture(r)
     }
 }

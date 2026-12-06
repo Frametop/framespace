@@ -27,6 +27,9 @@ public struct _GestureEvent {
 public struct _Recognizer<Value> {
     package var taps: Bool
     package var drags: Bool
+    /// Only on RealityKit entities (.targetedToAnyEntity and the like): a view it's on takes no
+    /// taps for it, so a volume's RealityView leaves the content behind it to be hit.
+    package var entityOnly = false
     package var value: (_GestureEvent) -> Value?
     package var changed: [(Value) -> Void] = []
     package var ended: [(Value) -> Void] = []
@@ -59,6 +62,7 @@ public struct _Recognizer<Value> {
     package func mapped<T>(_ f: @escaping (_GestureEvent, Value) -> T?) -> _Recognizer<T> {
         let me = self
         var r = _Recognizer<T>(taps: taps, drags: drags) { e in me.value(e).flatMap { f(e, $0) } }
+        r.entityOnly = entityOnly
         r.inner = [{ e in
             guard let v = me.value(e) else { return }
             for g in me.inner { g(e) }
@@ -238,7 +242,11 @@ extension CoordinateSpace3D where Self == GlobalCoordinateSpace { public static 
 /// A gesture without its value's type, as a view keeps it.
 package final class _AnyGesture {
     package let handle: (_GestureEvent) -> Bool
-    package init<V>(_ r: _Recognizer<V>) { handle = { r.handle($0) } }
+    package let entityOnly: Bool
+    package init<V>(_ r: _Recognizer<V>) {
+        handle = { r.handle($0) }
+        entityOnly = r.entityOnly
+    }
 }
 
 public struct GestureMask: OptionSet, Sendable {

@@ -17,8 +17,12 @@ int Read(int fd, uint16_t &type, std::vector<uint8_t> &body, int &passed);
 // Everything waiting on `fd` to `app`, and what `app` is to be told back. False when the app is
 // to go: it hung up, or broke the protocol (then `why` says how, and it was told).
 bool Pump(int fd, world::App &app, std::string &why);
-// What `app` is to be told, sent without waiting: what doesn't fit is dropped.
-void Flush(int fd, world::App &app);
+// What `app` is to be told, sent without waiting: what doesn't fit waits for the next call, in
+// order. False when more than kMaxBacklog messages wait: the app isn't reading, and is to go.
+constexpr size_t kMaxBacklog = 1 << 14;
+bool Flush(int fd, world::App &app);
+// Apps connected at once, at the most.
+constexpr int kMaxApps = 16;
 
 class Listener {
 public:

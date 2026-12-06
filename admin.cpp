@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 #include <iterator>
 
 namespace admin {
@@ -39,6 +40,10 @@ bool Admin::Open(const std::string &name) {
     const socklen_t len = ft_sock_addr(name.c_str(), &addr);
     if (sock_ < 0 || !len || bind(sock_, reinterpret_cast<sockaddr *>(&addr), len) != 0)
         return std::fprintf(stderr, "space: can't bind @%s (already running?)\n", name.c_str()), false;
+    // each command comes with who sent it: the socket is abstract, so anyone on the machine could
+    const int on = 1;
+    if (setsockopt(sock_, SOL_SOCKET, SO_PASSCRED, &on, sizeof on) != 0)
+        return std::fprintf(stderr, "space: @%s: can't learn who sends commands\n", name.c_str()), false;
     return true;
 }
 
@@ -46,13 +51,27 @@ void Admin::Tick(const Looking &l, const std::string &state) {
     char buf[1100];
     sockaddr_un from{};
     socklen_t fromLen = sizeof from;
+    alignas(cmsghdr) char ctl[CMSG_SPACE(sizeof(ucred))];
     ssize_t n;
-    while (sock_ >= 0 && (n = recvfrom(sock_, buf, sizeof buf - 1, 0, reinterpret_cast<sockaddr *>(&from), &fromLen)) > 0) {
+    for (;;) {
+        iovec iov{buf, sizeof buf - 1};
+        msghdr m{};
+        m.msg_name = &from, m.msg_namelen = sizeof from, m.msg_iov = &iov, m.msg_iovlen = 1, m.msg_control = ctl, m.msg_controllen = sizeof ctl;
+        if (sock_ < 0 || (n = recvmsg(sock_, &m, 0)) <= 0) break;
+        fromLen = m.msg_namelen;
+        // only this user's programs
+        bool mine = false;
+        for (cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c))
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_CREDENTIALS && c->cmsg_len >= CMSG_LEN(sizeof(ucred))) {
+                ucred cred;
+                std::memcpy(&cred, CMSG_DATA(c), sizeof cred);
+                mine = cred.uid == getuid();
+            }
+        if (!mine) continue;
         buf[n] = 0;
         while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == ' ')) buf[--n] = 0;
         const std::string reply = Do(buf, l, state);
         if (fromLen > offsetof(sockaddr_un, sun_path)) sendto(sock_, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr *>(&from), fromLen);
-        fromLen = sizeof from;
     }
 }
 

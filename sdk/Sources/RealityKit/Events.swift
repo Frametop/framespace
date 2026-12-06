@@ -160,13 +160,13 @@ public struct SystemUpdateCondition: OptionSet, Sendable {
 
 @MainActor @preconcurrency public protocol System {
     init(scene: Scene)
-    mutating func update(context: SceneUpdateContext)
+    func update(context: SceneUpdateContext)
     static var dependencies: [SystemDependency] { get }
 }
 
 extension System {
     public static var dependencies: [SystemDependency] { [] }
-    public mutating func update(context: SceneUpdateContext) {}
+    public func update(context: SceneUpdateContext) {}
     /// Makes one of it for every scene, run each frame.
     public static func registerSystem() {
         guard !Systems.types.contains(where: { $0 == Self.self }) else { return }

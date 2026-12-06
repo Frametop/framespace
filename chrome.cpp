@@ -94,6 +94,7 @@ void Reach(const world::Placed &s, float lo[3], float hi[3]) {
 const Chrome::Mesh &Chrome::Glass(world::Gpu &gpu, float w, float h) {
     const std::pair<int, int> key{int(std::lround(w * 1000)), int(std::lround(h * 1000))};
     Mesh &m = glass_[key];
+    m.used = true;
     if (!m.handle) {
         const world::MeshData d = Rounded(float(key.first) / 1000, float(key.second) / 1000);
         m.handle = gpu.Mesh(d), m.count = uint32_t(d.idx.size());
@@ -105,6 +106,7 @@ void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes,
                       std::vector<world::Draw> &out) {
     if (!bar_) bar_ = Make(gpu, true, barCount_);
     if (!close_) close_ = Make(gpu, false, closeCount_);
+    for (auto &g : glass_) g.second.used = false;
     for (const world::Placed &s : scenes) {
         if (s.kind == FT_WINDOW) {
             float c[3], h[3];
@@ -149,6 +151,15 @@ void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes,
             for (int k = 0; k < 3; ++k) d.lo[k] = -h[k], d.hi[k] = h[k];
             out.push_back(std::move(d));
         }
+    }
+    // the sizes no window has now: a window resized, or gone
+    for (auto it = glass_.begin(); it != glass_.end();) {
+        if (it->second.used) {
+            ++it;
+            continue;
+        }
+        if (it->second.handle) gpu.FreeMesh(it->second.handle);
+        it = glass_.erase(it);
     }
 }
 

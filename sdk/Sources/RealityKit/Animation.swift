@@ -27,7 +27,15 @@ public struct AnimationTimingFunction: Sendable {
 }
 
 public enum AnimationRepeatMode: Sendable { case none, `repeat`, autoReverse, cumulative }
-public enum AnimationFillMode: Sendable { case none, forwards, backwards, both }
+/// Whether an animation holds its first value before it starts and its last after it ends.
+public struct AnimationFillMode: OptionSet, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+    public static let none: AnimationFillMode = []
+    public static let backwards = AnimationFillMode(rawValue: 1)
+    public static let forwards = AnimationFillMode(rawValue: 2)
+    public static let both: AnimationFillMode = [.backwards, .forwards]
+}
 
 /// A running animation.
 @MainActor public final class AnimationPlaybackController {
@@ -136,7 +144,7 @@ public struct FromToByAnimation<Value>: AnimationDefinition {
     public var fillMode: AnimationFillMode
     public init(name: String = "", from: Value? = nil, to: Value? = nil, by: Value? = nil, duration: TimeInterval = 1,
                 timing: AnimationTimingFunction = .linear, isAdditive: Bool = false, bindTarget: BindTarget? = nil,
-                blendLayer: Int32 = 0, repeatMode: AnimationRepeatMode = .none, fillMode: AnimationFillMode = .none,
+                blendLayer: Int32 = 0, repeatMode: AnimationRepeatMode = .none, fillMode: AnimationFillMode = [],
                 trimStart: TimeInterval? = nil, trimEnd: TimeInterval? = nil, trimDuration: TimeInterval? = nil,
                 offset: TimeInterval = 0, delay: TimeInterval = 0, speed: Float = 1) {
         self.name = name
@@ -180,7 +188,7 @@ public struct OrbitAnimation: AnimationDefinition {
     public var repeatMode: AnimationRepeatMode
     public init(name: String = "", duration: TimeInterval = 1, axis: SIMD3<Float> = SIMD3(0, 1, 0), startTransform: Transform = .identity,
                 spinClockwise: Bool = true, orientToPath: Bool = false, rotationCount: Float = 1, bindTarget: BindTarget? = nil,
-                blendLayer: Int32 = 0, repeatMode: AnimationRepeatMode = .none, fillMode: AnimationFillMode = .none,
+                blendLayer: Int32 = 0, repeatMode: AnimationRepeatMode = .none, fillMode: AnimationFillMode = [],
                 isAdditive: Bool = false, trimStart: TimeInterval? = nil, trimEnd: TimeInterval? = nil,
                 trimDuration: TimeInterval? = nil, offset: TimeInterval = 0, delay: TimeInterval = 0, speed: Float = 1) {
         self.name = name

@@ -168,7 +168,8 @@ static int memfd_of(const char *name, const void *const *src, const size_t *size
         at += sizes[i];
     }
     munmap(p, total);
-    fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL);
+    /* the server takes only a memfd that can't shrink or change under it */
+    if (fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL) != 0) return close(fd), -1;
     return fd;
 }
 

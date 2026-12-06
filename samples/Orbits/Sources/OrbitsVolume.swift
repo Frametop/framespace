@@ -13,7 +13,7 @@ struct OrbitsVolume: View {
             sun.name = "Sun"
             content.add(sun)
             if let panel = attachments.entity(for: "panel") {
-                panel.position = [0, 0.18, 0]
+                panel.position = [0, 0.17, 0]   // its top inside the volume's, which clips what goes past it
                 content.add(panel)
             }
         } update: { content, attachments in

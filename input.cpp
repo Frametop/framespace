@@ -20,8 +20,8 @@ using math34::M;
 float Length(const float v[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 
 // Where the ray `o + t d` (d in the box's space, not made unit, so t stays the room's) enters the
-// box, t >= 0. False when it misses.
-bool Slab(const float o[3], const float d[3], const float c[3], const float h[3], float &t) {
+// box, t >= 0, and where it leaves. False when it misses.
+bool Slab(const float o[3], const float d[3], const float c[3], const float h[3], float &t, float &out) {
     double near = 0, far = 1e30;
     for (int k = 0; k < 3; ++k) {
         const double lo = c[k] - h[k], hi = c[k] + h[k];
@@ -34,18 +34,39 @@ bool Slab(const float o[3], const float d[3], const float c[3], const float h[3]
         near = std::max(near, a), far = std::min(far, b);
         if (near > far) return false;
     }
-    t = float(near);
+    t = float(near), out = float(far);
     return true;
 }
 
-// The ray against a box in `world`'s space; t in the room's metres along the unit `dir`.
-bool RayBox(const M &world, const float c[3], const float h[3], const float origin[3], const float dir[3], float &t) {
+// The ray against a box in `world`'s space; t (in) and out in the room's metres along the unit `dir`.
+bool RayBox(const M &world, const float c[3], const float h[3], const float origin[3], const float dir[3], float &t, float &out) {
     M inv;
     if (!math34::Inverse(world, inv)) return false;
     float o[3], d[3];
     math34::Apply(inv, origin, o);
     math34::ApplyDir(inv, dir, d);
-    return Slab(o, d, c, h, t);
+    return Slab(o, d, c, h, t, out);
+}
+
+bool RayBox(const M &world, const float c[3], const float h[3], const float origin[3], const float dir[3], float &t) {
+    float out;
+    return RayBox(world, c, h, origin, dir, t, out);
+}
+
+// A target's scene's Bounds as a centre and half sizes.
+void ClipBox(const world::Target &tg, float c[3], float h[3]) {
+    for (int k = 0; k < 3; ++k) c[k] = (tg.clipLo[k] + tg.clipHi[k]) / 2, h[k] = (tg.clipHi[k] - tg.clipLo[k]) / 2;
+}
+
+// Where the ray meets the part of a target inside its scene's Bounds: what sticks out of its
+// scene can't take a press meant for something else.
+bool RayTarget(const world::Target &tg, const float origin[3], const float dir[3], float &t) {
+    float in, out, sceneIn, sceneOut, c[3], h[3];
+    if (!RayBox(tg.world, tg.centre, tg.half, origin, dir, in, out)) return false;
+    ClipBox(tg, c, h);
+    if (!RayBox(tg.scenePose, c, h, origin, dir, sceneIn, sceneOut)) return false;
+    t = std::max(in, sceneIn);
+    return t <= std::min(out, sceneOut);
 }
 
 // How far `p` (in the room) is outside the box in `world`'s space, in the box's units; <= 0 inside.
@@ -75,7 +96,7 @@ bool Cast(const std::vector<world::Target> &targets, const std::vector<world::Pl
     bool found = false;
     float t = 0;
     for (const world::Target &tg : targets) {
-        if (RayBox(tg.world, tg.centre, tg.half, origin, d, t) && (!found || t < out.t)) {
+        if (RayTarget(tg, origin, d, t) && (!found || t < out.t)) {
             found = true;
             out = Hit();
             out.app = tg.app, out.scene = tg.scene, out.entity = tg.entity, out.input = tg.input, out.hover = tg.hover, out.t = t, out.world = tg.world;
@@ -106,6 +127,8 @@ Input::Hold Input::Press(const Hit &hit, bool found, uint32_t source) {
     h.entityWorld = hit.world, h.sceneInverse = SceneInverse(world_, hit.app, hit.scene);
     std::memcpy(h.start, hit.point, sizeof h.start), std::memcpy(h.last, hit.point, sizeof h.last);
     math34::Apply(h.sceneInverse, hit.point, h.sceneHit);
+    for (const world::Placed &p : world_.Scenes())
+        if (p.app == hit.app && p.scene == hit.scene) h.scale = std::hypot(p.pose.m[0], p.pose.m[4], p.pose.m[8]);
     h.kind = hit.part == chrome::Part::Bar ? Kind::Move : hit.part == chrome::Part::Close ? Kind::Close : Kind::Target;
     h.gesture = ++gestures_;
     return h;
@@ -133,7 +156,7 @@ void Input::Follow(Hold &h, const float now[3], const float origin[3]) {
         // the point pressed stays under the ray, at the distance it was pressed at; the scene turns
         // about +y to face where the ray comes from
         const double yaw = std::atan2(double(origin[0]) - now[0], double(origin[2]) - now[2]);
-        M pose = math34::YawAt(yaw, 1, 0, 0, 0);
+        M pose = math34::YawAt(yaw, h.scale, 0, 0, 0);
         float turned[3];
         math34::ApplyDir(pose, h.sceneHit, turned);
         for (int k = 0; k < 3; ++k) pose.m[k * 4 + 3] = now[k] - turned[k];
@@ -215,6 +238,9 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
         }
         for (const world::Target &tg : targets) {
             if (!tg.input || Outside(tg.world, tg.centre, tg.half, t.tip) > kTouchIn) continue;
+            float sc[3], sh[3];
+            ClipBox(tg, sc, sh);
+            if (Outside(tg.scenePose, sc, sh, t.tip) > 0) continue;   // the part of it outside its scene
             Hold h;
             h.kind = Kind::Target, h.app = tg.app, h.scene = tg.scene, h.entity = tg.entity, h.source = FT_SRC_TOUCH, h.gesture = ++gestures_;
             h.entityWorld = tg.world, h.sceneInverse = SceneInverse(world_, tg.app, tg.scene);

@@ -35,11 +35,12 @@ public:
 private:
     struct Mesh {
         uint32_t handle = 0, count = 0;
+        bool used = false;   // drawn this time: the others are freed
     };
     const Mesh &Glass(world::Gpu &gpu, float w, float h);
 
     uint32_t bar_ = 0, close_ = 0, barCount_ = 0, closeCount_ = 0;
-    std::map<std::pair<int, int>, Mesh> glass_;   // by size, in millimetres: its corners stay round whatever the size
+    std::map<std::pair<int, int>, Mesh> glass_;   // by size, in millimetres: its corners stay round whatever the size; only the sizes open
 };
 
 }  // namespace chrome

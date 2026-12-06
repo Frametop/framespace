@@ -56,10 +56,13 @@ Both backends redraw only when something changed: a scene committed, a hover cha
 `space/sdk/Sources/CFTSpace/include/ftspace_proto.h` defines it. In short:
 
 - A connection is one app. Closing it removes everything the app made.
-- One message per packet: a small header, then a fixed struct. Meshes and textures travel as memfds (`SCM_RIGHTS`); the server checks sizes and index ranges, uploads, and closes them.
+- One message per packet: a small header, then a fixed struct. Meshes and textures travel as memfds (`SCM_RIGHTS`), sealed against shrinking and writing so the app can't pull them from under the server; the server checks the seals, sizes and index ranges, uploads, and closes them.
 - The app names its own ids. Changes are buffered per app and applied together on `COMMIT`, so a frame never shows half an update.
 - The server answers `PLACED` (where a scene stands), `EVENT` (a tap or drag on an entity, with the hit point in the entity's and the scene's space) and `CLOSED`.
-- Limits per app: 16 scenes, 16384 entities, 4096 meshes, 512 MB of meshes and textures. A texture is at most 4096 pixels a side.
+- Limits per app: 16 scenes, 16384 entities, 4096 meshes, 512 MB of meshes and textures. A texture is at most 4096 pixels a side. Ids an app sends into a scene the viewer closed count among its entities until it takes them back, so they can't pile up.
+- At most 16 apps at once. What the server tells an app waits, in order, while its socket is full; an app that leaves 16384 messages unread is let go.
+- A scene is a box its app can't draw or be hit outside, as visionOS clips a volume: the renderer cuts what goes past the scene's box (a window's with its depth, 0.25 m either way), and rays and fingertips find nothing there.
+- Open: a commit's budget is counted in messages, not bytes.
 
 ## Materials
 
@@ -102,7 +105,9 @@ What it has, from Apple's public documentation:
 
 What builds and does nothing yet, so apps compile: physics and collision events, lights and shadows, anchors, spatial audio, particles, text meshes, a model file's own animations, two-handed gestures and long presses, toolbars, ornaments, sheets, SwiftUI animations, scrolling (a ScrollView lays its content out at full length), navigation and tabs (the root, the first tab), and `ImmersiveSpace`, which is a SteamVR game's job on the Frame. A call that isn't there at all fails to build, which says which.
 
-`swift test` (`Tests/FTSpaceSDKTests`) runs the SDK against a stand-in for ft-space on the other end of a socket pair: what a RealityKit tree sends and in what order, only what changed after that, what goes taking its resources, a volume opening through SwiftUI and a tap reaching its gesture, and hang-ups.
+`swift test` (`Tests/FTSpaceSDKTests`; `space/sdk/test.sh` runs it in the SDK container, and the check workflow runs that and builds the samples) runs the SDK against a stand-in for ft-space on the other end of a socket pair: what a RealityKit tree sends and in what order, only what changed after that, what goes taking its resources, a volume opening through SwiftUI and a tap reaching its gesture, a drag whose layer went, gestures only for entities leaving their view untappable, an attachment running each build's handlers, and hang-ups.
+
+Open: `TapGesture(count:)` takes every tap as one, and `simultaneousGesture` and `highPriorityGesture` are `gesture`.
 
 ## Stages
 
@@ -114,7 +119,7 @@ What builds and does nothing yet, so apps compile: physics and collision events,
 | 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
 | 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser on the sheet, fingertips | `input-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
 | 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass; the SDK container | `test_space_windows.py` (`ft-space-window` on `ft-space --headless`), `input-test`, live captures |
-| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (a stand-in ft-space over a socket pair), the samples |
+| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (`sdk/test.sh`: a stand-in ft-space over a socket pair), the samples |
 | 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), visionOS sources unchanged; `samples/bundle.sh` makes a folder that runs in Frametop's image | Each run on `ft-space --headless` and pressed on with `point`, live captures |
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
