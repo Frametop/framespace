@@ -35,7 +35,8 @@ let package = Package(
                 .define("LIGHTUSD_ENABLE_THREAD"), .define("LIGHTUSD_NATIVE_HOST_SERVICES", to: "1"),
             ],
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "--start-group"] + lightusdLibs + ["-Xlinker", "--end-group"]),
+                // each through -Xlinker, or the Swift driver moves them out of the group
+                .unsafeFlags((["--start-group"] + lightusdLibs + ["--end-group"]).flatMap { ["-Xlinker", $0] }),
                 .linkedLibrary("dl"), .linkedLibrary("pthread"),
             ]),
         // 2D layers drawn with Cairo and Pango (ftspace_ui.h)

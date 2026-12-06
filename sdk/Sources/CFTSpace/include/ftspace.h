@@ -22,7 +22,9 @@ typedef struct fts_conn fts_conn;
 fts_conn *fts_connect(const char *app, const char *socket_name, char *err, size_t err_size);
 /* The same over a socket already connected (the tests' socket pair). */
 fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size);
-void fts_close(fts_conn *c);
+/* Hangs up and frees `c`. Not fts_close: glibc's <fts.h> has that name, and an app's own
+ * definition would take Foundation's directory walks (ftspace.c includes <fts.h> to keep it so). */
+void fts_disconnect(fts_conn *c);
 int fts_fd(const fts_conn *c);   /* readable when fts_next has something */
 
 int fts_scene(fts_conn *c, uint32_t id, uint32_t kind, const float size[3], const char *title);

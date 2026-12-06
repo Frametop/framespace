@@ -261,8 +261,9 @@ public struct ResolvedModel3D: View, PrimitiveView {
             let e = bounds.extents
             var s: Float = 1
             if resizable {
-                let w = Float(p.size.width / 1000), h = Float(p.size.height / 1000), d = Float(p.size.depth / 1000)
-                s = [e.x > 0 ? w / e.x : .infinity, e.y > 0 ? h / e.y : .infinity, e.z > 0 && d > 0 ? d / e.z : .infinity].min() ?? 1
+                // to the frame's width and height, as scaledToFit() has it: a deep model stands out of a window
+                let w = Float(p.size.width / 1000), h = Float(p.size.height / 1000)
+                s = min(e.x > 0 ? w / e.x : .infinity, e.y > 0 ? h / e.y : .infinity)
                 if !s.isFinite { s = 1 }
             }
             let c = bounds.center

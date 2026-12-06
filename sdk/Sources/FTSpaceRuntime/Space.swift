@@ -79,7 +79,7 @@ import Glibc
     package func reset() {
         source?.cancel()
         source = nil
-        if let c = conn { fts_close(c) }
+        if let c = conn { fts_disconnect(c) }
         conn = nil
         nextId = 1
         freeIds = []
@@ -204,7 +204,7 @@ import Glibc
     private func failed(_ why: String) {
         source?.cancel()
         source = nil
-        if let c = conn { fts_close(c) }
+        if let c = conn { fts_disconnect(c) }
         conn = nil
         onHangUp(why)
     }

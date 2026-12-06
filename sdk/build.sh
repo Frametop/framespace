@@ -35,13 +35,14 @@ if [ "$(git -C $src rev-parse HEAD 2>/dev/null)" != $lu ]; then
   git -C $src checkout -q --detach FETCH_HEAD
   [ "$(git -C $src rev-parse HEAD)" = $lu ]
 fi
-if [ ! -f build/lightusd-build/.ft-$lu ]; then
-  cmake -S $src -B build/lightusd-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+# position-independent: apps (Swift links them as PIE) take these libraries in
+if [ ! -f build/lightusd-build/.ft-$lu-pic ]; then
+  cmake -S $src -B build/lightusd-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     -DLIGHTUSD_USE_CCACHE=OFF -DLIGHTUSD_BUILD_TESTS=OFF -DLIGHTUSD_BUILD_EXAMPLES=OFF \
     -DLIGHTUSD_NEXT_BUILD_EXAMPLES=OFF -DLIGHTUSD_NEXT_BUILD_TOOLS=OFF -DLIGHTUSD_BUILD_TOOLS=OFF \
     -DLIGHTUSD_NEXT_WITH_ALLOCATOR=OFF -DLIGHTUSD_NEXT_BUILD_SHARED_C_API=OFF >/dev/null
   ninja -C build/lightusd-build -j "${FT_BUILD_JOBS:-$(nproc)}" tydra_next lightusd_next >/dev/null
-  touch build/lightusd-build/.ft-$lu
+  touch build/lightusd-build/.ft-$lu-pic
 fi
 lb=build/lightusd-build/src/next
 usd_libs="$lb/tydra_next_build/libtydra_next.a $lb/tydra_next_build/liblightusd_asset_import.a $lb/liblightusd_obj_import.a"

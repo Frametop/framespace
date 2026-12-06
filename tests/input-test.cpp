@@ -85,7 +85,7 @@ struct Rig {
     ~Rig() {
         in.Free();
         w.Clear();
-        fts_close(c);
+        fts_disconnect(c);
         close(fd);
     }
     void Pump() {

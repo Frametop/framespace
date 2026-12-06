@@ -173,7 +173,8 @@ private:
 
 // Where a new scene is put: given its size, the place in the room for its own space. The caller
 // works it out from the head.
-using Placer = M (*)(void *ctx, uint32_t kind, const float size[3]);
+// Where a new scene stands, given the scenes already there.
+using Placer = M (*)(void *ctx, uint32_t kind, const float size[3], const std::vector<Placed> &taken);
 
 class World {
 public:

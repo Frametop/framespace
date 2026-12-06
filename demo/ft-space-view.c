@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
     if (fts_scene(c, SCENE, FT_VOLUME, size, slash ? slash + 1 : file) || fts_entity(c, HOLDER, SCENE, 0, "holder") || hold(c, &in, s, 0) ||
         !fts_asset_send(c, a, SCENE, HOLDER, &ids) || fts_input(c, HOLDER, FT_IN_TARGET | FT_IN_COLLISION, centre, half) || fts_commit(c)) {
         fprintf(stderr, "ft-space-view: the space hung up while the model was being sent\n");
-        fts_close(c), fts_asset_free(a);
+        fts_disconnect(c), fts_asset_free(a);
         return 1;
     }
     fts_asset_free(a);
@@ -116,6 +116,6 @@ int main(int argc, char **argv) {
             }
         }
     }
-    fts_close(c);
+    fts_disconnect(c);
     return status;
 }

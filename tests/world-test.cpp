@@ -180,7 +180,7 @@ static void TestCommitAndGraph() {
     CHECK(told);
     s.Settle();
     CHECK(s.gone);
-    fts_close(c);
+    fts_disconnect(c);
 }
 
 // The viewer closes a scene while the app is still sending to it: what the app sends before it
@@ -238,7 +238,7 @@ static void TestLateAfterClose() {
     while (fts_next(c, &msg, 200) == 1)
         if (msg.type == FT_EV_ERROR) told = std::strstr(msg.u.error.text, "no entity 99") != nullptr;
     CHECK(told);
-    fts_close(c);
+    fts_disconnect(c);
 }
 
 // One refusal: what the app sent, and the words the reason has.
@@ -265,7 +265,7 @@ static void Refused(const char *what, void (*send)(fts_conn *), const char *word
         s.app = &s.w.Join();
         s.gone = true;
     }
-    fts_close(c);
+    fts_disconnect(c);
 }
 
 static void TestRefusals() {

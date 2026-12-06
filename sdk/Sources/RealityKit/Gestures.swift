@@ -25,7 +25,8 @@ public struct EntityTargetValue<Value> {
         convert(Point3D(vector), from: space, to: entity) - convert(Point3D.zero, from: space, to: entity)
     }
     @MainActor public func convert<S: CoordinateSpace3D>(_ vector: SIMD3<Float>, from entity: Entity, to space: S) -> Vector3D {
-        convert(vector, from: entity, to: space) - convert(SIMD3<Float>.zero, from: entity, to: space)
+        let a: Point3D = convert(vector, from: entity, to: space), b: Point3D = convert(SIMD3<Float>.zero, from: entity, to: space)
+        return a - b
     }
 
     @MainActor private var host: RealityHost? { entity.contentRoot?.host }

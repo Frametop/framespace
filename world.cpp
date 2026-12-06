@@ -434,7 +434,7 @@ App *World::Find(uint64_t id) {
 }
 
 M World::PlaceNew(uint32_t kind, const float size[3]) {
-    if (placer_) return placer_(placerCtx_, kind, size);
+    if (placer_) return placer_(placerCtx_, kind, size, Scenes());
     return math34::YawAt(0, 1, 0, 1.4, -1.2);
 }
 

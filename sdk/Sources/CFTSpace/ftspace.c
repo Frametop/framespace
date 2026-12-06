@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <fts.h>   /* not used: a function here named like one of glibc's fts(3) won't compile */
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,7 +78,7 @@ fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size) {
     c->fd = fd;
     struct ft_hello h = {FT_PROTO_VERSION, {0}};
     snprintf(h.app, sizeof h.app, "%s", app && *app ? app : "App");
-    if (send_msg(c, FT_HELLO, &h, sizeof h, -1) != 0) return fts_close(c), say(err, err_size, "ft-space hung up"), NULL;
+    if (send_msg(c, FT_HELLO, &h, sizeof h, -1) != 0) return fts_disconnect(c), say(err, err_size, "ft-space hung up"), NULL;
     struct timespec t0;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     for (;;) {
@@ -86,11 +87,11 @@ fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size) {
         const int left = 2000 - (int)((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000);
         struct fts_message m;
         const int r = left > 0 ? read_msg(c, &m, left) : 0;
-        if (r <= 0) return fts_close(c), say(err, err_size, r == 0 ? "ft-space didn't answer" : "ft-space hung up"), NULL;
+        if (r <= 0) return fts_disconnect(c), say(err, err_size, r == 0 ? "ft-space didn't answer" : "ft-space hung up"), NULL;
         if (m.type == FT_EV_WELCOME) return c;
         if (m.type == FT_EV_ERROR) {
             if (err && err_size) snprintf(err, err_size, "ft-space: %.*s", (int)sizeof m.u.error.text, m.u.error.text);
-            return fts_close(c), NULL;
+            return fts_disconnect(c), NULL;
         }
         if (c->nearly < 8) c->early[c->nearly++] = m;
     }
@@ -115,7 +116,7 @@ fts_conn *fts_connect(const char *app, const char *socket_name, char *err, size_
     return fts_adopt(fd, app, err, err_size);
 }
 
-void fts_close(fts_conn *c) {
+void fts_disconnect(fts_conn *c) {
     if (!c) return;
     close(c->fd);
     free(c);

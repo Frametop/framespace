@@ -4,6 +4,7 @@
 #include "../conf/ftsock.h"
 #include "commands.h"
 #include "modelscene.h"
+#include "place.h"
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -23,14 +24,9 @@ math34::M Pose(const volume::Place &p) { return math34::YawAt(p.yaw, p.scale, p.
 
 }  // namespace
 
-math34::M PlaceAhead(void *ctx, uint32_t kind, const float size[3]) {
+math34::M PlaceAhead(void *ctx, uint32_t kind, const float size[3], const std::vector<world::Placed> &taken) {
     const Looking &l = *static_cast<const Looking *>(ctx);
-    Vec level{l.ahead.x, 0, l.ahead.z};
-    level = level.norm() > 1e-3 ? level.unit() : Vec{0, 0, -1};
-    const double away = kind == FT_WINDOW ? 1.1 : 1.0 + size[2] / 2;
-    const Vec at = Vec{l.between.x, l.between.y - (kind == FT_WINDOW ? 0.1 : 0.25), l.between.z} + level * away;
-    const double yaw = volume::Facing(at, l.between) + volume::kPi;
-    return math34::YawAt(yaw, 1, at.x, at.y, at.z);
+    return place::Ahead(l.between, l.ahead, kind, size, taken);
 }
 
 Admin::~Admin() {

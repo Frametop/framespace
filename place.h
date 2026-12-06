@@ -1,0 +1,63 @@
+// Where an app's new scene opens (world::Placer, through admin::PlaceAhead): in front of the
+// viewer, level, its front (+z) toward them, a window near eye height and a volume a little lower.
+// When scenes already stand there it goes beside them, along the arc around the viewer, the
+// nearer side first and the right on a tie, the way visionOS opens a new window next to the ones
+// open. Header only.
+#pragma once
+
+#include "../avatar/vec.h"
+#include "math34.h"
+#include "world.h"
+
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+namespace place {
+
+using avatar::Vec;
+
+constexpr double kGap = 0.04;     // radians between two scenes side by side
+constexpr double kStep = 0.02;    // radians a try moves the new scene along the arc
+constexpr int kTries = 80;        // each way: up to 1.6 rad (about 90 degrees) aside
+
+// Eyes at `between` looking along `ahead`; `size` the new scene's width, height and depth.
+inline math34::M Ahead(const Vec &between, const Vec &ahead, uint32_t kind, const float size[3], const std::vector<world::Placed> &taken) {
+    Vec level{ahead.x, 0, ahead.z};
+    level = level.norm() > 1e-3 ? level.unit() : Vec{0, 0, -1};
+    const double away = kind == FT_WINDOW ? 1.1 : 1.0 + size[2] / 2;
+    const double y = between.y - (kind == FT_WINDOW ? 0.1 : 0.25);
+    const double half = std::atan2(size[0] / 2, away), tall = size[1] / 2;
+    // where it stands turned `t` round the viewer (positive: to their left)
+    auto spot = [&](double t) {
+        const double c = std::cos(t), s = std::sin(t);
+        return Vec{between.x + (level.x * c + level.z * s) * away, y, between.z + (-level.x * s + level.z * c) * away};
+    };
+    auto bearing = [&](const Vec &p) { return std::atan2(-(p.x - between.x), -(p.z - between.z)); };
+    auto clear = [&](double t) {
+        const Vec at = spot(t);
+        for (const auto &p : taken) {
+            float mid[3] = {(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2}, c[3];
+            math34::Apply(p.pose, mid, c);
+            const double scale = std::hypot(p.pose.m[0], p.pose.m[4], p.pose.m[8]);
+            const double w = (p.hi[0] - p.lo[0]) / 2 * scale, h = (p.hi[1] - p.lo[1]) / 2 * scale;
+            if (std::fabs(c[1] - at.y) >= h + tall) continue;   // above or below it
+            const Vec other{c[0], c[1], c[2]};
+            const double d = std::max(0.1, std::hypot(other.x - between.x, other.z - between.z));
+            double apart = std::fabs(bearing(other) - bearing(at));
+            apart = std::fmin(apart, 2 * M_PI - apart);
+            if (apart < half + std::atan2(w, d) + kGap) return false;
+        }
+        return true;
+    };
+    double turn = 0;
+    for (int k = 0; k <= kTries; ++k) {
+        if (clear(-k * kStep)) { turn = -k * kStep; break; }
+        if (k && clear(k * kStep)) { turn = k * kStep; break; }
+    }
+    const Vec at = spot(turn);
+    const double yaw = std::atan2(-(between.x - at.x), -(between.z - at.z)) + M_PI;   // its front toward the viewer
+    return math34::YawAt(yaw, 1, at.x, at.y, at.z);
+}
+
+}  // namespace place

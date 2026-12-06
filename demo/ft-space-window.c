@@ -116,6 +116,6 @@ int main(int argc, char **argv) {
     }
     ftui_layer_free(button);
     ftui_layer_free(window);
-    fts_close(c);
+    fts_disconnect(c);
     return status;
 }

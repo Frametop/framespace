@@ -21,9 +21,8 @@ struct Looking {
     Vec between{0, 1.6, 0}, ahead{0, 0, -1};
 };
 
-// world::Placer for apps' new scenes (`ctx` is a Looking): in front of the viewer, level, the
-// scene's front (+z) toward them. A window near eye height, a volume a little lower.
-math34::M PlaceAhead(void *ctx, uint32_t kind, const float size[3]);
+// world::Placer for apps' new scenes (`ctx` is a Looking): place::Ahead, beside what's there.
+math34::M PlaceAhead(void *ctx, uint32_t kind, const float size[3], const std::vector<world::Placed> &taken);
 
 class Admin {
 public:

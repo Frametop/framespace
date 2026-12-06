@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
     char err[200];
     fts_conn *c = fts_connect("ft-space-demo", sock, err, sizeof err);
     if (!c) return fprintf(stderr, "ft-space-demo: %s\n", err), 1;
-    if (build(c)) return fprintf(stderr, "ft-space-demo: the space hung up while it was being built\n"), fts_close(c), 1;
+    if (build(c)) return fprintf(stderr, "ft-space-demo: the space hung up while it was being built\n"), fts_disconnect(c), 1;
     printf("built\n");
     const double start = now();
     int tapped = 0, status = 0;
@@ -154,6 +154,6 @@ int main(int argc, char **argv) {
             break;
         }
     }
-    fts_close(c);
+    fts_disconnect(c);
     return status;
 }
