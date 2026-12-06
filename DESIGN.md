@@ -16,7 +16,7 @@
 ```
  app (Swift, rebuilt on Linux)
    import SwiftUI, RealityKit         space/sdk: a clean-room subset of both, over...
-   libftspace (C)                     space/sdk/Sources/CFTSpace: the protocol, USD/USDZ loading
+   libftspace (C)                     space/sdk/Sources/CFTSpace: the protocol; CFTSpaceAsset: model files
         |  SOCK_SEQPACKET @ft_space_app, meshes and textures in memfds
  ft-space (render server)             space/: scene graph, one shared depth pass, hit testing
         |  SteamVR overlays
@@ -24,7 +24,7 @@
 ```
 
 - **ft-space** owns the GPU work and the input. It holds every app's scene graph and draws them all in one depth pass, so content from different apps hides itself correctly. It hit-tests controllers, gaze and hands against the entities apps marked as input targets, draws hover effects itself, and sends apps only taps and drags.
-- **libftspace** is a small C library: connect, make meshes, textures and materials, build the entity tree, commit, read events. It also loads USD and USDZ (tinyusdz, pinned) into a description the app turns into entities. It loads in the app's process, so a malformed file can only crash that app, not the server.
+- **libftspace** is a small C library: connect, make meshes, textures and materials, build the entity tree, commit, read events. Beside it, `libftspace_asset` (`ftspace_asset.h`) loads USD, USDA, USDC, USDZ, glTF and GLB files into meshes, materials, textures and an entity tree, and sends them like anything else the app makes. USD goes through lightusd (tinyusdz's successor, pinned) and its converter to triangle meshes; glTF through cgltf. Files load in the app's process, so a malformed file can only crash that app, not the server, and ft-space never opens an app's files.
 - **The Swift SDK** provides modules named `SwiftUI` and `RealityKit` (and `simd`) with the subset of each API that Shared Space apps use. `import SwiftUI` and `import RealityKit` then compile unchanged. 2D views are laid out and drawn in the app with Cairo and Pango, and they reach ft-space as textures on quads at their z offsets.
 
 > **Open question for the audit:** shipping modules named `SwiftUI` and `RealityKit` is what makes unmodified sources compile. The API surface is written clean-room from public documentation, with no Apple SDK files. Google v. Oracle suggests reimplementing an API is fair use, but that isn't a guarantee. Renaming the modules (and asking developers to change two imports) is the fallback.
@@ -62,7 +62,7 @@ Both backends redraw only when something changed: a scene committed, a hover cha
 
 ## Materials
 
-The server has one shader family: physically based lite (base colour and texture, metallic and roughness, emissive, normal map, opacity and alpha cut-off, unlit). `SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial` and USD's `UsdPreviewSurface` map onto it exactly. MaterialX graphs (`ShaderGraphMaterial`) are reduced to the same inputs where the graph ends in a standard surface or preview surface whose inputs are constants or images. A graph that computes its inputs falls back to its constant inputs, with a warning on stderr.
+The server has one shader family: physically based lite (base colour and texture, metallic and roughness, emissive, normal map, opacity and alpha cut-off, unlit). `SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial`, USD's `UsdPreviewSurface` and glTF's metallic-roughness map onto it exactly. From an OpenPBR surface the loader takes base colour and weight, metalness and roughness. Other MaterialX graphs (`ShaderGraphMaterial`) are left to the converter: what it can't turn into a preview surface shows grey. Texture transforms are dropped.
 
 ## Input
 
@@ -81,7 +81,7 @@ Every scene has a grab bar under it, drawn by ft-space: pinch it and move to mov
 | 1. Volumes from model files | `ft-space`, admin commands, per-volume sheets | `volume-test`, `test_space_picture.py`, live captures |
 | 2. One shared pass | Scene graph, PBR-lite renderer, view sheet and projection backends; model files become scenes | `scene-test`, offline snapshot, live captures |
 | 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `ft-space-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
-| 4. Assets | USD/USDZ (and glTF) loading in `libftspace`, `ft-space-view FILE` | `asset-test` on files written by the test, live captures |
+| 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
 | 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close | `hit-test`, live with faked controllers and hands |
 | 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass | SDK tests, live captures |
 | 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules; the SDK container | `swift test` in the SDK container |

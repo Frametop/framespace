@@ -33,6 +33,20 @@ With no headset on, `--headless` runs the whole shared space, apps and commands 
 
 `--snapshot` writes what a volume looks like, drawn as live: the model standing in the room's middle, both eyes' views of it through the sheet side by side, clear where it isn't. `--round` walks the eyes round it, and `--yaw` turns the model instead.
 
+## Models from files
+
+```
+space/sdk/build.sh                                   # libftspace.a, libftspace_asset.a, ft-space-view
+space/sdk/build/ft-space-view FILE [--fit METRES] [--seconds S] [--socket NAME]
+space/sdk/build/ft-space-view FILE --info
+```
+
+`ft-space-view` is an app that shows a USD, USDA, USDC, USDZ, glTF or GLB file in a volume of its own, the way a visionOS app shows one with `Model3D` or `Entity(named:)` ([demo/ft-space-view.c](demo/ft-space-view.c)). It loads the file itself, through `libftspace_asset` (`sdk/Sources/CFTSpaceAsset/include/ftspace_asset.h`), and sends ft-space meshes, materials and textures over the apps' socket. The model shows at its own size, or smaller to fit 1.5 m; `--fit` sets its longest side. A drag turns it. `--info` only loads it and prints what it read.
+
+USD is read with lightusd at a pinned commit (`sdk/build.sh` fetches and builds it the first time, a few minutes on four cores), glTF with cgltf, and textures are PNG or JPEG, halved until they fit 4096 pixels a side. A texture or buffer has to be inside the USDZ or the model's folder; one outside it is left out (a texture) or refused (a glTF buffer). What a model keeps and drops is listed in `ftspace_asset.h`: no animation, skinning or blend shapes yet.
+
+These aren't part of a release. They're what apps build against.
+
 ## Commands
 
 One datagram each on `@ft_space`, answered to the asker with `ok ...` or `error WHY` (`commands.h`):
@@ -71,4 +85,5 @@ Limits that stay with SteamVR's overlays:
 - `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, the sheet and what each eye sees through it (`sheetplan.h`), when a still head needs no new picture, and the commands.
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
 - `tests/test_space_apps.py`: `ft-space --headless` with `ft-space-demo` connected: the app's volume must show in both eyes, ft-space's commands must see the app, and its volume must go when it does. Skipped where the programs aren't built or there's no GPU.
+- `tests/test_space_assets.py`: the same model written as USDA, USDZ and GLB must read the same with `ft-space-view --info`, and show in both eyes through `ft-space --headless`: its colours, its texture the right way up, its cube from outside. Files reaching outside their folder, and files that aren't models, are refused with a reason. Skipped where the programs aren't built; the pictures also need a GPU.
 - `tests/test_space_picture.py`: the built `ft-space --snapshot` on a made-up person the importer wrote. The person must appear in both eyes' views, look narrow from the side, grow when scaled up, and give an error with a reason for what can't be drawn. It is skipped where the programs aren't built or there's no GPU.
