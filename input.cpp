@@ -82,13 +82,15 @@ bool Cast(const std::vector<world::Target> &targets, const std::vector<world::Pl
         }
     }
     for (const world::Placed &s : scenes) {
-        for (chrome::Part part : {chrome::Part::Bar, chrome::Part::Close}) {
+        for (chrome::Part part : {chrome::Part::Bar, chrome::Part::Close, chrome::Part::Glass}) {
+            if (part == chrome::Part::Glass && s.kind != FT_WINDOW) continue;
             float c[3], h[3];
-            chrome::Box(s, part, c, h, true);
+            chrome::Box(s, part, c, h, part != chrome::Part::Glass);
             if (RayBox(s.pose, c, h, origin, d, t) && (!found || t < out.t)) {
                 found = true;
                 out = Hit();
-                out.app = s.app, out.scene = s.scene, out.part = part, out.input = out.hover = true, out.t = t, out.world = s.pose;
+                out.app = s.app, out.scene = s.scene, out.part = part, out.t = t, out.world = s.pose;
+                out.input = out.hover = part != chrome::Part::Glass;   // glass only stops the ray
             }
         }
     }
@@ -236,8 +238,8 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
     uint32_t entity = 0, scene = 0;
     chrome::Part part = chrome::Part::None;
     if (litFound) {
-        if (lit->part != chrome::Part::None) app = lit->app, scene = lit->scene, part = lit->part;
-        else if (lit->hover) app = lit->app, entity = lit->entity;
+        if (lit->part == chrome::Part::Bar || lit->part == chrome::Part::Close) app = lit->app, scene = lit->scene, part = lit->part;
+        else if (lit->part == chrome::Part::None && lit->hover) app = lit->app, entity = lit->entity;
     }
     world_.Hover(part == chrome::Part::None ? app : 0, entity);
     if (part != hoverPart_ || (part != chrome::Part::None && (app != hoverApp_ || scene != hoverScene_))) ++version_;
@@ -254,7 +256,10 @@ std::string Input::Describe() const {
         if (!s.found) {
             std::snprintf(line, sizeof line, "%u none %d\n", s.id, s.pressed ? 1 : 0);
         } else {
-            const char *part = s.hit.part == chrome::Part::Bar ? "bar" : s.hit.part == chrome::Part::Close ? "close" : "entity";
+            const char *part = s.hit.part == chrome::Part::Bar     ? "bar"
+                               : s.hit.part == chrome::Part::Close ? "close"
+                               : s.hit.part == chrome::Part::Glass ? "glass"
+                                                                   : "entity";
             std::snprintf(line, sizeof line, "%u %llu %u %u %s %d\n", s.id, static_cast<unsigned long long>(s.hit.app), s.hit.scene, s.hit.entity, part,
                           s.pressed ? 1 : 0);
         }

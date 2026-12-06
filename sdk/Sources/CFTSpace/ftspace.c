@@ -18,6 +18,7 @@ struct fts_conn {
     int fd;
     struct fts_message early[8]; /* what came while waiting for the welcome */
     int nearly;
+    uint64_t commits;
 };
 
 static int send_msg(fts_conn *c, uint16_t type, const void *body, uint32_t size, int fd) {
@@ -257,4 +258,10 @@ int fts_opacity(fts_conn *c, uint32_t id, float opacity) {
     return send_msg(c, FT_OPACITY, &o, sizeof o, -1);
 }
 
-int fts_commit(fts_conn *c) { return send_msg(c, FT_COMMIT, NULL, 0, -1); }
+int fts_commit(fts_conn *c) {
+    if (send_msg(c, FT_COMMIT, NULL, 0, -1)) return -1;
+    ++c->commits;
+    return 0;
+}
+
+uint64_t fts_commits(const fts_conn *c) { return c->commits; }

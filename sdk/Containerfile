@@ -1,0 +1,20 @@
+# The shared space's SDK container (space/README.md, "Building apps"): where apps for ft-space
+# are built. It starts from the same Fedora base, by digest, as Frametop's image
+# (pack/Containerfile), so an app built here links the same libraries Frametop's image runs
+# with: Cairo, Pango, HarfBuzz and fontconfig are in both, and only their headers are added here.
+#
+#   swift-lang          Swift 6.3.2, for apps written with SwiftUI and RealityKit (the SDK's
+#                       Swift modules, Package.swift)
+#   gcc, gcc-c++        the C libraries (libftspace, libftspace_asset, libftspace_ui) and C apps
+#   cmake, ninja-build  lightusd, built once by build.sh
+#   git                 build.sh fetches lightusd at a pinned commit
+#   cairo-devel, pango-devel   2D layers, drawn in the app (libftspace_ui)
+#
+# Build:  podman build -t localhost/ftspace-sdk -f space/sdk/Containerfile space/sdk
+# Use:    space/sdk/build.sh --sdk   (or podman run ... localhost/ftspace-sdk, see space/README.md)
+FROM registry.fedoraproject.org/fedora-toolbox:44@sha256:034cb7c472038e2d879ddc19568106a1342aa24403f0d641a0f73dda638707ad
+
+RUN dnf -y install --setopt=install_weak_deps=False \
+      swift-lang gcc gcc-c++ cmake ninja-build git pkgconf-pkg-config cairo-devel pango-devel \
+    && dnf clean all \
+    && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/*

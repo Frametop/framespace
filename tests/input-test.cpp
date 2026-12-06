@@ -148,6 +148,12 @@ static void TestCast() {
     CHECK(hit.part == chrome::Part::Bar && hit.entity == 0 && hit.input);
     const float closeFrom[3] = {-0.1f, 1.4f - 0.235f, 0};
     CHECK(input::Cast({}, {s}, closeFrom, ahead, hit) && hit.part == chrome::Part::Close);
+    // a window's glass stops a ray and takes nothing; what stands in front of it is hit first
+    world::Placed win = s;
+    win.kind = FT_WINDOW;
+    CHECK(input::Cast({}, {win}, o, ahead, hit) && hit.part == chrome::Part::Glass && !hit.input && !hit.hover && Near(hit.t, 1.5f, 0.002f));
+    CHECK(input::Cast({}, {s}, o, ahead, hit) == false);   // a volume has no glass
+    CHECK(input::Cast({Box(-1.4f, 3)}, {win}, o, ahead, hit) && hit.entity == 3);
     float lo[3], hi[3];
     chrome::Reach(s, lo, hi);
     CHECK(lo[1] < -0.2f - 0.035f && Near(hi[1], 0.2f) && hi[2] >= 0.3f);

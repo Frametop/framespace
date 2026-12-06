@@ -1,15 +1,19 @@
-// What ft-space draws of its own under every scene (DESIGN.md, "Input"), as visionOS does: a grab
-// bar under the scene's front, to move it by, and a close button to its left. Where they stand
-// in the scene's own space, the boxes they're hit in, and their draws.
+// What ft-space draws of its own for every scene (DESIGN.md, "Input" and "Windows"), as visionOS
+// does: a grab bar under the scene's front, to move it by, a close button to its left, and behind
+// a window, its glass. Where they stand in the scene's own space, the boxes they're hit in, and
+// their draws.
 #pragma once
 
 #include "world.h"
 
+#include <map>
+#include <utility>
 #include <vector>
 
 namespace chrome {
 
-enum class Part { None, Bar, Close };
+// Glass is only a window's, and takes nothing: a ray on it stops there, as on an app's content.
+enum class Part { None, Bar, Close, Glass };
 
 // Where `part` of scene `s` is, in the scene's own space: its middle and half its size each way.
 // The hit box is a little bigger than what's drawn, so a ray doesn't have to be exact.
@@ -21,14 +25,21 @@ void Reach(const world::Placed &s, float lo[3], float hi[3]);
 // The meshes, made on the GPU when first drawn.
 class Chrome {
 public:
-    // Every scene's bar and close button, `hover` (a scene's app and id, and its part) lit up.
+    // Every scene's bar and close button, and every window's glass, `hover` (a scene's app and
+    // id, and its part) lit up.
     void AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, uint64_t hoverApp, uint32_t hoverScene, Part hover,
                   std::vector<world::Draw> &out);
     // Its meshes freed: before the GPU goes.
     void Free(world::Gpu &gpu);
 
 private:
+    struct Mesh {
+        uint32_t handle = 0, count = 0;
+    };
+    const Mesh &Glass(world::Gpu &gpu, float w, float h);
+
     uint32_t bar_ = 0, close_ = 0, barCount_ = 0, closeCount_ = 0;
+    std::map<std::pair<int, int>, Mesh> glass_;   // by size, in millimetres: its corners stay round whatever the size
 };
 
 }  // namespace chrome

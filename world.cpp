@@ -499,6 +499,12 @@ void World::Hover(uint64_t app, uint32_t entity) {
     ++version_;
 }
 
+void Draw::InScene(const M &pose) {
+    origin[0] = pose.m[3], origin[1] = pose.m[7], origin[2] = pose.m[11];
+    const float z[3] = {pose.m[2], pose.m[6], pose.m[10]}, len = std::sqrt(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
+    for (int k = 0; k < 3; ++k) facing[k] = len > 1e-9f ? z[k] / len : 0;
+}
+
 void World::Event(uint64_t app, const ft_ev_event &ev) {
     if (App *a = Find(app)) a->Send(FT_EV_EVENT, &ev, sizeof ev);
 }
@@ -519,6 +525,7 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
     if (draws && mesh && opacity > 0.001f) {
         Draw d;
         d.world = w, d.mesh = mesh->handle, d.parts = mesh->parts, d.opacity = opacity, d.hover = hovered;
+        d.InScene(s.pose);
         std::memcpy(d.lo, mesh->lo, sizeof d.lo), std::memcpy(d.hi, mesh->hi, sizeof d.hi);
         for (const ft_part &p : mesh->parts) {
             Material m;

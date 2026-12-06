@@ -257,22 +257,29 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
             const world::Draw *d;
             size_t part;
             bool blend;
-            float away;
+            float scene, away;   // how far its scene is; how far it is (in a scene: along the scene's facing)
         };
         std::vector<Item> items;
         for (const world::Draw &d : draws) {
             float mid[3] = {(d.lo[0] + d.hi[0]) / 2, (d.lo[1] + d.hi[1]) / 2, (d.lo[2] + d.hi[2]) / 2}, w[3];
             math34::Apply(d.world, mid, w);
-            const float away = std::hypot(w[0] - eye.at[0], w[1] - eye.at[1], w[2] - eye.at[2]);
+            const bool faces = d.facing[0] != 0 || d.facing[1] != 0 || d.facing[2] != 0;
+            float away = std::hypot(w[0] - eye.at[0], w[1] - eye.at[1], w[2] - eye.at[2]), scene = away;
+            if (faces) {
+                scene = std::hypot(d.origin[0] - eye.at[0], d.origin[1] - eye.at[1], d.origin[2] - eye.at[2]);
+                away = std::fabs((eye.at[0] - w[0]) * d.facing[0] + (eye.at[1] - w[1]) * d.facing[1] + (eye.at[2] - w[2]) * d.facing[2]);
+            }
             for (size_t p = 0; p < d.parts.size(); ++p) {
                 const world::Material &m = d.mats[p];
                 const bool blend = (m.m.flags & FT_MAT_BLEND) || d.opacity < 0.999f;
-                items.push_back({&d, p, blend, away});
+                items.push_back({&d, p, blend, scene, away});
             }
         }
         std::stable_sort(items.begin(), items.end(), [](const Item &a, const Item &b) {
             if (a.blend != b.blend) return !a.blend;
-            return a.blend && a.away > b.away;
+            if (!a.blend) return false;
+            if (a.scene != b.scene) return a.scene > b.scene;
+            return a.away > b.away;
         });
         const world::Draw *bound = nullptr;
         for (const Item &it : items) {

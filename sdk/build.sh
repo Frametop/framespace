@@ -4,6 +4,9 @@
 #   libftspace.a        the protocol (Sources/CFTSpace: ftspace.h, its shapes), C
 #   libftspace_asset.a  models from files (Sources/CFTSpaceAsset: ftspace_asset.h), C++ inside, C outside
 #   ft-space-view       a model file in a volume (space/demo/ft-space-view.c), on both
+#   libftspace_ui.a     2D layers for windows, drawn with Cairo and Pango (Sources/CFTSpaceUI:
+#                       ftspace_ui.h), and ft-space-window (space/demo/ft-space-window.c), a window
+#                       through it. Only where Pango's headers are: the SDK container (Containerfile)
 # An app links libftspace.a, and libftspace_asset.a with lightusd's libraries and libstdc++
 # when it loads models (the link line below). These aren't part of a Frametop release: ft-space
 # (screens/build.sh) is the server, and these are what apps build against.
@@ -58,5 +61,15 @@ ar rcs build/libftspace.a build/c-ftspace.o build/c-shapes.o
 ar rcs build/libftspace_asset.a build/asset-asset.o build/asset-images.o build/asset-gltf.o build/asset-usd.o
 gcc -std=c11 -O2 -Wall -Wextra -ISources/CFTSpace/include -c -o build/ft-space-view.o ../demo/ft-space-view.c
 g++ -o build/ft-space-view build/ft-space-view.o build/libftspace_asset.a build/libftspace.a -Wl,--start-group $usd_libs -Wl,--end-group -ldl -lpthread -lm
+if pkg-config --exists pangocairo; then
+  ui="gcc -std=c11 -O2 -Wall -Wextra -ISources/CFTSpace/include -ISources/CFTSpaceUI/include $(pkg-config --cflags pangocairo)"
+  $ui -c -o build/ui-layer.o Sources/CFTSpaceUI/layer.c
+  rm -f build/libftspace_ui.a
+  ar rcs build/libftspace_ui.a build/ui-layer.o
+  $ui -o build/ft-space-window ../demo/ft-space-window.c build/libftspace_ui.a build/libftspace.a $(pkg-config --libs pangocairo) -lm
+  echo "built build/libftspace_ui.a build/ft-space-window"
+else
+  echo "libftspace_ui and ft-space-window not built: no Pango headers here (build in the SDK container: space/sdk/Containerfile)"
+fi
 strip --strip-unneeded build/ft-space-view
 echo "built build/libftspace.a build/libftspace_asset.a build/ft-space-view"'

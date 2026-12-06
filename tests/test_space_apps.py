@@ -71,6 +71,8 @@ class Lines:
 
 
 class SpaceAppsTest(unittest.TestCase):
+    SIZE = 160   # each eye's picture, pixels square
+
     def setUp(self):
         built()
         made = tempfile.TemporaryDirectory(prefix='ft-space-apps-')
@@ -79,7 +81,7 @@ class SpaceAppsTest(unittest.TestCase):
         self.picture = self.dir / 'space.png'
         tag = f'{os.getpid()}_{id(self)}'
         self.own, self.apps = f'ft_space_test_{tag}', f'ft_space_app_test_{tag}'
-        self.space = subprocess.Popen([str(SPACE), '--headless', str(self.picture), '--size', '160', '--seconds', '60', '--socket', self.own,
+        self.space = subprocess.Popen([str(SPACE), '--headless', str(self.picture), '--size', str(self.SIZE), '--seconds', '60', '--socket', self.own,
                                        '--apps', self.apps], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(stop, self.space)
         self.drawn = Lines(self.space)

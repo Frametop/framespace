@@ -46,6 +46,7 @@ int fts_input(fts_conn *c, uint32_t id, uint32_t flags, const float centre[3], c
 int fts_enabled(fts_conn *c, uint32_t id, int on);
 int fts_opacity(fts_conn *c, uint32_t id, float opacity);
 int fts_commit(fts_conn *c);
+uint64_t fts_commits(const fts_conn *c);   /* how many commits were sent: a library on top can tell one came */
 
 /* What the server said. */
 struct fts_message {

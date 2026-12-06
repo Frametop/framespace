@@ -47,6 +47,28 @@ USD is read with lightusd at a pinned commit (`sdk/build.sh` fetches and builds 
 
 These aren't part of a release. They're what apps build against.
 
+## Building apps
+
+Apps are built in the SDK container ([sdk/Containerfile](sdk/Containerfile)): Swift 6.3.2, the C compilers, and the headers for Cairo and Pango, on the same Fedora base (by digest) as Frametop's image. An app built there links the libraries Frametop's image already has, so it runs beside ft-space.
+
+```
+podman build -t localhost/ftspace-sdk -f space/sdk/Containerfile space/sdk     # once, about 5 GB
+podman run --rm --userns=keep-id --user $(id -u):$(id -g) -e FRAME_IN_BOX=1 -e HOME=/tmp \
+  -v "$PWD":/src -w /src localhost/ftspace-sdk space/sdk/build.sh
+```
+
+`space/sdk/build.sh` builds everything it can where it runs: in Frametop's image it leaves out what needs Pango's headers.
+
+## Windows
+
+```
+space/sdk/build/ft-space-window [--seconds S] [--socket NAME]
+```
+
+A window is a scene of the kind `FT_WINDOW`: ft-space draws its glass, a frosted rounded panel at the back of its box, and the app puts flat layers on it. `libftspace_ui` (`sdk/Sources/CFTSpaceUI/include/ftspace_ui.h`) makes a layer: the app draws it with Cairo and text with Pango, in points (a point is a millimetre) from its top left, and the library sends the picture as a texture on a quad, at the depth the app puts it. A layer can take taps of its own and light up on its own, so a button is a layer standing in front of the window's. `ft-space-window` ([demo/ft-space-window.c](demo/ft-space-window.c)) puts up a window with a title, some text, a button 12 mm out of the glass that counts taps, and a ball standing out further.
+
+A ray stops on a window's glass, so pointing at a window's bare part doesn't reach what's behind it.
+
 ## Commands
 
 One datagram each on `@ft_space`, answered to the asker with `ok ...` or `error WHY` (`commands.h`):
@@ -98,6 +120,7 @@ Limits that stay with SteamVR's overlays:
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
 - `tests/input-test.cpp` (in `just test-c`, under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and the laser's sheet maths (`laserplan.h`).
 - `tests/test_space_input.py`: `ft-space --headless` with `ft-space-demo` and the `point` command: a press on the ball taps it, one that moves drags the cone, and the close button closes the scene. Skipped where the programs aren't built or there's no GPU.
+- `tests/test_space_windows.py`: `ft-space --headless` with `ft-space-window`: the glass, the text, the button (not dimmed by the glass behind it) and the ball must show in both eyes; a press on the button taps it at its middle and the window's text changes; the glass stops a ray and taps nothing. Skipped where `ft-space-window` isn't built (it needs the SDK container) or there's no GPU.
 - `tests/test_space_apps.py`: `ft-space --headless` with `ft-space-demo` connected: the app's volume must show in both eyes, ft-space's commands must see the app, and its volume must go when it does. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_assets.py`: the same model written as USDA, USDZ and GLB must read the same with `ft-space-view --info`, and show in both eyes through `ft-space --headless`: its colours, its texture the right way up, its cube from outside. Files reaching outside their folder, and files that aren't models, are refused with a reason. Skipped where the programs aren't built; the pictures also need a GPU.
 - `tests/test_space_picture.py`: the built `ft-space --snapshot` on a made-up person the importer wrote. The person must appear in both eyes' views, look narrow from the side, grow when scaled up, and give an error with a reason for what can't be drawn. It is skipped where the programs aren't built or there's no GPU.

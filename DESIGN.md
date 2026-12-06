@@ -16,7 +16,8 @@
 ```
  app (Swift, rebuilt on Linux)
    import SwiftUI, RealityKit         space/sdk: a clean-room subset of both, over...
-   libftspace (C)                     space/sdk/Sources/CFTSpace: the protocol; CFTSpaceAsset: model files
+   libftspace (C)                     space/sdk/Sources/CFTSpace: the protocol; CFTSpaceAsset: model files;
+                                      CFTSpaceUI: 2D layers drawn with Cairo and Pango
         |  SOCK_SEQPACKET @ft_space_app, meshes and textures in memfds
  ft-space (render server)             space/: scene graph, one shared depth pass, hit testing
         |  SteamVR overlays
@@ -64,6 +65,16 @@ Both backends redraw only when something changed: a scene committed, a hover cha
 
 The server has one shader family: physically based lite (base colour and texture, metallic and roughness, emissive, normal map, opacity and alpha cut-off, unlit). `SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial`, USD's `UsdPreviewSurface` and glTF's metallic-roughness map onto it exactly. From an OpenPBR surface the loader takes base colour and weight, metalness and roughness. Other MaterialX graphs (`ShaderGraphMaterial`) are left to the converter: what it can't turn into a preview surface shows grey. Texture transforms are dropped.
 
+## Windows
+
+A window is a scene of the kind `FT_WINDOW`, sized in metres like a volume, with a little depth for what stands out of it. ft-space draws its glass: a frosted rounded panel (40 mm corners) across the back of its box, see-through and unlit, as visionOS's glass. A ray stops on the glass, and it takes nothing.
+
+What's on a window is drawn in the app. `libftspace_ui` makes layers: flat pictures the app draws with Cairo, text with Pango, sent as textures on quads (unlit, see-through) at whatever depth the app gives them, as SwiftUI views sit on a window and stand out with `.offset(z:)`. Sizes are points, and a point is a millimetre, about what visionOS has at a window's usual distance; drawing is from the top left, y down, as SwiftUI lays out. Pictures are 1.5 pixels a point by default, sharp at a metre on the Frame's displays. A new picture goes up in place of the old at a commit: the library alternates two textures and frees the old one at the commit, and refuses a second picture of one layer before a commit. Each layer is its own entity with its own input target and hover highlight, so a button that lights up on its own is a layer of its own. An event's `local` maps back to the layer's points (`ftui_layer_point`).
+
+See-through draws go scene by scene, farthest first, and within a scene from its back to its front along the way it faces, so a small layer to one side still draws over the big one behind it and the glass.
+
+Apps are built in the SDK container (`space/sdk/Containerfile`), on the same Fedora base, by digest, as Frametop's image, which already has Cairo, Pango, HarfBuzz and fontconfig: the container adds their headers, the compilers and Swift. An app built there runs beside ft-space.
+
 ## Input
 
 - **Rays, through SteamVR's laser:** Steam reads the controllers itself, so an overlay process can't take their triggers ([docs/design-input.md](../docs/design-input.md)). The sheet takes SteamVR's laser mouse instead, the way Frametop's panels do, and every pointer Frametop has drives that laser: a controller's, the gaze pointer's (Frametop's gaze mode, where a pinch is the click), and a hand's ray. ft-space turns the laser's point on the sheet and the pointing device's pose into a ray through the room, keeps it in the device's own space so it turns with the device between events, and takes the left button as the press (`laser.h`). The sheet's intersection mask covers only what each scene, its bar and its close button cover from the eyes (`laserplan.h`), so the laser passes through the clear rest of the sheet to the panels behind.
@@ -85,7 +96,7 @@ Open: the projection backend takes no laser yet, and gaze with a pinch reaches t
 | 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `ft-space-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
 | 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
 | 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser on the sheet, fingertips | `input-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
-| 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass | SDK tests, live captures |
+| 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass; the SDK container | `test_space_windows.py` (`ft-space-window` on `ft-space --headless`), `input-test`, live captures |
 | 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules; the SDK container | `swift test` in the SDK container |
 | 8. Sample apps | Three Tier A apps that also build unchanged for visionOS | Built and run live |
 

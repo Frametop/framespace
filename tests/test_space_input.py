@@ -19,17 +19,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_space_apps as apps  # noqa: E402  (as a module: its own test isn't run twice)
 
 
-class SpaceInputTest(apps.SpaceAppsTest):
-    def setUp(self):
-        super().setUp()
-        self.proc = subprocess.Popen([str(apps.DEMO), '--still', '--socket', self.apps, '--seconds', '30'], stdout=subprocess.PIPE, text=True)
+class Pointing(apps.SpaceAppsTest):
+    """ft-space --headless with one app, and rays at its one scene through `point`."""
+
+    def start(self, kind, program, *args):
+        """Runs `program` (an app) with `args`, waits until its scene is placed, and reads where it stands."""
+        self.proc = subprocess.Popen([str(program), *args, '--socket', self.apps, '--seconds', '30'], stdout=subprocess.PIPE, text=True)
         self.addCleanup(apps.stop, self.proc)
         self.said = apps.Lines(self.proc)
         self.said.wait(lambda line: line == 'placed')
         answer = self.ask('scenes').split('\n')
         self.assertEqual(answer[0], 'ok 1')
         words = answer[1].split()
-        self.assertEqual(words[2], 'volume')
+        self.assertEqual(words[2], kind)
         x, y, z, yaw = map(float, words[3:7])
         self.lo, self.hi = list(map(float, words[7:10])), list(map(float, words[10:13]))
         self.at, self.yaw = (x, y, z), math.radians(yaw)
@@ -52,6 +54,16 @@ class SpaceInputTest(apps.SpaceAppsTest):
     def settle(self):
         """Lets ft-space take a few ticks with the ray as it is."""
         time.sleep(0.15)
+
+    # the inherited tests run in test_space_apps.py
+    test_an_app_shows_in_both_eyes_and_goes_with_it = None
+    test_refused_commands_draw_nothing = None
+
+
+class SpaceInputTest(Pointing):
+    def setUp(self):
+        super().setUp()
+        self.start('volume', apps.DEMO, '--still')
 
     def test_a_press_let_go_on_the_ball_taps_it(self):
         ball = (0, -0.11, 0)
@@ -86,9 +98,6 @@ class SpaceInputTest(apps.SpaceAppsTest):
         self.said.wait(lambda line: line == 'closed')
         self.assertEqual(self.ask('scenes'), 'ok 0')
 
-    # the inherited tests run in test_space_apps.py
-    test_an_app_shows_in_both_eyes_and_goes_with_it = None
-    test_refused_commands_draw_nothing = None
 
 
 if __name__ == '__main__':

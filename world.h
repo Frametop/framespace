@@ -57,6 +57,12 @@ struct Draw {
     float opacity = 1;
     bool hover = false;                    // highlighted: looked at or pointed at
     float lo[3], hi[3];                    // the mesh's box, its own space
+    // Its scene's origin and the way the scene faces (+z), in the room: see-through draws are
+    // drawn scene by scene, farthest first, and in a scene from its back to its front, so a
+    // window's layers go over its glass in the order they stand. A zero `facing`: by its middle.
+    float origin[3] = {}, facing[3] = {};
+    // Stamps `origin` and `facing` from a scene's pose.
+    void InScene(const M &pose);
 };
 
 // Something that can be hit.
