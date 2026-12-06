@@ -12,16 +12,14 @@ namespace spacecmd {
 
 const char *const kUsage = "add NAME PATH|move NAME X Y Z [YAW [SCALE]]|front NAME|remove NAME|list|state|quit";
 
-namespace {
-
-constexpr double kPi = 3.14159265358979323846;
-
 bool Number(const std::string &token, double &out) {
     if (token.empty()) return false;
     char *end = nullptr;
     out = std::strtod(token.c_str(), &end);
     return end && *end == 0 && std::isfinite(out);
 }
+
+namespace {
 
 Command Bad(const std::string &why) {
     Command c;
@@ -68,7 +66,7 @@ Command Parse(const std::string &line) {
     for (size_t i = 2; i < words.size(); ++i)
         if (!Number(words[i], n[i - 2])) return Bad("move: " + words[i] + " isn't a number");
     c.kind = Command::kMove, c.at = {n[0], n[1], n[2]};
-    if (words.size() > 5) c.hasYaw = true, c.yaw = n[3] * kPi / 180;
+    if (words.size() > 5) c.hasYaw = true, c.yaw = n[3] * volume::kPi / 180;
     if (words.size() > 6) c.hasScale = true, c.scale = n[4];
     return c;
 }

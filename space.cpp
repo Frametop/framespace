@@ -32,7 +32,7 @@ using avatar::Vec;
 namespace {
 
 constexpr int64_t kDrawNs = 22'000'000;   // a volume is drawn at most at half the displays' rate: the headset has games to run
-constexpr double kInSight = 80 * 3.14159265358979323846 / 180;   // ...and only while within this of where the head looks
+constexpr double kInSight = 80 * volume::kPi / 180;   // ...and only while within this of where the head looks
 constexpr int kOrder = 4;   // among the overlays: over a shared room's people (3), under the panels (5-21)
 
 volatile sig_atomic_t g_stop = 0;
@@ -50,20 +50,10 @@ double CpuSeconds() {
     return double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6;
 }
 
-// A model file's body and its name. False with `err` for a file that can't be read or has no body.
-bool Read(const std::string &path, bodyfile::Body &body, std::string &name, std::string &err) {
-    modelfile::Model model;
-    bool has = false;
-    if (!bodyfile::ReadFile(path, model, body, has, err)) return false;
-    if (!has) return err = path + " has hands and no body", false;
-    name = model.info.name.empty() ? "Volume" : model.info.name;
-    return true;
-}
-
 // One volume: its model on the GPU, the balls it is within at rest, where it stands, and the
 // sheet it is shown on (in slot `slot`: SteamVR's key for it).
 struct Volume {
-    std::string name, path, model;
+    std::string name, path;
     int slot = 0;
     bodygpu::Avatar avatar;
     std::vector<billboard::Ball> rest;
@@ -86,28 +76,30 @@ public:
         for (auto &v : volumes_) v->Free(stage_.maker);
     }
 
-    // The answer to one command. `eyes` and `ahead`: the head now, if `head` (else a volume put in
-    // front of you stands in front of the room's middle).
-    std::string Do(const spacecmd::Command &c, bool head, const Vec &between, const Vec &ahead) {
+    // The answer to one command. `between` and `ahead`: the head now, if `head` (else a volume put
+    // in front of you stands in front of the room's middle).
+    std::string Do(const spacecmd::Command &c, bool head, Vec between, Vec ahead) {
+        if (!head) between = {0, 1.6, 0}, ahead = {0, 0, -1};
         Volume *v = Find(c.name);
         switch (c.kind) {
             case spacecmd::Command::kBad: return "error " + c.why + " (" + spacecmd::kUsage + ")";
             case spacecmd::Command::kState: return "ok " + status;
             case spacecmd::Command::kQuit: return g_stop = 1, "ok";
             case spacecmd::Command::kList: return List();
-            case spacecmd::Command::kAdd: return Add(c, head ? between : Vec{0, 1.6, 0}, head ? ahead : Vec{0, 0, -1});
+            case spacecmd::Command::kAdd: return Add(c, between, ahead);
             default: break;
         }
         if (!v) return "error no volume called " + c.name;
         if (c.kind == spacecmd::Command::kRemove) return Remove(v), "ok";
         volume::Place p = v->place;
         if (c.kind == spacecmd::Command::kFront) {
-            p = volume::Ahead(head ? between : Vec{0, 1.6, 0}, head ? ahead : Vec{0, 0, -1}, 0, v->place.scale);
+            p = volume::Ahead(between, ahead, 0, v->place.scale);
         } else {
             p.at = c.at;
             if (c.hasYaw) p.yaw = c.yaw;
             if (c.hasScale) p.scale = c.scale;
-            if (!volume::Valid(p)) return "error move: out of reach (20 m each way) or a scale outside 0.05 to 10";
+            if (!volume::Valid(p))
+                return "error move: out of reach (" + std::to_string(int(volume::kReach)) + " m each way) or a scale outside 0.05 to " + std::to_string(int(volume::kLargest));
         }
         v->place = p, v->changed = true;
         return "ok";
@@ -161,11 +153,12 @@ private:
         if (int(volumes_.size()) >= volume::kMax) return "error " + std::to_string(volume::kMax) + " volumes at once at the most";
         bodyfile::Body body;
         std::string model, err;
-        if (!Read(c.path, body, model, err)) return "error " + err;
+        if (!volume::Load(c.path, body, model, err)) return "error " + err;
+        if (model.empty()) model = "Volume";
         int slot = 0;
         while (std::any_of(volumes_.begin(), volumes_.end(), [slot](const auto &v) { return v->slot == slot; })) ++slot;
         auto v = std::make_unique<Volume>();
-        v->name = c.name, v->path = c.path, v->model = model, v->slot = slot;
+        v->name = c.name, v->path = c.path, v->slot = slot;
         const std::string key = "frametop.space." + std::to_string(slot);
         if (!v->sheet.Make(stage_.maker, key.c_str(), model.c_str(), kOrder, side_, side_)) return v->sheet.Free(stage_.maker), "error its overlay can't be made";
         v->avatar.Upload(stage_.painter, body);
@@ -185,7 +178,7 @@ private:
         for (const auto &v : volumes_) {
             char line[200];
             std::snprintf(line, sizeof line, "\n%s %.3f %.3f %.3f %.1f %.3f %s ", v->name.c_str(), v->place.at.x, v->place.at.y, v->place.at.z,
-                          v->place.yaw * 180 / 3.14159265358979323846, v->place.scale, v->sheet.visible() ? "shown" : "hidden");
+                          v->place.yaw * 180 / volume::kPi, v->place.scale, v->sheet.visible() ? "shown" : "hidden");
             out += line + v->path;
         }
         return out;

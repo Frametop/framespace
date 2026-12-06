@@ -7,26 +7,40 @@
 // A volume's model is a model file's body (../avatar/bodyfile.h), drawn rigid: it never moves
 // its bones, so every bone takes its rest pose to the room the same way.
 //
-// Header only, no GPU or SteamVR calls (the tests use it).
+// Header only, no GPU or SteamVR calls (the tests use it); Load reads a file.
 #pragma once
 
 #include "../avatar/bodyfile.h"
+#include "../avatar/modelfile.h"
 #include "../avatar/room/billboard.h"
 #include "../avatar/view/viewmath.h"
 
 #include <cmath>
+#include <string>
 #include <vector>
 
 namespace volume {
 
 using avatar::Vec;
 
+constexpr double kPi = 3.14159265358979323846;
 constexpr int kMax = 8;                          // volumes at once: each is one of SteamVR's 128 overlays, and a draw
 constexpr double kSmallest = 0.05, kLargest = 10;   // a model's scale, at the least and the most
 constexpr double kReach = 20;                    // metres from the room's middle a volume may stand, each way
 constexpr double kAhead = 1.2;                   // a volume stood in front of you stands this far ahead, on the floor
 constexpr double kStill = 0.0005;                // a head whose eyes moved less than this, metres, sees the picture it last saw
 constexpr double kEyeReach = 0.1;                // metres from the head's middle to its eyes, and a little more
+
+// A model file's body, and the name the file gives the model. False with `err` for a file that
+// can't be read or has hands and no body.
+inline bool Load(const std::string &path, bodyfile::Body &body, std::string &name, std::string &err) {
+    modelfile::Model model;
+    bool has = false;
+    if (!bodyfile::ReadFile(path, model, body, has, err)) return false;
+    if (!has) return err = path + " has hands and no body", false;
+    name = model.info.name;
+    return true;
+}
 
 // Where a volume stands: its model's own origin (the point under its hips, on its floor) at
 // `at`, turned `yaw` radians about up from facing -z (a positive turn is to the left, seen from

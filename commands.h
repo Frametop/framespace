@@ -29,6 +29,9 @@ struct Command {
     std::string why;     // kBad: what is wrong with the line
 };
 
+// A whole token that is a finite number (a command's or ft-space's options').
+bool Number(const std::string &token, double &out);
+
 // One line, without its trailing newline and spaces. A number is a whole token that is a
 // finite number; where it is in the room and how big are checked against volume::Valid where
 // they are used, with the volume's own yaw and scale.

@@ -1,12 +1,11 @@
 // ft-space: the shared space (README.md). With a headset on it shows the volumes clients ask
 // for, models standing in the room with depth of their own (space.h). With none it makes a
 // picture of one (picture.h).
+#include "commands.h"
 #include "picture.h"
 #include "space.h"
 
-#include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -17,12 +16,6 @@ int Usage() {
                  "usage: ft-space [--side PX] [--seconds S] [--status S] [--socket NAME]\n"
                  "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
-}
-
-bool Number(const char *text, double &out) {
-    char *end = nullptr;
-    out = std::strtod(text, &end);
-    return end != text && *end == 0 && std::isfinite(out);
 }
 
 }  // namespace
@@ -42,7 +35,7 @@ int main(int argc, char **argv) {
             live.own = val;
             continue;
         }
-        if (!Number(val, n)) return Usage();
+        if (!spacecmd::Number(val, n)) return Usage();
         if (!snapshot && opt == "--side") live.side = int(n);
         else if (!snapshot && opt == "--seconds") live.seconds = n;
         else if (!snapshot && opt == "--status") live.status = n;
