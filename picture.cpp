@@ -18,22 +18,7 @@ using avatar::Vec;
 namespace {
 
 using volume::kPi;
-constexpr double kEyesApart = 0.064, kEyesUp = 1.6;   // the eyes that look, metres
-constexpr float kLens = 1.2f;                         // their lenses' tangents each way
-
-// A head at `mid` looking along `ahead` (level), its eyes kEyesApart apart.
-backend::Head HeadAt(const Vec &mid, const Vec &ahead) {
-    backend::Head h;
-    const Vec back = (ahead * -1).unit(), up{0, 1, 0}, right = up.cross(back).unit();
-    const Vec axes[3] = {right, up, back};
-    for (int c = 0; c < 3; ++c) h.pose.m[0][c] = float(axes[c].x), h.pose.m[1][c] = float(axes[c].y), h.pose.m[2][c] = float(axes[c].z);
-    h.pose.m[0][3] = float(mid.x), h.pose.m[1][3] = float(mid.y), h.pose.m[2][3] = float(mid.z);
-    for (int e = 0; e < 2; ++e) {
-        h.eyeToHead[e].m[0][3] = float((e ? 1 : -1) * kEyesApart / 2);
-        h.raw[e][0] = -kLens, h.raw[e][1] = kLens, h.raw[e][2] = -kLens, h.raw[e][3] = kLens;
-    }
-    return h;
-}
+constexpr double kEyesUp = 1.6;   // the eyes that look, metres
 
 }  // namespace
 
@@ -48,7 +33,7 @@ int Snapshot(const Ask &ask) {
     const double r = ask.round * kPi / 180, away = std::min(std::max(ask.away, 0.3), 20.0);
     const Vec from{-std::sin(r), 0, -std::cos(r)};
     const Vec mid = from * away + Vec{0, kEyesUp, 0};
-    const backend::Head head = HeadAt(mid, from * -1);
+    const backend::Head head = sheetplan::HeadAt(mid, from * -1);
 
     const int side = std::min(std::max(ask.size, 64), 1024);
     canvas::Canvas canvas;

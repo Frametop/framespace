@@ -137,7 +137,7 @@ enum ft_material_flags {
 struct ft_material {
     uint32_t id;
     uint32_t flags;           /* enum ft_material_flags */
-    float base[4];            /* RGBA, times base_tex */
+    float base[4];            /* linear RGB (as glTF; the SDK converts sRGB colours) and alpha, times base_tex */
     float emissive[3];        /* times emissive_tex */
     float metallic, roughness;
     float cutoff;

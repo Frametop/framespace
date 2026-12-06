@@ -40,6 +40,21 @@ struct Head {
 
 inline Pose EyePose(const Head &h, int eye) { return Mul(h.pose, h.eyeToHead[eye]); }
 
+// A head with no headset (pictures, the headless space): its eyes' middle at `mid`, looking
+// level along `ahead`, the eyes `apart` metres apart, each lens `lens` tangents each way.
+inline Head HeadAt(const Vec &mid, const Vec &ahead, double apart = 0.064, float lens = 1.2f) {
+    Head h;
+    const Vec back = (ahead * -1).unit(), up{0, 1, 0}, right = up.cross(back).unit();
+    const Vec axes[3] = {right, up, back};
+    for (int c = 0; c < 3; ++c) h.pose.m[0][c] = float(axes[c].x), h.pose.m[1][c] = float(axes[c].y), h.pose.m[2][c] = float(axes[c].z);
+    h.pose.m[0][3] = float(mid.x), h.pose.m[1][3] = float(mid.y), h.pose.m[2][3] = float(mid.z);
+    for (int e = 0; e < 2; ++e) {
+        h.eyeToHead[e].m[0][3] = float((e ? 1 : -1) * apart / 2);
+        h.raw[e][0] = -lens, h.raw[e][1] = lens, h.raw[e][2] = -lens, h.raw[e][3] = lens;
+    }
+    return h;
+}
+
 struct Plan {
     Vec centre, right, up, out;
     double side = 0;    // metres

@@ -21,6 +21,7 @@ The trick that makes a flat overlay hold a 3D model was already in Frametop: ft-
 
 ```
 screens/build/ft-space [--backend sheet|projection] [--demo] [--side PX] [--seconds S] [--status S] [--socket NAME] [--apps NAME]
+screens/build/ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME]
 screens/build/ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
@@ -28,7 +29,9 @@ It's built by `screens/build.sh`, next to ft-avatars, because it shows its pictu
 
 Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: `ft-model-import` writes one from a VRM, glTF or FBX avatar ([avatar/README.md](../avatar/README.md)). The model is drawn rigid, in its rest pose.
 
-With no headset on, `--snapshot` writes what a volume looks like, drawn as live: the model standing in the room's middle, both eyes' views of it through the sheet side by side, clear where it isn't. `--round` walks the eyes round it, and `--yaw` turns the model instead.
+With no headset on, `--headless` runs the whole shared space, apps and commands included, for a still head at the room's middle looking along -z, and draws every change to `OUT.png` (both eyes side by side, clear where nothing is), printing `drew N` each time. `screens/build/ft-space-demo` is an app to try it with ([demo/ft-space-demo.c](demo/ft-space-demo.c)): a textured base, a turning cube, a ball that changes colour when tapped and a cone that follows a drag.
+
+`--snapshot` writes what a volume looks like, drawn as live: the model standing in the room's middle, both eyes' views of it through the sheet side by side, clear where it isn't. `--round` walks the eyes round it, and `--yaw` turns the model instead.
 
 ## Commands
 
@@ -67,4 +70,5 @@ Limits that stay with SteamVR's overlays:
 
 - `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, the sheet and what each eye sees through it (`sheetplan.h`), when a still head needs no new picture, and the commands.
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
+- `tests/test_space_apps.py`: `ft-space --headless` with `ft-space-demo` connected: the app's volume must show in both eyes, ft-space's commands must see the app, and its volume must go when it does. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_picture.py`: the built `ft-space --snapshot` on a made-up person the importer wrote. The person must appear in both eyes' views, look narrow from the side, grow when scaled up, and give an error with a reason for what can't be drawn. It is skipped where the programs aren't built or there's no GPU.

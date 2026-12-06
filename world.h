@@ -167,6 +167,8 @@ public:
     ~World();
 
     App &Join();
+    // Every app's content freed, the apps kept: before the GPU goes.
+    void Clear();
     void Leave(App &app);
     App *Find(uint64_t id);
 

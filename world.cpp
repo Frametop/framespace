@@ -395,6 +395,11 @@ World::~World() {
     for (auto &a : apps_) a->FreeAll();
 }
 
+void World::Clear() {
+    for (auto &a : apps_) a->FreeAll();
+    ++version_;
+}
+
 App &World::Join() {
     apps_.push_back(std::unique_ptr<App>(new App(*this, next_++)));
     return *apps_.back();

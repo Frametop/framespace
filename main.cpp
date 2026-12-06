@@ -2,6 +2,7 @@
 // windows and volumes together, with depth of their own (space.h). With none it makes a
 // picture of a model standing as a volume (picture.h).
 #include "commands.h"
+#include "headless.h"
 #include "picture.h"
 #include "space.h"
 
@@ -14,6 +15,7 @@ namespace {
 int Usage() {
     std::fprintf(stderr,
                  "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--seconds S] [--status S] [--socket NAME] [--apps NAME]\n"
+                 "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME]\n"
                  "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -24,7 +26,9 @@ int main(int argc, char **argv) {
     space::Ask live;
     spacepicture::Ask picture;
     bool snapshot = false;
+    std::string headlessOut;
     int i = 1;
+    if (argc >= 3 && !std::strcmp(argv[1], "--headless")) headlessOut = argv[2], i = 3, live.side = 512;
     if (argc >= 4 && !std::strcmp(argv[1], "--snapshot")) snapshot = true, picture.out = argv[2], picture.model = argv[3], i = 4;
     for (; i < argc; ++i) {
         const std::string opt = argv[i];
@@ -40,7 +44,7 @@ int main(int argc, char **argv) {
             continue;
         }
         if (!spacecmd::Number(val, n)) return Usage();
-        if (!snapshot && opt == "--side") live.side = int(n);
+        if (!snapshot && (opt == "--side" || (opt == "--size" && !headlessOut.empty()))) live.side = int(n);
         else if (!snapshot && opt == "--seconds") live.seconds = n;
         else if (!snapshot && opt == "--status") live.status = n;
         else if (snapshot && opt == "--away") picture.away = n;
@@ -50,5 +54,6 @@ int main(int argc, char **argv) {
         else if (snapshot && opt == "--size") picture.size = int(n);
         else return Usage();
     }
+    if (!headlessOut.empty()) return headless::Run(live, headlessOut);
     return snapshot ? spacepicture::Snapshot(picture) : space::Run(live);
 }
