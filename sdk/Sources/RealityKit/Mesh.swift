@@ -15,7 +15,12 @@ public final class MeshResource: @unchecked Sendable {
     package private(set) var version = 0
     public var expectedMaterialCount: Int { Int((parts.map(\.slot).max() ?? 0) + 1) }
 
-    package init(positions: [Float], normals: [Float], uvs: [Float], indices: [UInt32], parts: [ft_part]? = nil) {
+    package init(positions given: [Float], normals: [Float], uvs: [Float], indices: [UInt32], parts: [ft_part]? = nil) {
+        // A vertex that isn't a number (a normalized zero, usually) shows nothing: ft-space refuses
+        // one, so it goes to the origin and its triangles close up to nothing.
+        let lost = MeshResource.lost(given)
+        let positions = lost.isEmpty ? given : MeshResource.closed(given, lost)
+        let indices = lost.isEmpty ? indices : MeshResource.without(lost, indices)
         self.positions = positions
         self.normals = normals.count == positions.count ? normals : MeshResource.smoothNormals(positions, indices)
         self.uvs = uvs.count == positions.count / 3 * 2 ? uvs : [Float](repeating: 0, count: positions.count / 3 * 2)
@@ -24,6 +29,26 @@ public final class MeshResource: @unchecked Sendable {
         var b = BoundingBox()
         for i in stride(from: 0, to: positions.count, by: 3) { b.formUnion(SIMD3(positions[i], positions[i + 1], positions[i + 2])) }
         bounds = b
+    }
+
+    private static func lost(_ pos: [Float]) -> Set<UInt32> {
+        var out: Set<UInt32> = []
+        for (i, v) in pos.enumerated() where !(abs(v) <= 1e6) { out.insert(UInt32(i / 3)) }
+        return out
+    }
+    private static func closed(_ pos: [Float], _ lost: Set<UInt32>) -> [Float] {
+        var p = pos
+        for v in lost { for k in 0..<3 { p[Int(v) * 3 + k] = 0 } }
+        return p
+    }
+    /// The triangles touching any of `lost` made ones of no size, so that the parts keep their places.
+    private static func without(_ lost: Set<UInt32>, _ idx: [UInt32]) -> [UInt32] {
+        var out = idx
+        for t in stride(from: 0, to: idx.count - idx.count % 3, by: 3) where idx[t..<t + 3].contains(where: lost.contains) {
+            out[t + 1] = out[t]
+            out[t + 2] = out[t]
+        }
+        return out
     }
 
     /// Becomes a copy of `m`: everything showing it shows that from the next commit.

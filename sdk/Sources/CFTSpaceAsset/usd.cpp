@@ -5,6 +5,7 @@
 // at the bottom left, so they're turned to the protocol's top left.
 #include "asset.h"
 
+#include "next/layer/prim-spec.hh"
 #include "next/reader/usdz-reader.hh"
 #include "next/stage/stage-session.hh"
 #include "tydra/next/render-converter.hh"
@@ -17,6 +18,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -168,6 +170,73 @@ std::map<std::string, Component> Components(const tn::Stage &stage) {
     });
     return out;
 }
+
+// Reality Composer Pro's materials are node graphs, and Tydra takes one picture for each input of
+// a surface: the first it comes to, up the graph's inputs. Two kinds of graph send it wrong, so
+// they're cut down here first:
+// - a blend of two colours (screen, mix and the rest): the one underneath is the surface's
+//   colour and the one over it a detail (Apple's Earth has its clouds there)
+// - a glow worked out from which way the surface faces, such as city lights on the night side:
+//   without the sum, it'd glow all over
+class Graphs {
+public:
+    explicit Graphs(tn::Stage &stage) : stage_(stage) {}
+
+    void CutDown() {
+        std::vector<tn::UsdPrim> shaders;
+        stage_.Traverse([&](const tn::UsdPrim &p) {
+            if (p.GetTypeName() == "Shader") shaders.push_back(p);
+            return true;
+        });
+        for (const tn::UsdPrim &p : shaders) {
+            const tn::PrimSpec *spec = p.GetPrimSpec();
+            if (!spec) continue;
+            const auto *bg = spec->connection("inputs:bg"), *fg = spec->connection("inputs:fg");
+            if (bg && fg && !bg->empty() && !fg->empty() && Reaches(p, "inputs:bg", IsPicture)) Set(spec, "inputs:fg", *bg);
+            const auto *glow = spec->connection("inputs:emissiveColor");
+            if (glow && !glow->empty() && Reaches(p, "inputs:emissiveColor", IsFacing)) Set(spec, "inputs:emissiveColor", {});
+        }
+    }
+
+private:
+    static bool IsPicture(const std::string &id) { return id.rfind("ND_image", 0) == 0 || id.rfind("ND_tiledimage", 0) == 0 || id == "UsdUVTexture"; }
+    static bool IsFacing(const std::string &id) {
+        return id.rfind("ND_normal_", 0) == 0 || id.rfind("ND_viewdirection", 0) == 0 || id.rfind("ND_realitykit_viewdirection", 0) == 0;
+    }
+
+    // The stage is this model's alone, though it hands its prims out const.
+    static void Set(const tn::PrimSpec *spec, const char *input, std::vector<tn::Path> to) {
+        const_cast<tn::PrimSpec *>(spec)->set_connection_targets(input, std::move(to));
+    }
+
+    // Whether what's connected to a prim's input, or to theirs in turn, has a node `is` says yes to.
+    bool Reaches(const tn::UsdPrim &p, const std::string &input, bool (*is)(const std::string &)) const {
+        std::set<std::string> seen;
+        std::vector<tn::Path> todo;
+        const auto add = [&](const tn::PrimSpec *s, const std::string &prop) {
+            if (const auto *c = s ? s->connection(prop) : nullptr) todo.insert(todo.end(), c->begin(), c->end());
+        };
+        add(p.GetPrimSpec(), input);
+        while (!todo.empty()) {
+            const std::string path = todo.back().str();
+            todo.pop_back();
+            if (!seen.insert(path).second) continue;
+            const size_t dot = path.rfind('.');
+            const tn::UsdPrim from = stage_.GetPrimAtPath(path.substr(0, dot));
+            if (!from) continue;
+            if (from.GetTypeName() == "Shader") {
+                if (is(Token(from, "info:id"))) return true;
+                for (const std::string &prop : from.GetPropertyNames())
+                    if (prop.rfind("inputs:", 0) == 0) add(from.GetPrimSpec(), prop);
+            } else if (dot != std::string::npos) {   // a node graph's, or the material's, own input or output
+                add(from.GetPrimSpec(), path.substr(dot + 1));
+            }
+        }
+        return false;
+    }
+
+    tn::Stage &stage_;
+};
 
 class Converter {
 public:
@@ -470,6 +539,7 @@ bool LoadUsd(const std::string &path, Asset &out, std::string &err) {
     auto taken = session.CloseAndTakeStage();
     if (!taken) return err = "the stage is still held", false;
     tn::Stage stage = std::move(*taken);
+    Graphs(stage).CutDown();
 
     tyn::ConverterConfig cfg;
     cfg.mesh.triangulate = true;

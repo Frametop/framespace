@@ -118,18 +118,20 @@ package final class StackNode: Node {
             return children.map { $0.size(.make(axis, main: p.along(axis), cross: cross)) }
         }
         var remaining = main - spacing * Double(n - 1)
+        // Spacers take what everything else leaves, and a higher priority leaves the lower ones the
+        // least they need.
+        func rank(_ i: Int) -> Double { children[i].isSpacer ? -.infinity : children[i].priority }
         let order = children.indices.sorted { a, b in
-            if children[a].priority != children[b].priority { return children[a].priority > children[b].priority }
-            return flex(a, cross) < flex(b, cross)
+            rank(a) != rank(b) ? rank(a) > rank(b) : flex(a, cross) < flex(b, cross)
         }
         var out = [CGSize](repeating: .zero, count: n)
-        var left = n
-        for i in order {
-            let share = Swift.max(0, remaining / Double(left))
-            let s = children[i].size(.make(axis, main: share, cross: cross))
+        for (at, i) in order.enumerated() {
+            let after = order[(at + 1)...]
+            let least = after.filter { rank($0) < rank(i) }.reduce(0) { $0 + children[$1].size(.make(axis, main: 0, cross: cross)).along(axis) }
+            let left = after.filter { rank($0) == rank(i) }.count + 1
+            let s = children[i].size(.make(axis, main: Swift.max(0, (remaining - least) / Double(left)), cross: cross))
             out[i] = s
             remaining -= s.along(axis)
-            left -= 1
         }
         return out
     }
