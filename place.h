@@ -25,6 +25,8 @@ constexpr int kTries = 80;        // each way: up to 1.6 rad (about 90 degrees) 
 inline math34::M Ahead(const Vec &between, const Vec &ahead, uint32_t kind, const float size[3], const std::vector<world::Placed> &taken) {
     Vec level{ahead.x, 0, ahead.z};
     level = level.norm() > 1e-3 ? level.unit() : Vec{0, 0, -1};
+    if (kind == FT_IMMERSIVE)   // round the viewer, on the floor beneath them
+        return math34::YawAt(std::atan2(level.x, level.z) + M_PI, 1, between.x, 0, between.z);
     const double away = kind == FT_WINDOW ? 1.1 : 1.0 + size[2] / 2;
     const double y = between.y - (kind == FT_WINDOW ? 0.1 : 0.25);
     const double half = std::atan2(size[0] / 2, away), tall = size[1] / 2;
@@ -37,6 +39,7 @@ inline math34::M Ahead(const Vec &between, const Vec &ahead, uint32_t kind, cons
     auto clear = [&](double t) {
         const Vec at = spot(t);
         for (const auto &p : taken) {
+            if (p.kind == FT_IMMERSIVE) continue;   // it's all round them
             float mid[3] = {(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2}, c[3];
             math34::Apply(p.pose, mid, c);
             const double scale = std::hypot(p.pose.m[0], p.pose.m[4], p.pose.m[8]);

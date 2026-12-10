@@ -197,15 +197,18 @@ public struct DismissAction {
     @MainActor public func callAsFunction() { window?.dismiss() }
 }
 
-/// Immersive spaces are a Full Space: a SteamVR game's job on the Frame, so opening one fails.
 public struct OpenImmersiveSpaceAction {
     public enum Result: Sendable { case opened, userCancelled, error }
-    @MainActor @discardableResult public func callAsFunction(id: String) async -> Result { .error }
-    @MainActor @discardableResult public func callAsFunction<D: Codable & Hashable>(id: String, value: D) async -> Result { .error }
+    @MainActor @discardableResult public func callAsFunction(id: String) async -> Result {
+        AppRuntime.shared?.openImmersive(id: id) ?? .error
+    }
+    @MainActor @discardableResult public func callAsFunction<D: Codable & Hashable>(id: String, value: D) async -> Result {
+        AppRuntime.shared?.openImmersive(id: id) ?? .error
+    }
 }
 
 public struct DismissImmersiveSpaceAction {
-    @MainActor public func callAsFunction() async {}
+    @MainActor public func callAsFunction() async { AppRuntime.shared?.dismissImmersive() }
 }
 
 public struct OpenURLAction {

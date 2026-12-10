@@ -20,6 +20,8 @@ package enum DrawOp: Hashable {
     case gradient([RGBA], CGRect, Double, Double, Double, Double)
     /// A picture over `rect`.
     case image(Picture, CGRect, alpha: Double)
+    /// What's drawn after it is cut to a shape.
+    case clip(ShapeKind, CGRect)
 
     func moved(_ dx: Double, _ dy: Double) -> DrawOp {
         switch self {
@@ -28,6 +30,7 @@ package enum DrawOp: Hashable {
         case let .path(e, c, line): return .path(Path(e).offsetBy(dx: dx, dy: dy).elements, c, line: line)
         case let .gradient(cs, r, a, b, c, d): return .gradient(cs, r.offsetBy(dx: dx, dy: dy), a, b, c, d)
         case let .image(p, r, alpha): return .image(p, r.offsetBy(dx: dx, dy: dy), alpha: alpha)
+        case let .clip(k, r): return .clip(k, r.offsetBy(dx: dx, dy: dy))
         }
     }
     var rect: CGRect {
@@ -37,6 +40,7 @@ package enum DrawOp: Hashable {
         case let .path(e, _, line): return Path(e).boundingRect.insetBy(dx: -line / 2, dy: -line / 2)
         case let .gradient(_, r, _, _, _, _): return r
         case let .image(_, r, _): return r
+        case .clip: return .null
         }
     }
     func faded(_ alpha: Double) -> DrawOp {
@@ -46,6 +50,7 @@ package enum DrawOp: Hashable {
         case let .path(e, c, line): return .path(e, c.times(alpha), line: line)
         case let .gradient(cs, r, a, b, c, d): return .gradient(cs.map { $0.times(alpha) }, r, a, b, c, d)
         case let .image(p, r, a): return .image(p, r, alpha: a * alpha)
+        case .clip: return self
         }
     }
 }
@@ -107,8 +112,14 @@ package struct HostSpec {
     /// Everything drawn on one layer (an attachment's), not cut to what's on it.
     private let flat: Bool
 
-    init(root: CGRect, flat: Bool = false) {
+    /// No edges: an immersive space's views may be anywhere round its origin.
+    private let unbounded: Bool
+    /// How round the root's corners are, points: what's drawn past them is cut off.
+    var corner = 0.0
+
+    init(root: CGRect, flat: Bool = false, unbounded: Bool = false) {
         self.flat = flat
+        self.unbounded = unbounded
         area = root
         current = LayerSpec(path: "root", frame: root, z: 0, hover: false, root: !flat)
         layers = [current]
@@ -166,9 +177,10 @@ package struct HostSpec {
                 var r = CGRect.null
                 for o in l.ops { r = r.union(o.rect) }
                 for t in l.taps { r = r.union(t.rect) }
-                if l.root { r = r.intersection(area) }
+                if l.root, !unbounded { r = r.intersection(area) }
                 l.frame = r.isNull ? .zero : r.integral
             }
+            if l.root, corner > 0, !l.ops.isEmpty { l.ops.insert(.clip(.rounded(corner), area), at: 0) }
             let dx = -Double(l.frame.minX), dy = -Double(l.frame.minY)
             l.ops = l.ops.map { $0.moved(dx, dy) }
             l.taps = l.taps.map { ($0.rect.offsetBy(dx: dx, dy: dy), $0.depth, $0.handlers) }
@@ -243,6 +255,10 @@ package struct HostSpec {
             cairo_fill(cr)
             cairo_restore(cr)
             cairo_pattern_destroy(p)
+        case let .clip(k, r):
+            cairo_new_path(cr)
+            shapePath(k, r, cr)
+            cairo_clip(cr)
         case let .image(picture, r, alpha): picture.draw(r, alpha: alpha, on: cr)
         }
     }

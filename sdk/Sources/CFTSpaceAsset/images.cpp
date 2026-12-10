@@ -61,6 +61,19 @@ bool DecodeImage(const uint8_t *data, size_t size, Image &out) {
     return true;
 }
 
+void ShrinkTo(std::vector<Image> &images, size_t bytes) {
+    for (;;) {
+        size_t total = 0;
+        Image *most = nullptr;
+        for (Image &im : images) {
+            total += im.rgba.size();
+            if (!most || im.rgba.size() > most->rgba.size() || (im.rgba.size() == most->rgba.size() && most->srgb && !im.srgb)) most = &im;
+        }
+        if (total <= bytes || !most || (most->width <= 64 && most->height <= 64)) return;
+        Halve(*most);
+    }
+}
+
 bool ReadFile(const std::string &path, size_t limit, std::vector<uint8_t> &out) {
     out.clear();
     FILE *f = std::fopen(path.c_str(), "rb");

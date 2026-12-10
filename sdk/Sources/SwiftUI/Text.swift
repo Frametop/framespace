@@ -208,7 +208,11 @@ final class ImageNode: Node {
         self.resizable = resizable
         super.init()
     }
+    /// The chevrons' characters, and the way each points.
+    static let chevrons: [String: (Double, Double)] = ["‹": (-1, 0), "›": (1, 0), "˄": (0, -1), "˅": (0, 1)]
+
     var natural: CGSize {
+        if let glyph, ImageNode.chevrons[glyph] != nil { return CGSize(width: font.size, height: font.size * 1.3) }
         guard let glyph else { return CGSize(width: 100, height: 100) }
         let s = TextMeasure.size(glyph, font, wrap: 0)
         return CGSize(width: max(Double(s.width), Double(s.height)), height: s.height)
@@ -221,6 +225,14 @@ final class ImageNode: Node {
     package override func collect(_ c: Collector) {
         guard let glyph else {
             c.op(.shape(.rounded(8), frame, RGBA(1, 1, 1, 0.15), line: 0))
+            return
+        }
+        if let turn = ImageNode.chevrons[glyph] {
+            // drawn, not text: as a character it's far smaller than a symbol is
+            let r = (resizable ? Double(min(frame.width, frame.height)) : font.size) * 0.36
+            let mx = Double(frame.midX), my = Double(frame.midY)
+            let p = [(-r / 2, -r), (r / 2, 0), (-r / 2, r)].map { (mx + $0.0 * turn.0 - $0.1 * turn.1, my + $0.0 * turn.1 + $0.1 * turn.0) }
+            c.op(.path([.move(p[0].0, p[0].1), .line(p[1].0, p[1].1), .line(p[2].0, p[2].1)], color, line: max(1.5, r * 0.3)))
             return
         }
         var f = font

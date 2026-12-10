@@ -246,6 +246,15 @@ void App::Drop(Entity &e) {
     entities_.erase(e.id);
 }
 
+// A scene's size, kept between what can be seen and what's sane, and its box.
+void App::Resize(Scene &sc, const float size[3]) {
+    const float most = sc.kind == FT_IMMERSIVE ? 20.f : 5.f;
+    for (int k = 0; k < 3; ++k) {
+        sc.size[k] = std::min(std::max(size[k], k == 2 && sc.kind == FT_WINDOW ? 0.f : 0.05f), most);
+        sc.lo[k] = -sc.size[k] / 2, sc.hi[k] = sc.size[k] / 2;
+    }
+}
+
 std::string App::Apply(const Pending &p) {
     const void *b = p.body.data();
     switch (p.type) {
@@ -254,13 +263,10 @@ std::string App::Apply(const Pending &p) {
             std::memcpy(&s, b, sizeof s);
             if (!s.id || scenes_.count(s.id)) return "SCENE " + std::to_string(s.id) + ": 0 or in use";
             if (scenes_.size() >= FT_MAX_SCENES) return "too many scenes";
-            if ((s.kind != FT_WINDOW && s.kind != FT_VOLUME) || !FiniteAll(s.size, 3)) return "SCENE: a bad kind or size";
+            if ((s.kind != FT_WINDOW && s.kind != FT_VOLUME && s.kind != FT_IMMERSIVE) || !FiniteAll(s.size, 3)) return "SCENE: a bad kind or size";
             Scene sc;
             sc.id = s.id, sc.kind = s.kind, sc.title = Text(s.title, sizeof s.title);
-            for (int k = 0; k < 3; ++k) {
-                sc.size[k] = std::min(std::max(s.size[k], k == 2 && s.kind == FT_WINDOW ? 0.f : 0.05f), 5.f);
-                sc.lo[k] = -sc.size[k] / 2, sc.hi[k] = sc.size[k] / 2;
-            }
+            Resize(sc, s.size);
             sc.pose = world_.PlaceNew(sc.kind, sc.size);
             sc.placed = true;
             ft_ev_placed pl{};
@@ -279,10 +285,7 @@ std::string App::Apply(const Pending &p) {
             if (it == scenes_.end() && closed_.count(s.id)) return "";
             if (it == scenes_.end() || !FiniteAll(s.size, 3)) return "SCENE_SIZE: no such scene, or a bad size";
             Scene &sc = it->second;
-            for (int k = 0; k < 3; ++k) {
-                sc.size[k] = std::min(std::max(s.size[k], k == 2 && sc.kind == FT_WINDOW ? 0.f : 0.05f), 5.f);
-                sc.lo[k] = -sc.size[k] / 2, sc.hi[k] = sc.size[k] / 2;
-            }
+            Resize(sc, s.size);
             return "";
         }
         case FT_SCENE_GONE: {

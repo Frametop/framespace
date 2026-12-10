@@ -60,7 +60,7 @@ bool Fits(const Asset &a, std::string &err) {
 void Prune(Asset &a) {
     std::vector<char> keep(a.nodes.size());
     for (size_t i = a.nodes.size(); i-- > 0;) {
-        if (a.nodes[i].mesh >= 0) keep[i] = 1;
+        if (a.nodes[i].mesh >= 0 || a.nodes[i].input || a.nodes[i].collides) keep[i] = 1;
         if (keep[i] && a.nodes[i].parent >= 0 && size_t(a.nodes[i].parent) < i) keep[size_t(a.nodes[i].parent)] = 1;
     }
     std::vector<int> moved(a.nodes.size(), -1);
@@ -141,6 +141,7 @@ fts_asset *fts_asset_load(const char *path, char *err, size_t err_size) {
         else if (ext == ".gltf" || ext == ".glb") ok = ftasset::LoadGltf(p, out->a, why);
         else why = "not a model file (.usd, .usda, .usdc, .usdz, .gltf or .glb)";
         if (ok && out->a.meshes.empty()) ok = false, why = "nothing in it to draw";
+        if (ok) ftasset::ShrinkTo(out->a.images, ftasset::kMaxTextures);
         if (ok) ok = ftasset::Fits(out->a, why);   // parents first, which Prune relies on
         if (ok) ftasset::Prune(out->a);
     } catch (const std::bad_alloc &) {
@@ -249,6 +250,8 @@ int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out) {
     out->name = n.name.c_str(), out->parent = n.parent, out->mesh = n.mesh;
     std::memcpy(out->m, n.m, sizeof n.m);
     out->materials = uint32_t(n.mats.size()), out->mats = n.mats.data();
+    out->input = n.input, out->collides = n.collides;
+    std::memcpy(out->lo, n.lo, sizeof n.lo), std::memcpy(out->hi, n.hi, sizeof n.hi);
     return 0;
 }
 

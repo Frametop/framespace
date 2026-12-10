@@ -29,6 +29,10 @@ struct Node {
     float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // to its parent, 3x4 row-major
     int mesh = -1;
     std::vector<uint32_t> mats;    // material index for each slot
+    // Reality Composer Pro's components (USD only): whether it takes taps and drags, and the box
+    // round its collider
+    bool input = false, collides = false;
+    float lo[3] = {}, hi[3] = {};
 };
 
 struct Asset {
@@ -40,6 +44,9 @@ struct Asset {
 };
 
 constexpr int kMaxSide = FT_MAX_TEXTURE_SIDE;
+// A model's textures together, bytes: past this they're halved, so one model can't take the app's
+// whole allowance (FT_MAX_BYTES). visionOS gets there by compressing them.
+constexpr size_t kMaxTextures = size_t(96) << 20;
 
 bool LoadUsd(const std::string &path, Asset &out, std::string &err);
 bool LoadGltf(const std::string &path, Asset &out, std::string &err);
@@ -48,6 +55,8 @@ bool LoadGltf(const std::string &path, Asset &out, std::string &err);
 
 // PNG or JPEG bytes into pixels, halved until no side is past kMaxSide. False when they're neither.
 bool DecodeImage(const uint8_t *data, size_t size, Image &out);
+// The largest pictures halved, data (normals, roughness) before colour, until all fit in `bytes`.
+void ShrinkTo(std::vector<Image> &images, size_t bytes);
 // A whole file, up to `limit` bytes.
 bool ReadFile(const std::string &path, size_t limit, std::vector<uint8_t> &out);
 // Whether `name`, a file a model names, stays inside the model's folder: relative, without "..".

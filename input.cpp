@@ -103,6 +103,7 @@ bool Cast(const std::vector<world::Target> &targets, const std::vector<world::Pl
         }
     }
     for (const world::Placed &s : scenes) {
+        if (s.kind == FT_IMMERSIVE) continue;
         for (chrome::Part part : {chrome::Part::Bar, chrome::Part::Close, chrome::Part::Glass}) {
             if (part == chrome::Part::Glass && s.kind != FT_WINDOW) continue;
             float c[3], h[3];

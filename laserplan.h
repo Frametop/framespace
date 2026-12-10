@@ -26,6 +26,26 @@ struct Rect {
 
 constexpr double kMaskMargin = 0.03;   // of the sheet, round each scene's part: a ray needn't be exact
 
+// What of the scenes a ray can do something with: windows and volumes whole, and of an immersive
+// one, which is all round the viewer, only its input targets, so rays past them reach what's behind.
+inline std::vector<world::Placed> Reachable(const std::vector<world::Placed> &scenes, const std::vector<world::Target> &targets) {
+    std::vector<world::Placed> out;
+    for (const world::Placed &s : scenes) {
+        if (s.kind != FT_IMMERSIVE) {
+            out.push_back(s);
+            continue;
+        }
+        for (const world::Target &t : targets) {
+            if (!t.input || t.app != s.app || t.scene != s.scene) continue;
+            world::Placed p = s;
+            p.pose = t.world;
+            for (int k = 0; k < 3; ++k) p.lo[k] = t.centre[k] - t.half[k], p.hi[k] = t.centre[k] + t.half[k];
+            out.push_back(p);
+        }
+    }
+    return out;
+}
+
 // The part of the sheet each scene covers (its box, bar and close button) as seen from `eye`,
 // grown by kMaskMargin and kept on the sheet. A scene with a corner at or behind the eye's plane
 // through the sheet covers the whole sheet.

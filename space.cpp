@@ -137,7 +137,7 @@ int Run(const Ask &ask) {
             if (overlay != pointable) laser.Take(overlay), pointable = overlay;
             if (onSheet) {
                 laser.Tick(glass, poses, now);
-                laser.Mask(glass, looking.between, world.Scenes());
+                laser.Mask(glass, looking.between, laserplan::Reachable(world.Scenes(), world.Targets()));
             }
             std::vector<input::Pointer> rays = onSheet ? laser.Pointers() : std::vector<input::Pointer>();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);

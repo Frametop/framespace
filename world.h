@@ -166,6 +166,7 @@ private:
     App(World &w, uint64_t id) : world_(w), id_(id) {}
     // A change the app sent before it heard its scene was closed: let through, doing nothing.
     bool Late(uint32_t entity) const { return gone_.count(entity) != 0; }
+    static void Resize(Scene &sc, const float size[3]);
     std::string Apply(const Pending &p);
     std::string Commit();
     void Send(uint16_t type, const void *body, size_t size);

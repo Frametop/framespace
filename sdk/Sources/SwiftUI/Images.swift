@@ -6,7 +6,8 @@ import CPangoCairo
 
 /// Where an app's files are found.
 package enum Resources {
-    package static let models = ["usdz", "usda", "usdc", "usd", "glb", "gltf"]
+    /// .usda first: Reality Composer Pro's scene of a name, over the .usdz it was made from.
+    package static let models = ["usda", "usdz", "usdc", "usd", "glb", "gltf"]
     package static let images = ["png", "jpg", "jpeg"]
 
     /// The file called `name` (with or without its extension, maybe under folders) of one of

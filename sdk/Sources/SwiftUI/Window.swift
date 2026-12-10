@@ -13,6 +13,8 @@ import Glibc
 
 /// The depth a window has for what stands out of it, metres.
 package let windowDepth = 0.4
+/// A window's corners, points (ft-space draws its glass with the same: chrome.cpp).
+let windowCorner = 40.0
 /// How far a window's first layer stands in front of the back of its box (its glass), metres.
 let glassGap = 0.002
 
@@ -64,10 +66,11 @@ let glassGap = 0.002
     }
 
     package var isVolume: Bool { spec.volumetric }
-    /// Its 2D size, points.
-    var points: CGSize { CGSize(width: size.width * pointsPerMeter, height: size.height * pointsPerMeter) }
+    package var isImmersive: Bool { spec.immersive }
+    /// Its 2D size, points: none in an immersive space, whose views are laid out about its origin.
+    var points: CGSize { isImmersive ? .zero : CGSize(width: size.width * pointsPerMeter, height: size.height * pointsPerMeter) }
     /// The depth of its first layer in its scene, metres (the scene's middle is its origin).
-    var base: Double { -size.depth / 2 + glassGap }
+    var base: Double { isImmersive ? 0 : -size.depth / 2 + glassGap }
 
     // MARK: kept between builds
 
@@ -131,7 +134,8 @@ let glassGap = 0.002
         }
         let whole = CGRect(origin: .zero, size: area)
         root.place(Alignment.center.place(root, root.size(Proposal(area)), in: whole))
-        let c = Collector(root: whole)
+        let c = Collector(root: whole, unbounded: isImmersive)
+        if !isVolume, !isImmersive { c.corner = windowCorner }
         if isVolume { c.front = size.depth - 0.03 }
         root.collect(c)
         c.finish()
@@ -181,7 +185,7 @@ let glassGap = 0.002
             let y = -(Double(h.frame.midY) - Double(area.height) / 2) / pointsPerMeter
             // in a window its content starts on the glass, or stands in the depth .frame(depth:) gave it
             let own = h.pose.depth
-            let z = isVolume ? h.z : -size.depth / 2 + h.z + (own ?? 0) / 2 / pointsPerMeter
+            let z = isVolume || isImmersive ? h.z : -size.depth / 2 + h.z + (own ?? 0) / 2 / pointsPerMeter
             let p = HostPlacement(scene: scene, origin: SIMD3(Float(x), Float(y), Float(z)),
                                   size: Size3D(width: Double(h.frame.width), height: Double(h.frame.height), depth: own ?? depth),
                                   zOrigin: (own ?? (isVolume ? depth : 0)) / 2, pose: h.pose)

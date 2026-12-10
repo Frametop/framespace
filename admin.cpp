@@ -189,7 +189,7 @@ std::string Admin::Scenes() const {
         char line[300];
         const double yaw = std::atan2(double(p.pose.m[2]), double(p.pose.m[10])) * 180 / volume::kPi;
         std::snprintf(line, sizeof line, "\n%llu %u %s %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.3f %.3f %.3f ", static_cast<unsigned long long>(p.app), p.scene,
-                      p.kind == FT_WINDOW ? "window" : "volume", p.pose.m[3], p.pose.m[7], p.pose.m[11], yaw, p.lo[0], p.lo[1], p.lo[2], p.hi[0], p.hi[1],
+                      p.kind == FT_WINDOW ? "window" : p.kind == FT_VOLUME ? "volume" : "immersive", p.pose.m[3], p.pose.m[7], p.pose.m[11], yaw, p.lo[0], p.lo[1], p.lo[2], p.hi[0], p.hi[1],
                       p.hi[2]);
         out += line + p.title;
     }

@@ -1,7 +1,6 @@
 // The app and its scenes: `@main struct MyApp: App` with WindowGroups and Windows, some of them
 // volumes (.windowStyle(.volumetric)). The first opens at launch; the rest open with
-// openWindow(id:). An ImmersiveSpace is a Full Space, a SteamVR game's job on the Frame: it
-// builds, and never opens.
+// openWindow(id:), or openImmersiveSpace(id:) for an ImmersiveSpace.
 import Observation
 
 @MainActor @preconcurrency public protocol App {
@@ -30,6 +29,7 @@ extension Scene where Body == Never {
     package let id: String?
     package let title: String?
     package var volumetric = false
+    package var immersive = false
     /// Its size as asked for, points.
     package var defaultSize: Size3D?
     package var contentSize = false
@@ -46,6 +46,7 @@ extension Scene where Body == Never {
     /// a volume a metre on each side.
     package var size: Size3D {
         let m = 1 / pointsPerMeter
+        if immersive { return Size3D(width: 20, height: 20, depth: 20) }   // as far as ft-space goes
         if volumetric {
             let s = defaultSize.map { Size3D(width: $0.width * m, height: $0.height * m, depth: ($0.depth > 0 ? $0.depth : $0.width) * m) }
             return s ?? Size3D(width: 1, height: 1, depth: 1)
@@ -156,13 +157,28 @@ public struct Window<Content: View>: Scene, PrimitiveScene {
     package func specs() -> [SceneSpec] { group.specs() }
 }
 
-/// A Full Space. On the Frame that's a SteamVR game's job: it builds, and opening it fails.
+/// Content in the room round the viewer, its origin on the floor beneath them as it opens. Every
+/// style opens as .mixed here, with the room and the other apps still there: hiding those is a
+/// Full Space's, which on the Frame is a SteamVR game's job.
 public struct ImmersiveSpace<Content: View>: Scene, PrimitiveScene {
     public typealias Body = Never
-    public init(id: String, @ViewBuilder content: () -> Content) {}
-    public init(@ViewBuilder content: () -> Content) {}
-    public init<D: Codable & Hashable>(id: String, for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> Content) {}
-    package func specs() -> [SceneSpec] { [] }
+    let id: String?
+    let make: @MainActor (BuildContext) -> Node
+    public init(id: String, @ViewBuilder content: () -> Content) { self.init(id, content()) }
+    public init(@ViewBuilder content: () -> Content) { self.init(nil, content()) }
+    public init<D: Codable & Hashable, C: View>(id: String, for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C)
+    where Content == PresentedWindowContent<D, C> {
+        self.init(id, PresentedWindowContent(content: content))
+    }
+    init(_ id: String?, _ content: Content) {
+        self.id = id
+        make = { $0.build(content) }
+    }
+    package func specs() -> [SceneSpec] {
+        let s = SceneSpec(id: id, title: nil, make: make)
+        s.immersive = true
+        return [s]
+    }
 }
 
 public protocol ImmersionStyle {}

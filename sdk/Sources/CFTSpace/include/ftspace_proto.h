@@ -78,11 +78,15 @@ struct ft_hello {
     char app[FT_NAME];    /* the app's name, shown on its scenes' bars; NUL-ended */
 };
 
-enum ft_scene_kind { FT_WINDOW = 1, FT_VOLUME = 2 };
+enum ft_scene_kind { FT_WINDOW = 1, FT_VOLUME = 2, FT_IMMERSIVE = 3 };
 
 /* A scene: a window or a volume, `size` metres (width, height, depth; a window's depth is how
  * far its content may stand out of it). The server places it in front of the viewer and
- * answers FT_EV_PLACED. */
+ * answers FT_EV_PLACED. A window's and a volume's sizes are at most 5 metres each way.
+ *
+ * An FT_IMMERSIVE scene is the room round the viewer (visionOS's mixed immersive space), up to 20
+ * metres each way: its origin is on the floor beneath them as it opens, its -z the way they face.
+ * It has no bar or close button, so the app closes it. */
 struct ft_scene {
     uint32_t id;
     uint32_t kind;        /* enum ft_scene_kind */

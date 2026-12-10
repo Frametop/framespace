@@ -50,7 +50,7 @@ import Foundation
         let id = Space.shared.newId()
         let w = WindowHost(spec: spec, scene: id)
         var size: [Float] = [Float(w.size.width), Float(w.size.height), Float(w.size.depth)]
-        Space.shared.call(fts_scene(conn, id, spec.volumetric ? FT_VOLUME.rawValue : FT_WINDOW.rawValue, &size, spec.title ?? AppRuntime.appName()))
+        Space.shared.call(fts_scene(conn, id, (spec.immersive ? FT_IMMERSIVE : spec.volumetric ? FT_VOLUME : FT_WINDOW).rawValue, &size, spec.title ?? AppRuntime.appName()))
         Space.shared.scene(id, host: w)
         windows.append(w)
         w.invalidate()
@@ -69,10 +69,21 @@ import Foundation
         for w in windows where w.spec.id == id { w.dismiss() }
     }
 
-    /// `w` closed, by the viewer or the app. The app ends with its last window, as on visionOS.
+    /// Opens the immersive space called `id`, if none is open.
+    package func openImmersive(id: String) -> OpenImmersiveSpaceAction.Result {
+        guard !windows.contains(where: { $0.spec.immersive }), let spec = specs.first(where: { $0.immersive && $0.id == id }) else { return .error }
+        return open(spec) == nil ? .error : .opened
+    }
+
+    package func dismissImmersive() {
+        for w in windows where w.spec.immersive { w.dismiss() }
+    }
+
+    /// `w` closed, by the viewer or the app. The app ends with its last window, as on visionOS,
+    /// and takes its immersive space with it: that one has nothing to close it by.
     func closed(_ w: WindowHost) {
         windows.removeAll { $0 === w }
-        if windows.isEmpty {
+        if !windows.contains(where: { !$0.spec.immersive }) {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     Space.shared.flush()

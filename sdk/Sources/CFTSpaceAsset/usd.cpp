@@ -61,35 +61,49 @@ public:
 
     bool Read(std::string resolved, std::vector<uint8_t> &out) const {
         if (!resolved.empty() && resolved.back() == ']' && resolved.find('[') != std::string::npos) {
+            // "package.usdz[file]": a file of the model's own package, or of one the model refers to
             const size_t open = resolved.rfind('[');
+            const std::string package = resolved.substr(0, open);
             resolved = resolved.substr(open + 1, resolved.size() - open - 2);
-        }
-        if (zip_) {
-            for (size_t i = 0; i < zip_->NumEntries(); ++i) {
-                const std::string &name = zip_->EntryName(i);
-                if (resolved != name && !EndsWithPath(resolved, name)) continue;
-                const uint8_t *data = zip_->EntryData(i);
-                const size_t size = zip_->EntrySize(i);
-                if (!data || !size || size > kMaxFile) return false;
-                out.assign(data, data + size);
-                return true;
+            if (!zip_) {
+                const std::string path = Inside(package);
+                tn::USDZReader other;
+                return !path.empty() && other.OpenFile(path, tn::USDZReadOptions()) && Entry(other, resolved, out);
             }
         }
-        if (folder_.empty()) return false;
-        std::string file = resolved;
-        if (file.empty() || file[0] != '/') {
-            if (!InsideFolder(file)) return false;
-            file = folder_ + "/" + file;
-        }
-        char *real = realpath(file.c_str(), nullptr);
-        if (!real) return false;
-        const std::string r = real;
-        std::free(real);
-        if (r.compare(0, folder_.size() + 1, folder_ + "/") != 0) return false;
-        return ReadFile(r, kMaxFile, out);
+        if (zip_ && Entry(*zip_, resolved, out)) return true;
+        const std::string path = Inside(resolved);
+        return !path.empty() && ReadFile(path, kMaxFile, out);
     }
 
 private:
+    static bool Entry(const tn::USDZReader &zip, const std::string &file, std::vector<uint8_t> &out) {
+        for (size_t i = 0; i < zip.NumEntries(); ++i) {
+            const std::string &name = zip.EntryName(i);
+            if (file != name && !EndsWithPath(file, name)) continue;
+            const uint8_t *data = zip.EntryData(i);
+            const size_t size = zip.EntrySize(i);
+            if (!data || !size || size > kMaxFile) return false;
+            out.assign(data, data + size);
+            return true;
+        }
+        return false;
+    }
+
+    // Where a file the model names is, if it's in the model's folder: empty when it isn't.
+    std::string Inside(std::string file) const {
+        if (folder_.empty()) return "";
+        if (file.empty() || file[0] != '/') {
+            if (!InsideFolder(file)) return "";
+            file = folder_ + "/" + file;
+        }
+        char *real = realpath(file.c_str(), nullptr);
+        if (!real) return "";
+        const std::string r = real;
+        std::free(real);
+        return r.compare(0, folder_.size() + 1, folder_ + "/") == 0 ? r : "";
+    }
+
     std::string folder_;
     std::unique_ptr<tn::USDZReader> zip_;
 };
@@ -111,9 +125,54 @@ uint8_t Channel(const uint8_t *px, tyn::RenderTexture::Channel c) {
     }
 }
 
+// The components Reality Composer Pro gave a prim that the SDK acts on: an input target, and a
+// collider of a shape centred on it.
+struct Component {
+    bool input = false, collides = false;
+    float half[3] = {};
+};
+
+std::string Token(const tn::UsdPrim &p, const char *name) {
+    const tn::Value *v = p.GetPropertyValue(name);
+    return v ? std::string(v->as_token()) : std::string();
+}
+
+float Number(const tn::UsdPrim &p, const char *name) {
+    const tn::Value *v = p.GetPropertyValue(name);
+    float out = 0;
+    return v && v->to_float(&out) ? out : 0;
+}
+
+// Each prim's components, by its path: a RealityKitComponent is a child of the prim it's on.
+std::map<std::string, Component> Components(const tn::Stage &stage) {
+    std::map<std::string, Component> out;
+    stage.Traverse([&](const tn::UsdPrim &p) {
+        if (p.GetTypeName() != "RealityKitComponent") return true;
+        const std::string path = p.GetPath().str(), id = Token(p, "info:id"), owner = path.substr(0, path.find_last_of('/'));
+        if (id == "RealityKit.InputTarget") {
+            out[owner].input = true;
+        } else if (id == "RealityKit.Collider") {
+            const tn::UsdPrim shape = p.GetChild("Shape");
+            if (!shape) return true;
+            const std::string kind = Token(shape, "shapeType");
+            Component &c = out[owner];
+            const float r = Number(shape, "radius");
+            float extent[3] = {};
+            if (const tn::Value *v = shape.GetPropertyValue("extent")) v->to_float3(extent);
+            if (kind == "Sphere") c.half[0] = c.half[1] = c.half[2] = r;
+            else if (kind == "Capsule") c.half[0] = c.half[2] = r, c.half[1] = Number(shape, "height") / 2;
+            else for (int k = 0; k < 3; ++k) c.half[k] = extent[k] / 2;
+            c.collides = c.half[0] > 0 && c.half[1] > 0 && c.half[2] > 0;
+        }
+        return true;
+    });
+    return out;
+}
+
 class Converter {
 public:
-    Converter(const tyn::RenderScene &s, Asset &out) : s_(s), out_(out) {}
+    Converter(const tyn::RenderScene &s, const std::map<std::string, Component> &components, Asset &out)
+        : s_(s), components_(components), out_(out) {}
 
     bool Run(std::string &err) {
         const float mpu = s_.meters_per_unit > 0 ? s_.meters_per_unit : 1;
@@ -141,6 +200,10 @@ private:
         n.parent = parent;
         for (int r = 0; r < 3; ++r)
             for (int c = 0; c < 4; ++c) n.m[r * 4 + c] = sn.local_transform.m[c * 4 + r];   // USD's row vectors
+        if (const auto c = components_.find(sn.prim_path); c != components_.end()) {
+            n.input = c->second.input, n.collides = c->second.collides;
+            for (int k = 0; k < 3; ++k) n.lo[k] = -c->second.half[k], n.hi[k] = c->second.half[k];
+        }
         if (sn.type == tyn::NodeType::Mesh && sn.data_id >= 0 && size_t(sn.data_id) < s_.meshes.size()) {
             if (!MeshOf(size_t(sn.data_id), n, err)) return false;
         }
@@ -377,6 +440,7 @@ private:
     }
 
     const tyn::RenderScene &s_;
+    const std::map<std::string, Component> &components_;
     Asset &out_;
     std::vector<std::pair<int, std::vector<uint32_t>>> meshes_;   // -1 not yet, -2 nothing to draw
     std::map<std::pair<int32_t, bool>, uint32_t> mats_;
@@ -431,7 +495,8 @@ bool LoadUsd(const std::string &path, Asset &out, std::string &err) {
     tyn::RenderSceneConverter converter(cfg);
     const tyn::ConvertResult result = converter.Convert(stage);
     if (!result.success) return err = result.error.empty() ? "a stage it can't turn into meshes" : result.error, false;
-    Converter c(result.scene, out);
+    const std::map<std::string, Component> components = Components(stage);
+    Converter c(result.scene, components, out);
     return c.Run(err);
 }
 

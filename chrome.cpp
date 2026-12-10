@@ -15,6 +15,7 @@ namespace {
 
 constexpr float kBarWidth = 0.14f, kBarThick = 0.012f;   // visionOS's bar: a short pill under the middle
 constexpr float kBelow = 0.035f;                          // its middle, under the scene's box
+constexpr float kOut = 0.03f;                             // how far in front of a window's glass
 constexpr float kCloseRadius = 0.011f, kCloseGap = 0.03f;
 constexpr float kReach = 0.008f;                          // how much bigger a hit box is
 constexpr float kGlassCorner = 0.04f;                     // a window's corners
@@ -68,7 +69,8 @@ world::MeshData Rounded(float w, float h) {
 }  // namespace
 
 void Box(const world::Placed &s, Part part, float centre[3], float half[3], bool hit) {
-    const float y = s.lo[1] - kBelow, z = s.hi[2];
+    // under the front of a volume, and a little out from a window's glass
+    const float y = s.lo[1] - kBelow, z = s.kind == FT_WINDOW ? std::min(s.hi[2], s.lo[2] + kOut) : s.hi[2];
     const float grow = hit ? kReach : 0;
     if (part == Part::Glass) {   // the window's back
         centre[0] = (s.lo[0] + s.hi[0]) / 2, centre[1] = (s.lo[1] + s.hi[1]) / 2, centre[2] = s.lo[2];
@@ -84,6 +86,7 @@ void Box(const world::Placed &s, Part part, float centre[3], float half[3], bool
 
 void Reach(const world::Placed &s, float lo[3], float hi[3]) {
     for (int k = 0; k < 3; ++k) lo[k] = s.lo[k], hi[k] = s.hi[k];
+    if (s.kind == FT_IMMERSIVE) return;   // no chrome
     for (Part part : {Part::Bar, Part::Close}) {
         float c[3], h[3];
         Box(s, part, c, h, true);
@@ -108,6 +111,7 @@ void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes,
     if (!close_) close_ = Make(gpu, false, closeCount_);
     for (auto &g : glass_) g.second.used = false;
     for (const world::Placed &s : scenes) {
+        if (s.kind == FT_IMMERSIVE) continue;   // its app closes it
         if (s.kind == FT_WINDOW) {
             float c[3], h[3];
             Box(s, Part::Glass, c, h, false);
