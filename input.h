@@ -63,6 +63,8 @@ public:
     uint64_t version() const { return version_; }
     // One line per ray given last: "ID app scene entity part pressed" (`none` for nothing hit).
     std::string Describe() const;
+    // The lines of those pressing, on one line.
+    std::string Pressed() const;
 
 private:
     enum class Kind { Nothing, Target, Move, Close };
@@ -78,6 +80,7 @@ private:
         float slack = 0;              // how far the point may move and still be a tap, metres
         float scale = 1;              // the scene's size, kept while it's moved
         bool dragging = false;
+        std::string what;             // what it was pressed on, as Describe says it
     };
 
     Hold Press(const Hit &hit, bool found, uint32_t source);

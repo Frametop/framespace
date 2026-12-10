@@ -90,7 +90,12 @@ class SheetBackend : public Backend {
 public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
-        return sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side);
+        if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side)) return false;
+        // It takes no laser (panes.h do), but the 3D mouse tests its ray against every overlay,
+        // this one included: with a mouse scale this flat, SteamVR finds next to nothing to hit.
+        const vr::HmdVector2_t flat = {{1, 0.0001f}};
+        vr::VROverlay()->SetOverlayMouseScale(sheet_.handle(), &flat);
+        return true;
     }
     void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
 
@@ -111,10 +116,6 @@ public:
     void Hide() override { sheet_.Hide(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
-    bool Pointable(vr::VROverlayHandle_t &overlay, mirror::Glass &at) const override {
-        overlay = sheet_.handle();
-        return overlay != vr::k_ulOverlayHandleInvalid && sheet_.visible() && sheet_.Shown(at);
-    }
 
 private:
     sheet::Sheet sheet_;

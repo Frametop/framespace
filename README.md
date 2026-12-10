@@ -97,11 +97,11 @@ Names follow model file names: lower-case letters, digits, `-` and `_`, up to 31
 
 ## Pointing
 
-Every pointer Frametop has reaches the shared space through SteamVR's laser: a controller's, the gaze pointer's and a hand's ray all drive it. The laser lands on the sheet, and ft-space turns the point it lands on and the pointing device's pose back into a ray through the room (`laser.h`). Only the parts of the sheet in front of a scene take the laser, so it passes through the rest to the panels behind. With the hand tracker running, index fingertips touch apps' targets directly.
+Every pointer Frametop has reaches the shared space through SteamVR's laser: a controller's, the gaze pointer's and a hand's ray all drive it. The laser lands on clear overlays standing where the windows and volumes do (`panes.h`), and ft-space turns the point it lands on and the pointing device's pose back into a ray through the room (`laser.h`). Anywhere else the laser passes through to the panels behind. With the hand tracker running, index fingertips touch apps' targets directly.
 
-What a ray is on lights up. A press let go where it was pressed taps; one that moves more than a centimetre drags, and apps hear where in their scene. Each scene has a grab bar under it, drawn by ft-space: press it and move to carry the scene, which turns to face you. The round button beside the bar closes the scene when a press is let go on it.
+What a ray is on lights up, and a dot shows where it lands on a volume. A press let go near where it was pressed taps; one that moves more than that (1.4 degrees, or a centimetre for a fingertip) drags, and apps hear where in their scene. Each scene has a grab bar under it, drawn by ft-space: press it and move to carry the scene, which turns to face you. The round button beside the bar closes the scene when a press is let go on it.
 
-The projection backend takes no laser yet: point with the sheet backend (the default).
+Pointing with the projection backend hasn't been tried: use the sheet (the default).
 
 ## How it draws
 
@@ -120,7 +120,7 @@ Limits that stay with SteamVR's overlays:
 
 - `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, the sheet and what each eye sees through it (`sheetplan.h`), when a still head needs no new picture, and the commands.
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
-- `tests/input-test.cpp` (in `just test-c`, under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and the laser's sheet maths (`laserplan.h`).
+- `tests/input-test.cpp` (in `just test-c`, under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and where the panes the laser lands on stand (`paneplan.h`).
 - `tests/test_space_input.py`: `ft-space --headless` with `ft-space-demo` and the `point` command: a press on the ball taps it, one that moves drags the cone, and the close button closes the scene. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_windows.py`: `ft-space --headless` with `ft-space-window`: the glass, the text, the button (not dimmed by the glass behind it) and the ball must show in both eyes; a press on the button taps it at its middle and the window's text changes; the glass stops a ray and taps nothing. Skipped where `ft-space-window` isn't built (it needs the SDK container) or there's no GPU.
 - `tests/test_space_apps.py`: `ft-space --headless` with `ft-space-demo` connected: the app's volume must show in both eyes, ft-space's commands must see the app, and its volume must go when it does. Skipped where the programs aren't built or there's no GPU.

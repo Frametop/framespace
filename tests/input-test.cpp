@@ -1,12 +1,12 @@
-// ft-space's pointing and touching (input.h, chrome.h, laserplan.h): an app over a socket pair
+// ft-space's pointing and touching (input.h, chrome.h, paneplan.h): an app over a socket pair
 // with one input target, rays and fingertips given to Input, and what the app hears back.
 // Covers the nearest hit, tap against drag, drag ends when let go and when the ray goes, a grab
 // bar moving and turning its scene (and keeping its size), a close button closing only when let
 // go over it, touches, what lights up, nothing hit outside its scene's bounds, the glass meshes
-// following the windows, and the laser's sheet maths.
+// following the windows, and where the panes SteamVR's laser lands on stand.
 #include "../apps.h"
 #include "../input.h"
-#include "../laserplan.h"
+#include "../paneplan.h"
 #include "../world.h"
 
 extern "C" {
@@ -386,35 +386,64 @@ static void TestGlassFollowsWindows() {
     CHECK(r.gpu.meshes == meshes - 1);
 }
 
-static void TestLaserPlan() {
-    mirror::Glass g;
-    g.centre = avatar::Vec{0, 1.4, -1};
-    g.right = avatar::Vec{1, 0, 0}, g.up = avatar::Vec{0, 1, 0}, g.out = avatar::Vec{0, 0, 1};
-    g.width = g.height = 2;
-    const avatar::Vec mid = laserplan::At(g, 0.5, 0.5), top = laserplan::At(g, 0, 1);
-    CHECK(Near(float(mid.y), 1.4f) && Near(float(mid.z), -1));
-    CHECK(Near(float(top.x), -1) && Near(float(top.y), 2.4f));   // mouse y runs up from the bottom
-    // a scene in the sheet's plane, low and to the right: its part of the sheet, from the top left
-    world::Placed s;
-    s.app = 1, s.scene = 1, s.pose = math34::YawAt(0, 1, 0.5, 1.0, -1);
-    for (int k = 0; k < 3; ++k) s.lo[k] = -0.1f, s.hi[k] = 0.1f;
-    s.lo[2] = s.hi[2] = 0;
-    const avatar::Vec eye{0, 1.4, 0};
-    auto m = laserplan::Mask(g, eye, {s});
-    CHECK(m.size() == 1);
-    if (m.size() == 1) {
-        CHECK(m[0].x > 0.5f && m[0].x + m[0].w < 0.85f);
-        CHECK(m[0].y > 0.5f && m[0].y + m[0].h <= 1.0f);   // low on the sheet: far from its top
-        CHECK(m[0].w > 0.1f && m[0].h > 0.1f);
+// Where the ray from `from` to `at` crosses a pane, metres from its middle.
+static bool OnPane(const paneplan::Pane &p, const avatar::Vec &from, const avatar::Vec &at) {
+    const avatar::Vec d = at - from;
+    const double down = d.dot(p.out);
+    if (std::fabs(down) < 1e-9) return false;
+    const avatar::Vec q = from + d * ((p.centre - from).dot(p.out) / down) - p.centre;
+    return std::fabs(q.dot(p.right)) <= p.w / 2 && std::fabs(q.dot(p.up)) <= p.h / 2;
+}
+
+static void TestPanes() {
+    const avatar::Vec eye{0, 1.6, 0}, hand{0.25, 1.1, -0.2};
+    // a window turned 30 degrees, at twice its size: on its glass, over its bar and close button
+    world::Placed win;
+    win.app = 1, win.scene = 1, win.kind = FT_WINDOW, win.pose = math34::YawAt(M_PI / 6, 2, 0, 1.4, -1.2);
+    win.lo[0] = -0.3f, win.lo[1] = -0.2f, win.lo[2] = -0.2f, win.hi[0] = 0.3f, win.hi[1] = 0.2f, win.hi[2] = 0.2f;
+    auto at = [&](float x, float y, float z) { return paneplan::Point(win.pose, x, y, z); };
+    auto panes = paneplan::Plan({win}, {}, eye);
+    CHECK(panes.size() == 1 && panes[0].window);
+    if (panes.size() != 1) return;
+    const paneplan::Pane glass = panes[0];
+    CHECK(Near(float((at(0.1f, 0.1f, -0.2f) - glass.centre).dot(glass.out)), 0));   // in its plane
+    CHECK(glass.out.cross(glass.right).dot(glass.up) > 0.999);
+    for (chrome::Part part : {chrome::Part::Bar, chrome::Part::Close}) {
+        float c[3], h[3];
+        chrome::Box(win, part, c, h, true);
+        CHECK(OnPane(glass, hand, at(c[0], c[1], c[2])) && OnPane(glass, hand, at(c[0] - h[0], c[1] - h[1], c[2])));
     }
-    // a scene behind the eye covers the whole sheet; one off the sheet, none of it
-    world::Placed behind = s;
-    behind.pose = math34::YawAt(0, 1, 0, 1.4, 0.5);
-    m = laserplan::Mask(g, eye, {behind});
-    CHECK(m.size() == 1 && m[0].x == 0 && m[0].w == 1 && m[0].h == 1);
-    world::Placed off = s;
-    off.pose = math34::YawAt(0, 1, 5, 1.4, -1);
-    CHECK(laserplan::Mask(g, eye, {off}).empty());
+    // its corners and middle, read back from where SteamVR's mouse would say they are
+    const avatar::Vec low = paneplan::At(glass, 0, 0), high = paneplan::At(glass, glass.w, glass.h), mid = paneplan::At(glass, glass.w / 2, glass.h / 2);
+    CHECK((high - low).dot(glass.right) > 1.2 && (high - low).dot(glass.up) > 0.8 && (mid - glass.centre).norm() < 1e-9);
+    // a head moving leaves a window's pane where it is
+    CHECK(!paneplan::Stale(glass, paneplan::Plan({win}, {}, avatar::Vec{0.5, 1.2, 0.3})[0]));
+    // a volume's faces the viewer, and a hand's ray at any corner of it or its bar crosses it
+    world::Placed vol;
+    vol.app = 1, vol.scene = 2, vol.pose = math34::YawAt(0.3, 1, 0.6, 1.2, -1.4);
+    for (int k = 0; k < 3; ++k) vol.lo[k] = -0.2f, vol.hi[k] = 0.2f;
+    panes = paneplan::Plan({vol}, {}, eye);
+    CHECK(panes.size() == 1 && !panes[0].window);
+    if (panes.size() != 1) return;
+    CHECK(panes[0].out.dot((eye - panes[0].centre).unit()) > 0.999);
+    for (int c = 0; c < 8; ++c) CHECK(OnPane(panes[0], hand, paneplan::Point(vol.pose, c & 1 ? 0.2f : -0.2f, c & 2 ? 0.2f : -0.2f, c & 4 ? 0.2f : -0.2f)));
+    // ...still while the head sways, not once it's walked round
+    CHECK(!paneplan::Stale(panes[0], paneplan::Plan({vol}, {}, eye + avatar::Vec{0.05, 0.02, 0})[0]));
+    CHECK(paneplan::Stale(panes[0], paneplan::Plan({vol}, {}, eye + avatar::Vec{0.6, 0, 0})[0]));
+    // an eye inside it: none
+    CHECK(paneplan::Plan({vol}, {}, paneplan::Point(vol.pose, 0, 0, 0)).empty());
+    // an immersive space: one for each thing in it that takes input, and no more than the most
+    world::Placed space;
+    space.app = 1, space.scene = 3, space.kind = FT_IMMERSIVE;
+    for (int k = 0; k < 3; ++k) space.lo[k] = -50, space.hi[k] = 50;
+    std::vector<world::Target> things;
+    for (uint32_t i = 0; i < 40; ++i) {
+        things.push_back(Box(-2 - float(i), 100 + i));
+        things.back().scene = 3, things.back().input = i != 1;
+    }
+    CHECK(paneplan::Plan({space}, {things[0], things[1]}, eye).size() == 1);
+    panes = paneplan::Plan({space}, things, eye);
+    CHECK(panes.size() == paneplan::kCount && panes[0].entity == 100 && !panes[0].For(panes[1]));
 }
 
 int main() {
@@ -428,7 +457,7 @@ int main() {
     TestClippedToScene();
     TestMoveKeepsSize();
     TestGlassFollowsWindows();
-    TestLaserPlan();
+    TestPanes();
     if (failures) return std::printf("%d failed\n", failures), 1;
     std::printf("input-test: ok\n");
     return 0;

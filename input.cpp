@@ -147,6 +147,19 @@ bool Cast(const std::vector<world::Target> &targets, const std::vector<world::Pl
     return found;
 }
 
+namespace {
+
+// "ID app scene entity part", or "ID none".
+std::string Line(uint32_t id, bool found, const Hit &hit) {
+    char line[160];
+    if (!found) return std::snprintf(line, sizeof line, "%u none", id), line;
+    const char *part = hit.part == chrome::Part::Bar ? "bar" : hit.part == chrome::Part::Close ? "close" : hit.part == chrome::Part::Glass ? "glass" : "entity";
+    std::snprintf(line, sizeof line, "%u %llu %u %u %s", id, static_cast<unsigned long long>(hit.app), hit.scene, hit.entity, part);
+    return line;
+}
+
+}  // namespace
+
 Input::Hold Input::Press(const Hit &hit, bool found, uint32_t source) {
     Hold h;
     if (!found || !hit.input) return h;   // nothing, or something that only blocks: the press goes nowhere
@@ -237,6 +250,7 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
             }
         } else if (p.pressed && !down_[p.id]) {
             holds_[p.id] = Press(s.hit, s.found, p.source);
+            holds_[p.id].what = Line(p.id, s.found, s.hit);
         }
         if (!lit && s.found) lit = &s.hit, litFound = true;
     }
@@ -313,19 +327,15 @@ void Input::AddDraws(std::vector<world::Draw> &out) {
 
 std::string Input::Describe() const {
     std::string out;
+    for (const Seen &s : seen_) out += Line(s.id, s.found, s.hit) + (s.pressed ? " 1\n" : " 0\n");
+    return out;
+}
+
+std::string Input::Pressed() const {
+    std::string out;
     for (const Seen &s : seen_) {
-        char line[160];
-        if (!s.found) {
-            std::snprintf(line, sizeof line, "%u none %d\n", s.id, s.pressed ? 1 : 0);
-        } else {
-            const char *part = s.hit.part == chrome::Part::Bar     ? "bar"
-                               : s.hit.part == chrome::Part::Close ? "close"
-                               : s.hit.part == chrome::Part::Glass ? "glass"
-                                                                   : "entity";
-            std::snprintf(line, sizeof line, "%u %llu %u %u %s %d\n", s.id, static_cast<unsigned long long>(s.hit.app), s.hit.scene, s.hit.entity, part,
-                          s.pressed ? 1 : 0);
-        }
-        out += line;
+        const auto h = holds_.find(s.id);
+        if (s.pressed && h != holds_.end()) out += (out.empty() ? "" : "; ") + h->second.what;
     }
     return out;
 }

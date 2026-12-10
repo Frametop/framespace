@@ -9,6 +9,7 @@
 #include "handcut.h"
 #include "input.h"
 #include "laser.h"
+#include "panes.h"
 #include "volume.h"
 
 #include <signal.h>
@@ -98,7 +99,8 @@ int Run(const Ask &ask) {
         laser::Laser laser;
         handcut::Hands hands;
         std::vector<handcut::Hands::HandPoints> fingers;
-        vr::VROverlayHandle_t pointable = vr::k_ulOverlayHandleInvalid;
+        panes::Panes panes;
+        std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
         int draws = 0;
         double cpu0 = CpuSeconds();
@@ -130,16 +132,9 @@ int Run(const Ask &ask) {
             if (own.quit()) g_stop = 1;
             listener.Tick();
 
-            // pointing: SteamVR's laser on the sheet, the commands' rays, and index fingertips
-            mirror::Glass glass;
-            vr::VROverlayHandle_t overlay = vr::k_ulOverlayHandleInvalid;
-            const bool onSheet = show->Pointable(overlay, glass);
-            if (overlay != pointable) laser.Take(overlay), pointable = overlay;
-            if (onSheet) {
-                laser.Tick(glass, poses, now);
-                laser.Mask(glass, looking.between, laserplan::Reachable(world.Scenes(), world.Targets()));
-            }
-            std::vector<input::Pointer> rays = onSheet ? laser.Pointers() : std::vector<input::Pointer>();
+            // pointing: SteamVR's laser on the scenes' panes, the commands' rays, and index fingertips
+            laser.Tick(panes.shown(), poses, looking.between, now);
+            std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
             std::vector<input::Touch> tips = own.Touches();
             fingers.clear();
@@ -151,6 +146,11 @@ int Run(const Ask &ask) {
                 tips.push_back(t);
             }
             in.Tick(rays, tips);
+            // what each press was on, to tell a missed button from one that did nothing
+            std::string presses = in.Pressed();
+            if (presses != pressed && !presses.empty()) std::printf("pressed: %s\n", presses.c_str());
+            pressed = std::move(presses);
+            panes.Update(show->visible() ? paneplan::Plan(world.Scenes(), world.Targets(), looking.between) : std::vector<paneplan::Pane>(), now);
 
             show->Show(maker);
             if (valid && !show->drawing() && now - drawnAt >= kDrawNs && (world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose))) {
@@ -175,6 +175,7 @@ int Run(const Ask &ask) {
             // with nothing to show there is nothing to keep up with
             std::this_thread::sleep_until(tick + std::chrono::microseconds(world.Scenes().empty() && !listener.count() ? 100000 : 5555));
         }
+        panes.Free();
         show->Free(maker);
         in.Free();
         world.Clear();

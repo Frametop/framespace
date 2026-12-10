@@ -1,51 +1,70 @@
-// SteamVR's laser on the sheet (laser.h).
+// SteamVR's laser on the panes (laser.h).
 #include "laser.h"
 
+#include "../conf/vrdevices.h"
+
+#include <algorithm>
 #include <cmath>
 
 namespace laser {
 
 namespace {
 
-constexpr int64_t kGoneNs = 250'000'000;   // a device whose laser hasn't moved on the sheet this long, not pressing, has left it
-constexpr int64_t kHeldNs = 5'000'000'000;   // ...and one pressing, should its release never come
+constexpr int64_t kGoneNs = 2'000'000'000;   // a device whose laser hasn't moved on a pane this long has left it, if SteamVR never said so...
+constexpr int64_t kHeldNs = 30'000'000'000;  // ...and one pressing, should its release never come
+
+bool IsMouse(uint32_t dev) {
+    char type[64] = "";
+    vr::VRSystem()->GetStringTrackedDeviceProperty(dev, vr::Prop_ControllerType_String, type, sizeof type);
+    return ftdev::IsPointer(type);
+}
 
 }  // namespace
 
-void Laser::Take(vr::VROverlayHandle_t overlay) {
-    overlay_ = overlay;
-    if (overlay_ == vr::k_ulOverlayHandleInvalid) return;
-    vr::VROverlay()->SetOverlayInputMethod(overlay_, vr::VROverlayInputMethod_Mouse);
-    const vr::HmdVector2_t scale = {{1, 1}};
-    vr::VROverlay()->SetOverlayMouseScale(overlay_, &scale);
-}
-
-void Laser::Tick(const mirror::Glass &g, const vr::TrackedDevicePose_t *poses, int64_t nowNs) {
-    vr::VREvent_t ev;
-    while (overlay_ != vr::k_ulOverlayHandleInvalid && vr::VROverlay()->PollNextOverlayEvent(overlay_, &ev, sizeof ev)) {
-        const uint32_t dev = ev.trackedDeviceIndex;
-        if (dev >= vr::k_unMaxTrackedDeviceCount) continue;
-        const bool move = ev.eventType == vr::VREvent_MouseMove, down = ev.eventType == vr::VREvent_MouseButtonDown,
-                   up = ev.eventType == vr::VREvent_MouseButtonUp;
-        if (!move && !down && !up) continue;
-        const vr::TrackedDevicePose_t &p = poses[dev];
-        if (!p.bPoseIsValid) continue;
-        const auto &m = p.mDeviceToAbsoluteTracking.m;
-        const avatar::Vec at = laserplan::At(g, ev.data.mouse.x, ev.data.mouse.y);
-        const double d[3] = {at.x - m[0][3], at.y - m[1][3], at.z - m[2][3]};
-        Device &s = devices_[dev];
-        for (int k = 0; k < 3; ++k) s.dir[k] = float(m[0][k] * d[0] + m[1][k] * d[1] + m[2][k] * d[2]);   // into the device's space
-        s.lastNs = nowNs;
-        if (ev.data.mouse.button == vr::VRMouseButton_Left) {
-            if (down) s.pressed = true;
-            if (up) s.pressed = false;
+void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevicePose_t *poses, const avatar::Vec &eye, int64_t nowNs) {
+    for (auto &d : devices_) {
+        if (d.second.letGo) d.second.pressed = false;
+        d.second.letGo = d.second.wasDown = false;
+    }
+    for (const panes::Shown &pane : panes) {
+        vr::VREvent_t ev;
+        while (vr::VROverlay()->PollNextOverlayEvent(pane.overlay, &ev, sizeof ev)) {
+            if (ev.eventType == vr::VREvent_FocusLeave) {
+                // off this pane: a device pressing keeps its ray till it lets go
+                for (auto it = devices_.begin(); it != devices_.end();)
+                    it = it->second.on == pane.overlay && !it->second.pressed ? devices_.erase(it) : std::next(it);
+                continue;
+            }
+            const uint32_t dev = ev.trackedDeviceIndex;
+            const bool move = ev.eventType == vr::VREvent_MouseMove, down = ev.eventType == vr::VREvent_MouseButtonDown,
+                       up = ev.eventType == vr::VREvent_MouseButtonUp;
+            if ((!move && !down && !up) || dev >= vr::k_unMaxTrackedDeviceCount || !poses[dev].bPoseIsValid) continue;
+            auto found = devices_.find(dev);
+            if (found == devices_.end()) found = devices_.emplace(dev, Device()).first, found->second.mouse = IsMouse(dev);
+            Device &s = found->second;
+            s.lastNs = nowNs;
+            if (!s.pressed) {
+                // While it's pressed the ray stays as it was in the device: the laser is fixed to it,
+                // and the pane under it may be moving with the scene it's carrying.
+                const auto &m = poses[dev].mDeviceToAbsoluteTracking.m;
+                const avatar::Vec at = paneplan::At(pane.at, ev.data.mouse.x, ev.data.mouse.y);
+                const double d[3] = {at.x - m[0][3], at.y - m[1][3], at.z - m[2][3]};
+                for (int k = 0; k < 3; ++k) s.dir[k] = float(m[0][k] * d[0] + m[1][k] * d[1] + m[2][k] * d[2]);   // into the device's space
+                s.on = pane.overlay;
+            }
+            if (ev.data.mouse.button == vr::VRMouseButton_Left) {
+                if (down) s.pressed = s.wasDown = true, s.letGo = false;
+                if (up && s.wasDown) s.letGo = true;
+                else if (up) s.pressed = false;
+            }
         }
     }
     pointers_.clear();
     for (auto it = devices_.begin(); it != devices_.end();) {
         const Device &s = it->second;
         const vr::TrackedDevicePose_t &p = poses[it->first];
-        if (!p.bPoseIsValid || nowNs - s.lastNs > (s.pressed ? kHeldNs : kGoneNs)) {
+        const bool there = std::any_of(panes.begin(), panes.end(), [&](const panes::Shown &o) { return o.overlay == s.on; });
+        if (!there || !p.bPoseIsValid || nowNs - s.lastNs > (s.pressed ? kHeldNs : kGoneNs)) {
             it = devices_.erase(it);
             continue;
         }
@@ -56,29 +75,16 @@ void Laser::Tick(const mirror::Glass &g, const vr::TrackedDevicePose_t *poses, i
             ptr.origin[k] = m[k][3];
             ptr.dir[k] = m[k][0] * s.dir[0] + m[k][1] * s.dir[1] + m[k][2] * s.dir[2];   // follows the device as it turns
         }
+        if (s.mouse) {
+            // The 3D mouse's device is put just in front of what its cursor is on, on the line from
+            // the viewer: its ray starts back at them, so what stands out from a pane is met too.
+            const double off = std::sqrt(std::pow(eye.x - m[0][3], 2) + std::pow(eye.y - m[1][3], 2) + std::pow(eye.z - m[2][3], 2));
+            const double len = std::sqrt(double(ptr.dir[0]) * ptr.dir[0] + double(ptr.dir[1]) * ptr.dir[1] + double(ptr.dir[2]) * ptr.dir[2]);
+            for (int k = 0; k < 3 && len > 1e-9; ++k) ptr.origin[k] -= float(ptr.dir[k] / len * off);
+        }
         pointers_.push_back(ptr);
         ++it;
     }
-}
-
-void Laser::Mask(const mirror::Glass &g, const avatar::Vec &eye, const std::vector<world::Placed> &scenes) {
-    if (overlay_ == vr::k_ulOverlayHandleInvalid) return;
-    std::vector<laserplan::Rect> mask = laserplan::Mask(g, eye, scenes);
-    if (mask.empty()) mask.push_back(laserplan::Rect{0, 0, 0, 0});   // none: an empty mask would be the whole sheet
-    bool same = masked_ && mask.size() == mask_.size();
-    for (size_t i = 0; same && i < mask.size(); ++i)
-        same = std::fabs(mask[i].x - mask_[i].x) < 0.005f && std::fabs(mask[i].y - mask_[i].y) < 0.005f && std::fabs(mask[i].w - mask_[i].w) < 0.005f &&
-               std::fabs(mask[i].h - mask_[i].h) < 0.005f;
-    if (same) return;
-    std::vector<vr::VROverlayIntersectionMaskPrimitive_t> prims;
-    for (const laserplan::Rect &r : mask) {
-        vr::VROverlayIntersectionMaskPrimitive_t m{};
-        m.m_nPrimitiveType = vr::OverlayIntersectionPrimitiveType_Rectangle;
-        m.m_Primitive.m_Rectangle = {r.x, r.y, r.w, r.h};
-        prims.push_back(m);
-    }
-    vr::VROverlay()->SetOverlayIntersectionMask(overlay_, prims.data(), uint32_t(prims.size()));
-    mask_ = mask, masked_ = true;
 }
 
 }  // namespace laser
