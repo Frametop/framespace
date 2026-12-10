@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hello World (Vision Pro)
+GenericName=Apple's visionOS sample, in the shared space
+Comment=A Vision Pro app running on the Frame: the Earth in 3D, what orbits it, and the solar system
+Exec=@RUN@ HelloWorld
+Icon=applications-science
+Categories=Utility;
+X-Frametop-Menu=tools
+Keywords=vision pro;visionos;hello world;earth;globe;shared space;frametop;

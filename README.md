@@ -20,7 +20,7 @@ The trick that makes a flat overlay hold a 3D model was already in Frametop: ft-
 ## Running it
 
 ```
-screens/build/ft-space [--backend sheet|projection] [--demo] [--side PX] [--seconds S] [--status S] [--socket NAME] [--apps NAME]
+screens/build/ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME]
 screens/build/ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME]
 screens/build/ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
@@ -108,11 +108,11 @@ The projection backend takes no laser yet: point with the sheet backend (the def
 - **One pass for every app.** Every scene's meshes are drawn into one picture with one depth buffer (`meshgpu.h`), so volumes hide each other correctly and share one light. Materials are a fixed set, as in visionOS: physically based (base colour, metallic, roughness, emissive, normal map), unlit, see-through and cut-out. Apps never send shaders.
 - **One sheet.** The picture goes on one SteamVR overlay (`frametop.space`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet faces your head through the nearest scene and is as big as what both eyes see of every scene, and no bigger than they can see (`sheetplan.h`).
 - **Drawn only when something changed.** At most 45 times a second (half the displays' rate), and only when an app committed a change, a scene moved, or your head moved enough to move your eyes half a millimetre. A still head costs nothing. It goes by the head and not the eyes: the Frame's eye tracker moves each eye's place in the head by up to a millimetre at every sample, even with the head still.
-- **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21).
+- **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21). `--order N` puts it elsewhere, such as 23, over the panels.
 
 Limits that stay with SteamVR's overlays:
 
-- Overlays don't depth-test against each other, the home environment or the room. Between the shared space and a panel, sort order decides: a panel always covers it.
+- Overlays don't depth-test against each other, the home environment or the room. Between the shared space and a panel, sort order decides: a panel always covers it (or never does, with `--order 23`).
 - SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late. The projection backend, once a person has tried it, avoids that.
 - A VR game is exclusive. The shared space doesn't show inside one, the same as visionOS's Full Space.
 

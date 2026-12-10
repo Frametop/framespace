@@ -78,7 +78,7 @@ int Run(const Ask &ask) {
     maker.gbm = rendernode::Acquire("space");
     const int side = std::min(std::max(ask.side, 256), 2048);
     int status = maker.gbm && gpuctx::Open("space", maker.gbm, maker.egl, gpuctx::kDestroyImage, &maker.dpy, &ctx) && renderer.Init("space") &&
-                         show->Make(maker, side)
+                         show->Make(maker, side, std::min(std::max(ask.order, 0), 99))
                      ? 0
                      : 1;
     {

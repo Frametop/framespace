@@ -24,8 +24,9 @@ using sheetplan::Head;
 class Backend {
 public:
     virtual ~Backend() = default;
-    // Its overlays and buffers, each eye's picture `side` pixels square. False with a line on stderr.
-    virtual bool Make(const vroutput::Maker &maker, int side) = 0;
+    // Its overlays, at `order` among SteamVR's, and buffers, each eye's picture `side` pixels
+    // square. False with a line on stderr.
+    virtual bool Make(const vroutput::Maker &maker, int side, int order) = 0;
     virtual void Free(const vroutput::Maker &maker) = 0;
     // Draws `draws` for `head` into the next buffer. False when nothing was drawn (then it hides).
     virtual bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;

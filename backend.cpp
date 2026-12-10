@@ -16,7 +16,6 @@ namespace backend {
 
 namespace {
 
-constexpr int kOrder = 4;            // among the overlays: over a shared room's people (3), under the panels (5-21)
 using sheetplan::kNear;
 using sheetplan::kFar;
 using sheetplan::Pose;
@@ -89,9 +88,9 @@ namespace {
 
 class SheetBackend : public Backend {
 public:
-    bool Make(const vroutput::Maker &maker, int side) override {
+    bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
-        return sheet_.Make(maker, "frametop.space", "Frametop space", kOrder, side, side);
+        return sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side);
     }
     void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
 
@@ -126,7 +125,7 @@ private:
 
 class ProjectionBackend : public Backend {
 public:
-    bool Make(const vroutput::Maker &maker, int side) override {
+    bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
         for (int e = 0; e < 2; ++e) {
             const std::string key = "frametop.space.eye" + std::to_string(e);
@@ -134,7 +133,7 @@ public:
                 return std::fprintf(stderr, "%s: can't create the overlay %s (already running?)\n", maker.who, key.c_str()), false;
             const vr::VRTextureBounds_t half = {e ? 0.5f : 0.f, 0, e ? 1.f : 0.5f, 1};
             vr::VROverlay()->SetOverlayTextureBounds(overlay_[e], &half);
-            vr::VROverlay()->SetOverlaySortOrder(overlay_[e], kOrder);
+            vr::VROverlay()->SetOverlaySortOrder(overlay_[e], uint32_t(order));
         }
         glGenRenderbuffers(1, &depth_);
         glBindRenderbuffer(GL_RENDERBUFFER, depth_);
