@@ -161,17 +161,21 @@ final class ControlNode: Node {
         children[0].place(Alignment.center.place(children[0], CGSize(width: min(Double(s.width), Double(f.width)), height: min(Double(s.height), Double(f.height))), in: f))
     }
     package override func collect(_ c: Collector) {
-        c.layer(path: path, frame: frame, dz: 0, hover: tap != nil, control: styled) {
+        // a button with no face of its own gets an all but clear one, for the hover to light up,
+        // reaching a little past what's on it: easier to hit, and its words keep clear of its edges
+        let bare = fill == nil && tap != nil && styled == nil
+        let face = bare ? frame.insetBy(dx: -8, dy: -8) : frame
+        c.layer(path: path, frame: face, dz: 0, hover: tap != nil, control: styled) {
             let was = c.alpha
             if !enabled { c.alpha *= 0.4 }
             if let fill {
                 c.op(.shape(.capsule, frame, fill, line: 0))
-            } else if tap != nil, styled == nil {
-                c.op(.shape(.rounded(12), frame, RGBA(1, 1, 1, 0.03), line: 0))   // all but clear, for the hover to light up
+            } else if bare {
+                c.op(.shape(.rounded(12), face, RGBA(1, 1, 1, 0.03), line: 0))
             }
             children[0].collect(c)
             c.alpha = was
-            if let tap { c.tap(frame, [tap]) }
+            if let tap { c.tap(face, [tap]) }
         }
     }
 }

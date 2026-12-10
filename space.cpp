@@ -6,6 +6,7 @@
 #include "apps.h"
 #include "backend.h"
 #include "admin.h"
+#include "gputime.h"
 #include "handcut.h"
 #include "input.h"
 #include "laser.h"
@@ -32,6 +33,7 @@ using avatar::Vec;
 
 namespace {
 
+constexpr double kSharper = 2;            // pixels drawn for each SteamVR would have an app draw: it goes easy on the displays, and the sheet is resampled
 constexpr int64_t kDrawNs = 22'000'000;   // a picture at most at half the displays' rate: the headset has games to run
 
 volatile sig_atomic_t g_stop = 0;
@@ -92,6 +94,12 @@ int Run(const Ask &ask) {
         backend::Head head;
         for (int e = 0; e < 2 && status == 0; ++e)
             vr::VRSystem()->GetProjectionRaw(vr::EVREye(e), &head.raw[e][0], &head.raw[e][1], &head.raw[e][2], &head.raw[e][3]);
+        // as many pixels a tangent as SteamVR would have an app draw, and kSharper
+        uint32_t wide = 0, tall = 0;
+        if (status == 0) vr::VRSystem()->GetRecommendedRenderTargetSize(&wide, &tall);
+        if (wide && head.raw[0][1] > head.raw[0][0]) head.sharp = kSharper * wide / (head.raw[0][1] - head.raw[0][0]);
+        gputime::Timer gpu;
+        if (status == 0) gpu.Open(), std::printf("SteamVR draws %ux%u an eye; sharp at %.0f pixels a tangent\n", wide, tall, head.sharp);
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
         int64_t lastStatus = start, tickedAt = start, drawnAt = 0;
@@ -154,21 +162,24 @@ int Run(const Ask &ask) {
             panes.Update(show->visible() ? paneplan::Plan(world.Scenes(), world.Targets(), looking.between) : std::vector<paneplan::Pane>(), now);
 
             show->Show(maker);
+            gpu.Tick();
             if (valid && !show->drawing() && now - drawnAt >= kDrawNs && (world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose))) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
+                gpu.Begin();
                 if (show->Draw(head, list, renderer, maker)) ++draws;
+                gpu.End();
                 std::memcpy(drawnFor, pose, sizeof drawnFor);
                 drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
-                char text[200];
-                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s; %.1f draws/s; CPU %.1f%%", listener.count(), world.Scenes().size(),
-                              show->visible() ? "shown" : "hidden", draws / dt, 100 * (cpu1 - cpu0) / dt);
+                char text[240];
+                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw", listener.count(), world.Scenes().size(),
+                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take());
                 line = text;
                 if (ask.status > 0) std::printf("%s\n", text);
                 draws = 0, lastStatus = now, cpu0 = cpu1;

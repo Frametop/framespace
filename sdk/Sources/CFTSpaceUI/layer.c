@@ -88,6 +88,39 @@ cairo_t *ftui_layer_draw(ftui_layer *l) {
     return cr;
 }
 
+/* Clear pixels take the colour of the ink nearest along their row (and, on a row with none, the
+   row above or below), still clear: shown smaller or between pixels, ink mixes with them, and
+   black ones would darken its edges. */
+static void bleed(uint8_t *rgba, int w, int h) {
+    const size_t stride = (size_t)w * 4;
+    int first = -1;
+    for (int y = 0; y < h; ++y) {
+        uint8_t *row = rgba + (size_t)y * stride;
+        int ink = -1;
+        for (int x = 0; x < w; ++x) {
+            if (row[x * 4 + 3]) {
+                if (ink < 0)
+                    for (int back = 0; back < x; ++back) memcpy(row + back * 4, row + x * 4, 3);
+                ink = x;
+            } else if (ink >= 0) {
+                memcpy(row + x * 4, row + ink * 4, 3);
+            }
+        }
+        if (ink < 0 && first < 0) continue;
+        if (ink < 0) {
+            memcpy(row, row - stride, stride);
+            for (int x = 0; x < w; ++x) row[x * 4 + 3] = 0;
+        } else if (first < 0) {
+            first = y;
+            for (int up = 0; up < y; ++up) {
+                uint8_t *above = rgba + (size_t)up * stride;
+                memcpy(above, row, stride);
+                for (int x = 0; x < w; ++x) above[x * 4 + 3] = 0;
+            }
+        }
+    }
+}
+
 int ftui_layer_show(ftui_layer *l, cairo_t *cr) {
     cairo_destroy(cr);
     if (l->shown >= 0 && fts_commits(l->c) == l->shownAt) {
@@ -113,6 +146,7 @@ int ftui_layer_show(ftui_layer *l, cairo_t *cr) {
             out += 4;
         }
     }
+    bleed(l->rgba, l->pw, l->ph);
     const int next = l->shown == 0 ? 1 : 0;
     const uint32_t id = next ? (l->id | FTUI_ALT) : l->id;
     struct ft_material m;

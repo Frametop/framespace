@@ -34,7 +34,7 @@ public:
     void FreeMesh(uint32_t handle) override;
     void FreeTexture(uint32_t handle) override;
 
-    // Clears the framebuffer bound (colour to clear, depth) and draws `draws` for each eye:
+    // Clears the eyes' parts of the framebuffer bound (colour to clear, depth) and draws `draws` for each eye:
     // what's solid first, then what's see-through, farthest first.
     void Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const;
 
@@ -46,6 +46,8 @@ private:
     GLint uWorld_ = -1, uNormal_ = -1, uClip_ = -1, uEye_ = -1, uLight_ = -1, uBase_ = -1, uEmissive_ = -1, uPbr_ = -1, uLook_ = -1;
     GLint uGlow_ = -1, uSpot_ = -1, uScene_ = -1, uSceneLo_ = -1, uSceneHi_ = -1;
     GLint tBase_ = -1, tEmissive_ = -1, tNormal_ = -1, tMr_ = -1;
+    bool anyMips_ = false;   // makes mipmaps for a texture of any size
+    float aniso_ = 1;        // samples along the slant of a texture seen on one
     uint32_t next_ = 1;
     std::map<uint32_t, GpuMesh> meshes_;
     std::map<uint32_t, GLuint> textures_;

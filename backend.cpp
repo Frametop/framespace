@@ -54,27 +54,37 @@ viewmath::Mat4 Lens(const float raw[4]) {
     return m;
 }
 
-meshgpu::Eye EyeAt(const Pose &pose, const viewmath::Mat4 &clip, int x, int side) {
+meshgpu::Eye EyeAt(const Pose &pose, const viewmath::Mat4 &clip, int x, int w, int h) {
     meshgpu::Eye e;
     e.clip = clip;
     e.at[0] = pose.m[0][3], e.at[1] = pose.m[1][3], e.at[2] = pose.m[2][3];
-    e.x = x, e.y = 0, e.w = side, e.h = side;
+    e.x = x, e.y = 0, e.w = w, e.h = h;
     return e;
+}
+
+mirror::Glass GlassOf(const sheetplan::Plan &p) {
+    mirror::Glass g;
+    g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = p.width, g.height = p.height;
+    return g;
 }
 
 }  // namespace
 
-bool SheetView(const Head &head, const std::vector<world::Draw> &draws, int side, sheetplan::Plan &p, meshgpu::Eye eyes[2]) {
-    p = sheetplan::Place(head, draws);
-    if (!p.any) return false;
-    mirror::Glass g;
-    g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = g.height = p.side;
+bool Through(const Head &head, const sheetplan::Plan &p, sheetplan::Pixels px, meshgpu::Eye eyes[2]) {
+    const mirror::Glass g = GlassOf(p);
     for (int e = 0; e < 2; ++e) {
         const Pose at = sheetplan::EyePose(head, e);
-        eyes[e] = EyeAt(at, viewmath::Mat4(), e * side, side);
+        eyes[e] = EyeAt(at, viewmath::Mat4(), e * px.w, px.w, px.h);
         eyes[e].sees = mirror::Window(g, Col(at, 3), kNear, kFar, eyes[e].clip);
     }
     return eyes[0].sees || eyes[1].sees;
+}
+
+bool SheetView(const Head &head, const std::vector<world::Draw> &draws, int side, sheetplan::Plan &p, meshgpu::Eye eyes[2]) {
+    p = sheetplan::Place(head, draws);
+    if (!p.any) return false;
+    sheetplan::Square(p);
+    return Through(head, p, {side, side}, eyes);
 }
 
 void Light(float out[3]) {
@@ -86,11 +96,16 @@ namespace {
 
 // ---- the sheet ----
 
+constexpr int kSamples = 4;   // a pixel, for smooth edges
+
 class SheetBackend : public Backend {
 public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
-        if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side)) return false;
+        if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side, kSamples)) return false;
+        std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
+        // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
+        vr::VROverlay()->SetOverlayFlag(sheet_.handle(), vr::VROverlayFlags_IsPremultiplied, true);
         // It takes no laser (panes.h do), but the 3D mouse tests its ray against every overlay,
         // this one included: with a mouse scale this flat, SteamVR finds next to nothing to hit.
         const vr::HmdVector2_t flat = {{1, 0.0001f}};
@@ -100,26 +115,32 @@ public:
     void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
 
     bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
-        sheetplan::Plan p;
+        sheetplan::Plan p = sheetplan::Place(head, draws);
+        if (!p.any) return Hide(), false;
+        px_ = sheetplan::Fit(p, head.sharp, side_, px_);
         meshgpu::Eye eyes[2];
-        if (!SheetView(head, draws, side_, p, eyes)) return Hide(), false;
-        mirror::Glass g;
-        g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = g.height = p.side;
-        vroutput::Buffer &into = sheet_.Next(&g);
+        if (!Through(head, p, px_, eyes)) return Hide(), false;
+        const mirror::Glass g = GlassOf(p);
+        vroutput::Buffer &into = sheet_.Next(&g, px_.w, px_.h);
         float light[3];
         Light(light);
         r.Draw(draws, eyes, 2, light);
+        static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
+        if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
         vroutput::Fence(maker, into);
         return true;
     }
     bool Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
     void Hide() override { sheet_.Hide(); }
+    sheetplan::Pixels size() const override { return px_; }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
 
 private:
     sheet::Sheet sheet_;
     int side_ = 0;
+    sheetplan::Pixels px_;   // each eye's picture, as last drawn
+    PFNGLDISCARDFRAMEBUFFEREXTPROC discard_ = reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT"));
 };
 
 // ---- the projection layer ----
@@ -163,7 +184,7 @@ public:
             const Pose at = sheetplan::EyePose(head, e);
             eyeAt_[pick][e] = Vr(at);
             raw_[pick][e] = vr::VROverlayProjection_t{head.raw[e][0], head.raw[e][1], head.raw[e][2], head.raw[e][3]};
-            eyes[e] = EyeAt(at, viewmath::Mul(Lens(head.raw[e]), ViewOf(at)), e * side_, side_);
+            eyes[e] = EyeAt(at, viewmath::Mul(Lens(head.raw[e]), ViewOf(at)), e * side_, side_, side_);
         }
         glBindFramebuffer(GL_FRAMEBUFFER, out_[pick].fbo);
         float light[3];
@@ -191,6 +212,7 @@ public:
             for (auto o : overlay_) vr::VROverlay()->HideOverlay(o);
         visible_ = false;
     }
+    sheetplan::Pixels size() const override { return {side_, side_}; }
     bool drawing() const override { return drawing_ >= 0; }
     bool visible() const override { return visible_; }
 

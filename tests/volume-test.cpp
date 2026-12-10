@@ -83,7 +83,7 @@ static void sheets() {
     check("...through the box's middle", std::fabs(p.centre.z + 2) < 1e-6);
     // every corner of the box lands on the sheet for both eyes
     mirror::Glass g;
-    g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = g.height = p.side;
+    g.centre = p.centre, g.right = p.right, g.up = p.up, g.out = p.out, g.width = p.width, g.height = p.height;
     bool inside = true;
     for (int e = 0; e < 2; ++e) {
         viewmath::Mat4 clip;
@@ -95,21 +95,43 @@ static void sheets() {
         }
     }
     check("every corner is in both eyes' views", inside);
-    check("...and the sheet isn't much bigger than it", p.side < 1.3);
+    check("...and the sheet isn't much bigger than it", p.width < 0.6 && p.height < 1.4);
 
     world::Draw big = d;
     big.world = math34::YawAt(0, 2, 0, 0, -2);
-    check("twice the size, a sheet twice as big or so", sheetplan::Place(h, {big}).side > 1.8 * p.side - 0.1);
+    check("twice the size, a sheet twice as big or so", sheetplan::Place(h, {big}).width > 1.8 * p.width - 0.1);
 
     world::Draw wide = d;
     wide.world = math34::YawAt(0, 40, 0, -30, -2);
     const sheetplan::Plan clamped = sheetplan::Place(h, {wide});
-    check("one too big for the eyes, a sheet only as big as they see", clamped.any && clamped.side < 2 * 1.74 * 2 * sheetplan::kMargin + 0.2);
+    check("one too big for the eyes, a sheet only as big as they see", clamped.any && clamped.height < (1.74 + 1.16) * 2 * sheetplan::kMargin + 0.2);
 
     world::Draw behind = d;
     behind.world = math34::YawAt(0, 1, 0, 0, 3);
-    const sheetplan::Plan back = sheetplan::Place(h, {behind});
-    check("one behind the head, all the eyes see (nothing in front)", back.any && back.side > 3);
+    check("one behind the head is no sheet", !sheetplan::Place(h, {behind}).any);
+    const sheetplan::Plan both = sheetplan::Place(h, {d, behind});
+    check("...and makes none bigger", both.any && std::fabs(both.width - p.width) < 1e-9 && std::fabs(both.height - p.height) < 1e-9);
+    world::Draw beside = d;
+    beside.world = math34::YawAt(0, 1, 30, 0, -2);
+    check("...nor does one out of sight to the side", std::fabs(sheetplan::Place(h, {d, beside}).width - p.width) < 1e-9);
+    world::Draw around = d;   // a room's worth, the head inside it
+    around.world = math34::YawAt(0, 30, 0, -10, 0);
+    const sheetplan::Plan in = sheetplan::Place(h, {around});
+    check("one all round the head, all the eyes see", in.any && in.width / in.away > 2.8 && in.width / in.away < 4.2);
+
+    // how many pixels
+    sheetplan::Plan fit = p;
+    const sheetplan::Pixels px = sheetplan::Fit(fit, 900, 2048, {});
+    check("a sheet's pixels are whole steps", px.w % sheetplan::kStep == 0 && px.h % sheetplan::kStep == 0 && px.w > 0 && px.h > px.w);
+    check("...sharp, and square", std::fabs(px.w / fit.width - px.h / fit.height) < 1e-6 && std::fabs(px.w / fit.width * fit.away - 900) < 1e-6);
+    check("...and it grows to take them", fit.width >= p.width && fit.height >= p.height);
+    sheetplan::Plan wider = p;
+    wider.width -= 0.01, wider.height -= 0.01;
+    const sheetplan::Pixels same = sheetplan::Fit(wider, 900, 2048, {px.w + sheetplan::kStep, px.h});
+    check("a step too many stays", same.w == px.w + sheetplan::kStep && same.h == px.h);
+    sheetplan::Plan whole = in;
+    const sheetplan::Pixels most = sheetplan::Fit(whole, 900, 2048, {});
+    check("as much as the eyes see takes as many as there are", std::max(most.w, most.h) == 2048 && most.w <= 2048 && most.h <= 2048);
     check("nothing, no sheet", !sheetplan::Place(h, {}).any);
 
     // a head 1.6 m up facing -z, then nudged, stepped and turned

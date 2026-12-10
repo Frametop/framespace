@@ -60,7 +60,7 @@ int Snapshot(const Ask &ask) {
                     renderer.Draw(draws, eyes, 2, light);
                     if (canvas::Save(ask.out, canvas.Read(true), 2 * side, side)) {
                         status = 0;
-                        std::printf("wrote %s: %s, on a sheet %.2f m wide from %.2f m, %dx%d an eye\n", ask.out.c_str(), name.c_str(), plan.side,
+                        std::printf("wrote %s: %s, on a sheet %.2f m wide from %.2f m, %dx%d an eye\n", ask.out.c_str(), name.c_str(), plan.width,
                                     (mid - plan.centre).norm(), side, side);
                     } else {
                         std::fprintf(stderr, "space: can't write %s\n", ask.out.c_str());

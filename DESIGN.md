@@ -42,10 +42,13 @@
 
 The default backend draws everything onto **one world-locked sheet** placed at the head pose of each draw:
 
-- The sheet is a plane facing the head, through the nearest scene, sized to cover what both eyes see of every scene, and no larger than the field of view plus a margin.
+- The sheet is a plane facing the head, through the nearest scene, as big as what the eyes see of every scene (`sheetplan.h`). What is behind you or out of sight doesn't count, and one scene can't make the sheet larger than the field of view plus a margin.
 - Each eye's half is drawn as a view through that sheet from the eye's real position (`mirror::Window`, an off-axis frustum). Content has true depth in front of and behind it, the same trick as ft-avatars' mirror.
 - One depth buffer serves all scenes, so apps hide each other correctly.
 - SteamVR reprojects the sheet as a plane, exactly as it would a projection layer, so a late draw under a turning head stays put.
+- Its picture is as many pixels as that size takes: twice what SteamVR would have an app draw for the same patch of view (what it asks for goes easy on the displays), in steps of 128, at most `--side`. The buffers stay at `--side`; a smaller picture fills a corner of one, and the overlay's texture bounds follow it. SteamVR cuts the bounds in half for the two eyes, so the eyes' pictures sit side by side with nothing between.
+- Edges are smoothed with 4 samples a pixel, kept in the GPU's tile memory (`EXT_multisampled_render_to_texture`, `avatar/view/sheet.cpp`). The overlay counts as premultiplied, or smoothed edges would have dark rims. Textures get mipmaps and anisotropic filtering, so text doesn't crawl as the head moves.
+- On the Frame (2026-12-10) Hello World's window takes 1280x896 an eye and about 1.6 ms of GPU a picture, 1.1 without the smoothing. `--status` prints both.
 - It sorts at 4: under Frametop's panels, over ft-avatars' people and mirror.
 
 `--backend projection` uses two projection overlays instead, one per eye with its half of the texture, at the eye's own raw tangents. It's opt-in until a person confirms it stays aligned.
@@ -87,7 +90,13 @@ Apps are built in the SDK container (`space/sdk/Containerfile`), on the same Fed
 - **Hands, direct:** an index fingertip (the hand tracker's landmark 8, as the cameras saw it) that comes within 4 mm of an input target touches it, and lets go 2 cm out. Moving while touching drags.
 - **Commands:** `point` and `touch` give rays and fingertips by hand, for tests and headless runs.
 
-`input.h` finds what each ray meets first (an input target's collision box, or a scene's bar or close button) and lights up what the first ray is on: the entity's hover highlight, or ft-space's own parts. Apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never a ray or where you look. Where a ray lands on a volume or in an immersive space, ft-space draws a dot, since SteamVR's would be at the pane's depth; on a window SteamVR's shows. A press let go near where it was pressed taps; past 1 cm, or for a ray 1.4 degrees (a hand turns as it presses), it drags, beginning where it was pressed. The SDK takes a drag nothing wanted for the tap it was meant as when it's let go still on what it pressed, so a button needs no steadier a hand than that. An event's `local` is in the entity's space, `point` in the scene's, and a drag's `translation` is how far it moved in the scene's space. A drag's `local` and `point` stay in the entity and scene as they stood at its press, to its end. Open: a ray's drag follows a sphere at the press distance rather than the target's plane, so a view seen at an angle moves less than the laser's point on it (about a fifth at 60 degrees). A ray that goes mid-drag ends the drag where it was, and taps nothing.
+`input.h` finds what each ray meets first (`pick.h`): an input target, or a scene's bar or close button. A target is hit as the shape its app gave it (box, ball, capsule, or a mesh's own triangles), so a ray past a globe's edge misses it. A ray that just misses a button takes the nearest one within 1.1 degrees or 3.5 cm, whichever is less, and one already on a button holds on a little longer. Off something else that takes presses it reaches half as far.
+
+What a ray is on reacts without its app (`glow.h`): a glow round the pointer and a slight lift, eased in and out, and a dip and a brighter glow from the moment of the press until it's let go. The app hears `PRESS` and `RELEASE`, which is how a SwiftUI `ButtonStyle` sees `isPressed`.
+
+Besides those, apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never a ray or where you look.
+
+Where a ray lands on a volume or in an immersive space, ft-space draws a dot, since SteamVR's would be at the pane's depth; on a window SteamVR's shows. A press let go near where it was pressed taps; past 1 cm, or for a ray 1.4 degrees (a hand turns as it presses), it drags, beginning where it was pressed. The SDK takes a drag nothing wanted for the tap it was meant as when it's let go still on what it pressed, so a button needs no steadier a hand than that. An event's `local` is in the entity's space, `point` in the scene's, and a drag's `translation` is how far it moved in the scene's space. A drag's `local` and `point` stay in the entity and scene as they stood at its press, to its end. Open: a ray's drag follows a sphere at the press distance rather than the target's plane, so a view seen at an angle moves less than the laser's point on it (about a fifth at 60 degrees). A ray that goes mid-drag ends the drag where it was, and taps nothing.
 
 Every scene has a grab bar under it, drawn by ft-space (`chrome.h`): press it and move to carry the scene. The point pressed stays under the ray at the distance it was pressed, and the scene turns about +y to face where the ray comes from; the app hears `PLACED`. The round button beside the bar closes the scene (`CLOSED`) when a press is let go on it.
 

@@ -106,7 +106,7 @@ Pointing with the projection backend hasn't been tried: use the sheet (the defau
 ## How it draws
 
 - **One pass for every app.** Every scene's meshes are drawn into one picture with one depth buffer (`meshgpu.h`), so volumes hide each other correctly and share one light. Materials are a fixed set, as in visionOS: physically based (base colour, metallic, roughness, emissive, normal map), unlit, see-through and cut-out. Apps never send shaders.
-- **One sheet.** The picture goes on one SteamVR overlay (`frametop.space`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet faces your head through the nearest scene and is as big as what both eyes see of every scene, and no bigger than they can see (`sheetplan.h`).
+- **One sheet.** The picture goes on one SteamVR overlay (`frametop.space`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet faces your head through the nearest scene in sight and is as big as what the eyes see of every scene, and so is its picture (`sheetplan.h`).
 - **Drawn only when something changed.** At most 45 times a second (half the displays' rate), and only when an app committed a change, a scene moved, or your head moved enough to move your eyes half a millimetre. A still head costs nothing. It goes by the head and not the eyes: the Frame's eye tracker moves each eye's place in the head by up to a millimetre at every sample, even with the head still.
 - **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21). `--order N` puts it elsewhere, such as 23, over the panels.
 

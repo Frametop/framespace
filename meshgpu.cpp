@@ -35,7 +35,7 @@ void main() {
 }
 )";
 
-// uPbr: metallic, roughness, normal scale, cut-off. uLook: unlit, mask, opacity. uGlow: hover, press,
+// uPbr: metallic, roughness, normal scale, cut-off. uLook: unlit, mask, opacity, see-through. uGlow: hover, press,
 // the light's reach; uSpot its middle (world::Draw).
 const char *kFragment = R"(
 #extension GL_OES_standard_derivatives : enable
@@ -51,7 +51,7 @@ uniform vec3 uLight;
 uniform vec4 uBase;
 uniform vec3 uEmissive;
 uniform vec4 uPbr;
-uniform vec3 uLook;
+uniform vec4 uLook;
 uniform vec3 uGlow;
 uniform vec3 uSpot;
 uniform sampler2D tBase;
@@ -65,7 +65,7 @@ void main() {
     if (any(lessThan(vScene, uSceneLo)) || any(greaterThan(vScene, uSceneHi))) discard;
     vec4 bt = texture2D(tBase, vUv);
     vec4 base = uBase * vec4(lin(bt.rgb), bt.a);
-    float alpha = base.a * uLook.z;
+    float alpha = uLook.w > 0.5 ? base.a * uLook.z : 1.0;   // what's solid is solid, whatever its picture's alpha
     if (uLook.y > 0.5 && base.a < uPbr.w) discard;
     vec3 emissive = uEmissive * lin(texture2D(tEmissive, vUv).rgb);
     vec3 colour;
@@ -112,7 +112,7 @@ void main() {
         vec3 from = (vPos - uSpot) / uGlow.z;
         float spot = exp(-dot(from, from));
         float rim = uLook.x > 0.5 ? 0.0 : pow(1.0 - max(dot(normalize(vNrm), normalize(uEye - vPos)), 0.0), 2.0);
-        float glow = uGlow.x * (0.05 + 0.16 * spot + 0.12 * rim) + uGlow.y * (0.06 + 0.14 * spot);
+        float glow = uGlow.x * (0.07 + 0.30 * spot + 0.12 * rim) + uGlow.y * (0.06 + 0.14 * spot);
         colour = colour * (1.0 + 1.2 * glow) + vec3(glow);
         alpha += (1.0 - alpha) * glow * min(alpha * 24.0, 1.0);
     }
@@ -156,6 +156,8 @@ bool Renderer::Init(const char *who) {
     const char *ext = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
     if (!ext || !std::strstr(ext, "GL_OES_element_index_uint"))
         return std::fprintf(stderr, "%s: the GPU has no GL_OES_element_index_uint\n", who), false;
+    anyMips_ = std::strstr(ext, "GL_OES_texture_npot") != nullptr;
+    if (std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso_), aniso_ = std::min(aniso_, 4.f);
     const GLuint vs = Compile(GL_VERTEX_SHADER, kVertex, who), fs = Compile(GL_FRAGMENT_SHADER, kFragment, who);
     if (!vs || !fs) return false;
     prog_ = glCreateProgram();
@@ -215,10 +217,12 @@ uint32_t Renderer::Texture(const world::TextureData &t) {
     glBindTexture(GL_TEXTURE_2D, id);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t.width, t.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.data());
-    // GLES 2 mips and repeats only a power-of-two texture
-    const bool pot = PowerOfTwo(t.width) && PowerOfTwo(t.height);
-    if (pot) glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, pot ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    // Smaller copies for seeing it from further off, or text crawls as the head moves. GLES 2 makes
+    // them only for a power-of-two texture; a newer GPU's for any. Only a power-of-two one repeats.
+    const bool pot = PowerOfTwo(t.width) && PowerOfTwo(t.height), mips = pot || anyMips_;
+    if (mips) glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    if (mips && aniso_ > 1) glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso_);   // sharp on a slant too
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, pot ? GL_REPEAT : GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, pot ? GL_REPEAT : GL_CLAMP_TO_EDGE);
@@ -246,13 +250,20 @@ void Renderer::FreeTexture(uint32_t handle) {
 
 void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const {
     glClearColor(0, 0, 0, 0);
-    glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE);
+    // clear what's drawn to and a little round it (a sheet's picture is sampled to its edge)
+    int x0 = eyes[0].x, y0 = eyes[0].y, x1 = x0 + eyes[0].w, y1 = y0 + eyes[0].h;
+    for (int e = 1; e < count; ++e) {
+        x0 = std::min(x0, eyes[e].x), x1 = std::max(x1, eyes[e].x + eyes[e].w);
+        y0 = std::min(y0, eyes[e].y), y1 = std::max(y1, eyes[e].y + eyes[e].h);
+    }
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glUseProgram(prog_);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
-    glEnable(GL_SCISSOR_TEST);   // what reaches past one eye's half stays out of the other's
+    // (scissored, so what reaches past one eye's half stays out of the other's)
     glUniform1i(tBase_, 0), glUniform1i(tEmissive_, 1), glUniform1i(tNormal_, 2), glUniform1i(tMr_, 3);
     glUniform3fv(uLight_, 1, light);
     for (GLuint a = 0; a < 3; ++a) glEnableVertexAttribArray(a);
@@ -329,7 +340,7 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
             glUniform4fv(uBase_, 1, m.m.base);
             glUniform3fv(uEmissive_, 1, m.m.emissive);
             glUniform4f(uPbr_, m.m.metallic, m.m.roughness, m.normal ? m.m.normal_scale : 0.f, m.m.cutoff);
-            glUniform3f(uLook_, (m.m.flags & FT_MAT_UNLIT) ? 1.f : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, d.opacity);
+            glUniform4f(uLook_, (m.m.flags & FT_MAT_UNLIT) ? 1.f : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, d.opacity, it.blend ? 1.f : 0.f);
             glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, tex(m.base, white_));
             glActiveTexture(GL_TEXTURE1), glBindTexture(GL_TEXTURE_2D, tex(m.emissive, white_));
             glActiveTexture(GL_TEXTURE2), glBindTexture(GL_TEXTURE_2D, tex(m.normal, flat_));
