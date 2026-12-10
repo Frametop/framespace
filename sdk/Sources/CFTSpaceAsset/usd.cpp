@@ -132,6 +132,7 @@ uint8_t Channel(const uint8_t *px, tyn::RenderTexture::Channel c) {
 struct Component {
     bool input = false, collides = false;
     float half[3] = {};
+    uint32_t shape = 0;
 };
 
 std::string Token(const tn::UsdPrim &p, const char *name) {
@@ -161,8 +162,8 @@ std::map<std::string, Component> Components(const tn::Stage &stage) {
             const float r = Number(shape, "radius");
             float extent[3] = {};
             if (const tn::Value *v = shape.GetPropertyValue("extent")) v->to_float3(extent);
-            if (kind == "Sphere") c.half[0] = c.half[1] = c.half[2] = r;
-            else if (kind == "Capsule") c.half[0] = c.half[2] = r, c.half[1] = Number(shape, "height") / 2;
+            if (kind == "Sphere") c.half[0] = c.half[1] = c.half[2] = r, c.shape = FT_IN_ROUND;
+            else if (kind == "Capsule") c.half[0] = c.half[2] = r, c.half[1] = std::max(Number(shape, "height") / 2, r), c.shape = FT_IN_CAPSULE;
             else for (int k = 0; k < 3; ++k) c.half[k] = extent[k] / 2;
             c.collides = c.half[0] > 0 && c.half[1] > 0 && c.half[2] > 0;
         }
@@ -270,7 +271,7 @@ private:
         for (int r = 0; r < 3; ++r)
             for (int c = 0; c < 4; ++c) n.m[r * 4 + c] = sn.local_transform.m[c * 4 + r];   // USD's row vectors
         if (const auto c = components_.find(sn.prim_path); c != components_.end()) {
-            n.input = c->second.input, n.collides = c->second.collides;
+            n.input = c->second.input, n.collides = c->second.collides, n.shape = c->second.shape;
             for (int k = 0; k < 3; ++k) n.lo[k] = -c->second.half[k], n.hi[k] = c->second.half[k];
         }
         if (sn.type == tyn::NodeType::Mesh && sn.data_id >= 0 && size_t(sn.data_id) < s_.meshes.size()) {

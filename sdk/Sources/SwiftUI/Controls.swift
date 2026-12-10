@@ -90,8 +90,8 @@ public struct Button<Label: View>: View, PrimitiveView {
         switch env.buttonStyle {
         case .custom(let make):
             let label = self.label
-            let config = ButtonStyleConfiguration(label: .init(make: { $0.build(label, "l") }), isPressed: false, role: role)
-            return ControlNode(face: ctx.build(make(config), "s"), fill: nil, pad: EdgeInsets(), tap: env.enabled ? tap : nil, enabled: env.enabled)
+            let config = ButtonStyleConfiguration(label: .init(make: { $0.build(label, "l") }), isPressed: ctx.window.isPressed(ctx.path), role: role)
+            return ControlNode(face: ctx.build(make(config), "s"), fill: nil, pad: EdgeInsets(), tap: env.enabled ? tap : nil, enabled: env.enabled, styled: ctx.path)
         case .plain, .borderless:
             inner.env.foreground = env.foreground ?? RGBA(1, 1, 1)   // visionOS's borderless buttons are white too
             return ControlNode(face: inner.build(label, "l"), fill: nil, pad: EdgeInsets(), tap: env.enabled ? tap : nil, enabled: env.enabled)
@@ -142,7 +142,9 @@ final class ControlNode: Node {
     let pad: EdgeInsets
     let tap: _AnyGesture?
     let enabled: Bool
-    init(face: Node, fill: RGBA?, pad: EdgeInsets, tap: _AnyGesture?, enabled: Bool) {
+    let styled: String?   // drawn whole by a style of the app's own, for the button at this path
+    init(face: Node, fill: RGBA?, pad: EdgeInsets, tap: _AnyGesture?, enabled: Bool, styled: String? = nil) {
+        self.styled = styled
         self.fill = fill
         self.pad = pad
         self.tap = tap
@@ -159,10 +161,14 @@ final class ControlNode: Node {
         children[0].place(Alignment.center.place(children[0], CGSize(width: min(Double(s.width), Double(f.width)), height: min(Double(s.height), Double(f.height))), in: f))
     }
     package override func collect(_ c: Collector) {
-        c.layer(path: path, frame: frame, dz: 0, hover: tap != nil) {
+        c.layer(path: path, frame: frame, dz: 0, hover: tap != nil, control: styled) {
             let was = c.alpha
             if !enabled { c.alpha *= 0.4 }
-            if let fill { c.op(.shape(.capsule, frame, fill, line: 0)) }
+            if let fill {
+                c.op(.shape(.capsule, frame, fill, line: 0))
+            } else if tap != nil, styled == nil {
+                c.op(.shape(.rounded(12), frame, RGBA(1, 1, 1, 0.03), line: 0))   // all but clear, for the hover to light up
+            }
             children[0].collect(c)
             c.alpha = was
             if let tap { c.tap(frame, [tap]) }

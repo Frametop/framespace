@@ -30,6 +30,8 @@ static int failures = 0;
         if (!(c)) std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c), ++failures; \
     } while (0)
 
+constexpr double kTick = 10;   // seconds: long enough for what lights up to be all the way there
+
 static bool Near(float a, float b, float tol = 1e-3f) { return std::fabs(a - b) < tol; }
 
 struct CountingGpu : world::Gpu {
@@ -103,24 +105,32 @@ struct Rig {
         while (fts_next(c, &msg, 20) == 1) out.push_back(msg);
         return out;
     }
+    int presses = 0, releases = 0;   // counted, and kept out of Events
+    std::vector<world::Draw> Lit() {
+        std::vector<world::Draw> out = w.Draws();
+        in.AddDraws(out);
+        return out;
+    }
     std::vector<ft_ev_event> Events() {
         std::vector<ft_ev_event> out;
         for (const fts_message &m : Heard())
-            if (m.type == FT_EV_EVENT) out.push_back(m.u.event);
+            if (m.type == FT_EV_EVENT && m.u.event.kind == FT_PRESS) ++presses;
+            else if (m.type == FT_EV_EVENT && m.u.event.kind == FT_RELEASE) ++releases;
+            else if (m.type == FT_EV_EVENT) out.push_back(m.u.event);
         return out;
     }
     void Ray(uint32_t id, float ox, float oy, float oz, float dx, float dy, float dz, bool pressed) {
         input::Pointer p;
         p.id = id, p.pressed = pressed;
         p.origin[0] = ox, p.origin[1] = oy, p.origin[2] = oz, p.dir[0] = dx, p.dir[1] = dy, p.dir[2] = dz;
-        in.Tick({p}, {});
+        in.Tick({p}, {}, kTick);
     }
     void Tip(uint32_t id, float x, float y, float z) {
         input::Touch t;
         t.id = id, t.tip[0] = x, t.tip[1] = y, t.tip[2] = z;
-        in.Tick({}, {t});
+        in.Tick({}, {t}, kTick);
     }
-    void Nothing() { in.Tick({}, {}); }
+    void Nothing() { in.Tick({}, {}, kTick); }
 };
 
 static world::Target Box(float z, uint32_t entity) {
@@ -133,40 +143,138 @@ static world::Target Box(float z, uint32_t entity) {
 
 static void TestCast() {
     const float o[3] = {0, 1.4f, 0}, ahead[3] = {0, 0, -2};   // not unit: Cast makes it so
-    input::Hit hit;
+    pick::Hit hit;
     // the nearer of two boxes, whichever comes first in the list
-    CHECK(input::Cast({Box(-2, 1), Box(-1, 2)}, {}, o, ahead, hit));
+    CHECK(pick::Cast({Box(-2, 1), Box(-1, 2)}, {}, o, ahead, hit));
     CHECK(hit.entity == 2 && Near(hit.t, 0.9f) && Near(hit.point[2], -0.9f));
     const float aside[3] = {1, 0, 0}, none[3] = {0, 0, 0};
-    CHECK(!input::Cast({Box(-1, 1)}, {}, o, aside, hit));
-    CHECK(!input::Cast({Box(-1, 1)}, {}, o, none, hit));
+    CHECK(!pick::Cast({Box(-1, 1)}, {}, o, aside, hit));
+    CHECK(!pick::Cast({Box(-1, 1)}, {}, o, none, hit));
     // a scene's bar, in front of its content
     world::Placed s;
     s.app = 1, s.scene = 1, s.pose = math34::YawAt(0, 1, 0, 1.4, -1.2);
     s.lo[0] = -0.3f, s.lo[1] = -0.2f, s.lo[2] = -0.3f, s.hi[0] = 0.3f, s.hi[1] = 0.2f, s.hi[2] = 0.3f;
     const float barFrom[3] = {0, 1.4f - 0.24f, 0};
-    CHECK(input::Cast({Box(-1.2f, 1)}, {s}, barFrom, ahead, hit));
+    CHECK(pick::Cast({Box(-1.2f, 1)}, {s}, barFrom, ahead, hit));
     CHECK(hit.part == chrome::Part::Bar && hit.entity == 0 && hit.input);
     const float closeFrom[3] = {-0.14f, 1.4f - 0.24f, 0};
-    CHECK(input::Cast({}, {s}, closeFrom, ahead, hit) && hit.part == chrome::Part::Close);
+    CHECK(pick::Cast({}, {s}, closeFrom, ahead, hit) && hit.part == chrome::Part::Close);
     // a window's glass stops a ray and takes nothing; what stands in front of it is hit first
     world::Placed win = s;
     win.kind = FT_WINDOW;
-    CHECK(input::Cast({}, {win}, o, ahead, hit) && hit.part == chrome::Part::Glass && !hit.input && !hit.hover && Near(hit.t, 1.5f, 0.002f));
-    CHECK(input::Cast({}, {s}, o, ahead, hit) == false);   // a volume has no glass
-    CHECK(input::Cast({Box(-1.4f, 3)}, {win}, o, ahead, hit) && hit.entity == 3);
+    CHECK(pick::Cast({}, {win}, o, ahead, hit) && hit.part == chrome::Part::Glass && !hit.input && !hit.button() && Near(hit.t, 1.5f, 0.002f));
+    CHECK(pick::Cast({}, {s}, o, ahead, hit) == false);   // a volume has no glass
+    CHECK(pick::Cast({Box(-1.4f, 3)}, {win}, o, ahead, hit) && hit.entity == 3);
     float lo[3], hi[3];
     chrome::Reach(s, lo, hi);
     CHECK(lo[1] < -0.2f - 0.04f && Near(hi[1], 0.2f) && hi[2] >= 0.3f);
 }
 
+// Everything is hit as its own shape, not its box.
+static void TestShapes() {
+    pick::Hit hit;
+    const float ahead[3] = {0, 0, -1}, mid[3] = {0, 1.4f, 0}, corner[3] = {0.08f, 1.48f, 0}, top[3] = {0, 1.49f, 0}, side[3] = {0.09f, 1.45f, 0};
+    world::Target ball = Box(-1, 1);
+    CHECK(pick::Cast({ball}, {}, corner, ahead, hit));
+    ball.shape = FT_IN_ROUND;
+    CHECK(!pick::Cast({ball}, {}, corner, ahead, hit));
+    CHECK(pick::Cast({ball}, {}, mid, ahead, hit) && Near(hit.t, 0.9f));
+    CHECK(pick::Cast({ball}, {}, top, ahead, hit) && Near(hit.t, 1 - std::sqrt(0.1f * 0.1f - 0.09f * 0.09f)));
+    const float inside[3] = {0, 1.4f, -1.02f}, behind[3] = {0, 1.4f, -1.5f};
+    CHECK(pick::Cast({ball}, {}, inside, ahead, hit) && Near(hit.t, 0));
+    CHECK(!pick::Cast({ball}, {}, behind, ahead, hit));
+    CHECK(Near(pick::Outside(ball, inside), -0.08f));
+    // a capsule twice as tall as it's wide: round at its ends, straight at its sides
+    world::Target tube = Box(-1, 2);
+    tube.half[1] = 0.2f, tube.shape = FT_IN_CAPSULE;
+    CHECK(pick::Cast({tube}, {}, side, ahead, hit) && Near(hit.t, 1 - std::sqrt(0.1f * 0.1f - 0.09f * 0.09f)));
+    const float end[3] = {0.08f, 1.59f, 0}, over[3] = {0, 1.59f, 0}, down[3] = {0, -1, 0}, above[3] = {0, 2, -1};
+    CHECK(!pick::Cast({tube}, {}, end, ahead, hit) && pick::Cast({tube}, {}, over, ahead, hit));
+    CHECK(pick::Cast({tube}, {}, above, down, hit) && Near(hit.t, 0.4f));
+    // one triangle of a mesh, the top left half of its box
+    world::Target tri = Box(-1, 3);
+    auto mesh = std::make_shared<world::HitMesh>();
+    mesh->pos = {-0.1f, -0.1f, 0, -0.1f, 0.1f, 0, 0.1f, 0.1f, 0}, mesh->idx = {0, 1, 2};
+    tri.mesh = mesh, tri.shape = FT_IN_MESH;
+    const float in[3] = {-0.05f, 1.45f, 0}, out[3] = {0.05f, 1.35f, 0};
+    CHECK(pick::Cast({tri}, {}, in, ahead, hit) && Near(hit.t, 1) && !pick::Cast({tri}, {}, out, ahead, hit));
+}
+
+// A ray that just misses a button is helped onto it, and one that's on it isn't moved.
+static void TestAim() {
+    pick::Hit hit;
+    const float ahead[3] = {0, 0, -1};
+    world::Target button = Box(-1, 1);
+    button.lights = 1;
+    auto from = [&](float x, const pick::Hit *kept, std::vector<world::Target> all) {
+        const float o[3] = {x, 1.4f, 0};
+        return pick::Aim(all, {}, o, ahead, kept, hit);
+    };
+    CHECK(from(0.09f, nullptr, {button}) && Near(hit.point[0], 0.09f) && Near(hit.off[0], 0));
+    CHECK(from(0.11f, nullptr, {button}) && hit.entity == 1 && hit.point[0] < 0.1f && Near(hit.off[0], hit.point[0] - 0.11f, 1e-4f));
+    const pick::Hit on = hit;
+    CHECK(!from(0.123f, nullptr, {button}) && from(0.123f, &on, {button}));   // kept a little further than it's taken
+    CHECK(!from(0.15f, &on, {button}));
+    // something in the way stops it; what it lies on doesn't; what doesn't light up isn't helped onto
+    world::Target wall = Box(-0.5f, 2);
+    wall.input = false, wall.half[0] = 1;
+    CHECK(from(0.11f, nullptr, {button, wall}) && hit.entity == 2);
+    wall.world = math34::YawAt(0, 1, 0, 1.4, -1.0);
+    CHECK(from(0.11f, nullptr, {button, wall}) && hit.entity == 1);
+    button.lights = 0;
+    CHECK(!from(0.11f, nullptr, {button}));
+    // the nearer of two
+    world::Target a = Box(-1, 5), b = Box(-1, 6);
+    a.lights = 5, b.lights = 6, b.world = math34::YawAt(0, 1, 0.22, 1.4, -1);
+    CHECK(from(0.108f, nullptr, {b, a}) && hit.entity == 5 && from(0.112f, nullptr, {a, b}) && hit.entity == 6);
+    CHECK(from(0.112f, &on, {a, b}) && hit.entity == 6);
+    // a press on one helped onto is a tap, not a drag begun by the help
+    Rig r;
+    const float off = 0.1f + 0.018f;
+    r.Ray(1, off, 1.4f, 0, 0, 0, -1, false);
+    CHECK(r.in.Describe() == "1 1 1 10 entity 0\n" && Near(r.Lit()[0].hover, 1));
+    r.Ray(1, off, 1.4f, 0, 0, 0, -1, true);
+    r.Ray(1, off, 1.4f, 0, 0, 0, -1, false);
+    auto ev = r.Events();
+    CHECK(ev.size() == 1 && ev[0].kind == FT_TAP && ev[0].local[0] < 0.1f);
+}
+
+// What's pointed at lights up over a few frames, grows, and dips when it's pressed.
+static void TestGlow() {
+    Rig r;
+    input::Pointer p;
+    p.id = 1, p.origin[1] = 1.4f;
+    r.in.Tick({p}, {}, 0.02);
+    const float first = r.Lit()[0].hover;
+    CHECK(first > 0.05f && first < 0.6f);
+    uint64_t was = r.in.version();
+    r.in.Tick({p}, {}, 0.02);
+    CHECK(r.Lit()[0].hover > first && r.in.version() != was);
+    for (int i = 0; i < 100; ++i) r.in.Tick({p}, {}, 0.02);
+    was = r.in.version();
+    r.in.Tick({p}, {}, 0.02);
+    CHECK(r.in.version() == was);   // all the way: nothing more to draw
+    const float rest = r.w.Draws()[0].world.m[0], lit = r.Lit()[0].world.m[0];
+    CHECK(lit > rest && Near(lit, 1.025f) && Near(r.Lit()[0].world.m[7], 1.4f));   // about its middle
+    p.pressed = true;
+    for (int i = 0; i < 100; ++i) r.in.Tick({p}, {}, 0.02);
+    CHECK(r.Lit()[0].world.m[0] < rest);
+    // held, it stays lit wherever the ray goes
+    p.dir[0] = 1, p.dir[2] = 0;
+    r.in.Tick({p}, {}, kTick);
+    CHECK(Near(r.Lit()[0].press, 1));
+    r.Nothing();
+    CHECK(r.Lit()[0].hover == 0);
+}
+
 static void TestTap() {
     Rig r;
     r.Ray(1, 0, 1.4f, 0, 0, 0, -1, false);
-    CHECK(r.w.Draws().size() == 1 && r.w.Draws()[0].hover);   // what it's on lights up
+    CHECK(r.w.Draws().size() == 1 && Near(r.Lit()[0].hover, 1) && Near(r.Lit()[0].spot[2], -1.1f) && r.Lit()[0].press == 0);   // what it's on lights up
     CHECK(r.in.Describe() == "1 1 1 10 entity 0\n");
     r.Ray(1, 0, 1.4f, 0, 0, 0, -1, true);
-    CHECK(r.Events().empty());   // nothing until let go
+    CHECK(r.Events().empty() && r.presses == 1 && r.releases == 0);   // only the press until it's let go
+    CHECK(Near(r.Lit()[0].press, 1));
     r.Ray(1, 0, 1.4f, 0, 0, 0.02f, -1, false);   // a degree's wobble, 2 cm there, is still a tap
     auto ev = r.Events();
     CHECK(ev.size() == 1);
@@ -175,7 +283,7 @@ static void TestTap() {
         CHECK(Near(ev[0].local[2], 0.1f) && Near(ev[0].point[2], 0.1f) && Near(ev[0].local[0], 0));   // the box's front face
     }
     r.Ray(1, 0, 1.4f, 0, 1, 0, 0, false);
-    CHECK(!r.w.Draws()[0].hover);   // looked away: nothing lit
+    CHECK(r.releases == 1 && r.Lit()[0].hover == 0 && r.Lit()[0].press == 0);   // looked away: nothing lit
     CHECK(r.in.Describe() == "1 none 0\n");
     // a press on nothing, let go on the box: no tap
     r.Ray(1, 0, 1.4f, 0, 1, 0, 0, true);
@@ -245,7 +353,7 @@ static void TestMove() {
     const uint64_t lit = r.in.version();
     std::vector<world::Draw> chrome;
     r.in.AddDraws(chrome);
-    CHECK(chrome.size() == 3 && (chrome[0].hover || chrome[1].hover) && Near(chrome[2].world.m[7], y));   // the bar and close button, the bar lit, and the dot where the ray is
+    CHECK(chrome.size() == 3 && chrome[0].hover + chrome[1].hover > 0.99f && Near(chrome[2].world.m[7], y));   // the bar and close button, the bar lit, and the dot where the ray is
     r.Ray(1, 0, y, 0, 0, 0, -1, true);
     r.Ray(1, 0.5f, y, 0, 0, 0, -1, true);   // straight across: the scene follows, still facing +z
     auto s = r.w.Scenes();
@@ -260,9 +368,9 @@ static void TestMove() {
         const float fx = s[0].pose.m[2], fz = s[0].pose.m[10];   // its +z, in the room
         CHECK(Near(fx, 1 / std::sqrt(2.f), 0.01f) && Near(fz, 1 / std::sqrt(2.f), 0.01f));
     }
-    input::Hit hit;
+    pick::Hit hit;
     const float o[3] = {1.5f, y, 0}, d[3] = {-1, 0, -1};
-    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), o, d, hit) && hit.part == chrome::Part::Bar);   // still under the ray
+    CHECK(pick::Cast(r.w.Targets(), r.w.Scenes(), o, d, hit) && hit.part == chrome::Part::Bar);   // still under the ray
     r.Ray(1, 1.5f, y, 0, -1, 0, -1, false);
     CHECK(r.Events().empty());   // moving taps nothing
     r.Ray(1, 1.5f, y, 0, 1, 0, 0, false);
@@ -328,14 +436,14 @@ static void TestClippedToScene() {
     r.Pump();
     r.Heard();
     CHECK(r.w.Move(r.app->id(), 2, math34::YawAt(0, 1, 0, 1.4, -3)));
-    input::Hit hit;
+    pick::Hit hit;
     const float o[3] = {0, 1.4f, 0}, ahead[3] = {0, 0, -1};
-    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), o, ahead, hit) && hit.scene == 1 && hit.entity == 10 && Near(hit.t, 1.1f));
+    CHECK(pick::Cast(r.w.Targets(), r.w.Scenes(), o, ahead, hit) && hit.scene == 1 && hit.entity == 10 && Near(hit.t, 1.1f));
     const float bar[3] = {0, 1.4f - 0.24f, 0};
-    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), bar, ahead, hit) && hit.scene == 1 && hit.part == chrome::Part::Bar);
+    CHECK(pick::Cast(r.w.Targets(), r.w.Scenes(), bar, ahead, hit) && hit.scene == 1 && hit.part == chrome::Part::Bar);
     // past scene 1, the wall takes the ray where it enters its own scene
     const float above[3] = {0, 2.2f, 0}, down[3] = {0, -0.8f, -3};
-    CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), above, down, hit) && hit.scene == 2 && hit.entity == 20);
+    CHECK(pick::Cast(r.w.Targets(), r.w.Scenes(), above, down, hit) && hit.scene == 2 && hit.entity == 20);
     // and a fingertip inside the wall but outside its scene touches nothing
     r.Tip(6, 0, 1.4f, -0.5f);
     r.Nothing();
@@ -347,11 +455,11 @@ static void TestMoveKeepsSize() {
     Rig r;
     CHECK(r.w.Move(r.app->id(), 1, math34::YawAt(0, 2, 0, 1.4, -1.2)));
     r.Heard();
-    input::Hit hit;
+    pick::Hit hit;
     float y = 0;
     for (float t = 1.4f; t > 0.5f && !y; t -= 0.005f) {   // the bar, wherever twice the size put it
         const float o[3] = {0, t, 0}, d[3] = {0, 0, -1};
-        if (input::Cast(r.w.Targets(), r.w.Scenes(), o, d, hit) && hit.part == chrome::Part::Bar) y = t;
+        if (pick::Cast(r.w.Targets(), r.w.Scenes(), o, d, hit) && hit.part == chrome::Part::Bar) y = t;
     }
     CHECK(y != 0);
     r.Ray(1, 0, y, 0, 0, 0, -1, true);
@@ -448,6 +556,9 @@ static void TestPanes() {
 
 int main() {
     TestCast();
+    TestShapes();
+    TestAim();
+    TestGlow();
     TestTap();
     TestDrag();
     TestDragLocalFromThePress();

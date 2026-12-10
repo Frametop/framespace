@@ -47,7 +47,7 @@ int Run(const space::Ask &ask, const std::string &out) {
             if (ask.demo) own.Demo(looking);
         }
         const auto start = std::chrono::steady_clock::now();
-        auto drawnAt = start - kDrawEvery;
+        auto drawnAt = start - kDrawEvery, tickedAt = start;
         uint64_t drawn = ~0ull, drawnInput = ~0ull;
         int pictures = 0;
         while (status == 0 && !g_stop && !own.quit() &&
@@ -57,7 +57,8 @@ int Run(const space::Ask &ask, const std::string &out) {
             std::snprintf(line, sizeof line, "%zu apps, %zu scenes; %d pictures", listener.count(), world.Scenes().size(), pictures);
             own.Tick(looking, line);
             listener.Tick();
-            in.Tick(own.Pointers(), own.Touches());
+            in.Tick(own.Pointers(), own.Touches(), std::chrono::duration<double>(now - tickedAt).count());
+            tickedAt = now;
             if ((world.version() != drawn || in.version() != drawnInput) && now - drawnAt >= kDrawEvery) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);

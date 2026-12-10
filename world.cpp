@@ -23,7 +23,6 @@ App &World::Join() {
 }
 
 void World::Leave(App &app) {
-    if (hoverApp_ == app.id_) hoverApp_ = 0, hoverEntity_ = 0;
     app.FreeAll();
     apps_.erase(std::find_if(apps_.begin(), apps_.end(), [&](const auto &p) { return p.get() == &app; }));
     ++version_;
@@ -119,12 +118,6 @@ bool World::Close(uint64_t app, uint32_t scene) {
     return true;
 }
 
-void World::Hover(uint64_t app, uint32_t entity) {
-    if (app == hoverApp_ && entity == hoverEntity_) return;
-    hoverApp_ = app, hoverEntity_ = entity;
-    ++version_;
-}
-
 void Draw::Clip(const M &pose, uint32_t kind, const float lo[3], const float hi[3]) {
     if (!math34::Inverse(pose, sceneInverse)) return;
     Bounds(kind, lo, hi, clipLo, clipHi);
@@ -140,7 +133,7 @@ void World::Event(uint64_t app, const ft_ev_event &ev) {
     if (App *a = Find(app)) a->Send(FT_EV_EVENT, &ev, sizeof ev);
 }
 
-void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, std::vector<Draw> *draws,
+void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights, std::vector<Draw> *draws,
                  std::vector<Target> *targets) const {
     const App::Entity &e = a.entities_.at(id);
     if (!e.enabled) return;
@@ -150,15 +143,16 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
     if (!math34::Finite(w)) return;
     opacity *= e.opacity;
     input = input || (e.input & FT_IN_TARGET);
+    if (e.input & FT_IN_HOVER) lights = e.id;
     const App::Mesh *mesh = nullptr;
     if (e.mesh) {
         auto it = a.meshes_.find(e.mesh);
         if (it != a.meshes_.end()) mesh = &it->second;
     }
-    const bool hovered = hoverApp_ == a.id_ && hoverEntity_ == e.id && (e.input & FT_IN_HOVER);
     if (draws && mesh && opacity > 0.001f) {
         Draw d;
-        d.world = w, d.mesh = mesh->handle, d.parts = mesh->parts, d.opacity = opacity, d.hover = hovered;
+        d.world = w, d.mesh = mesh->handle, d.parts = mesh->parts, d.opacity = opacity;
+        d.app = a.id_, d.scene = s.id, d.lights = lights;
         d.InScene(s.pose);
         d.Clip(s.pose, s.kind, s.lo, s.hi);
         std::memcpy(d.lo, mesh->lo, sizeof d.lo), std::memcpy(d.hi, mesh->hi, sizeof d.hi);
@@ -182,7 +176,7 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
     }
     if (targets && (e.input & FT_IN_COLLISION)) {
         Target t;
-        t.world = w, t.app = a.id_, t.scene = s.id, t.entity = e.id, t.input = input, t.hover = (e.input & FT_IN_HOVER) != 0;
+        t.world = w, t.app = a.id_, t.scene = s.id, t.entity = e.id, t.input = input, t.lights = lights;
         t.scenePose = s.pose;
         Bounds(s.kind, s.lo, s.hi, t.clipLo, t.clipHi);
         const bool given = e.half[0] > 0 || e.half[1] > 0 || e.half[2] > 0;
@@ -191,16 +185,18 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
             else if (mesh) t.centre[k] = (mesh->lo[k] + mesh->hi[k]) / 2, t.half[k] = (mesh->hi[k] - mesh->lo[k]) / 2;
             else t.centre[k] = 0, t.half[k] = 0;
         }
+        t.shape = e.input & (FT_IN_ROUND | FT_IN_CAPSULE | FT_IN_MESH);
+        if (t.shape & FT_IN_MESH) t.mesh = mesh ? mesh->hit : nullptr, t.shape = t.mesh ? FT_IN_MESH : 0;
         if (t.half[0] > 0 || t.half[1] > 0 || t.half[2] > 0) targets->push_back(t);
     }
-    for (uint32_t c : e.children) Walk(a, s, c, w, opacity, input, draws, targets);
+    for (uint32_t c : e.children) Walk(a, s, c, w, opacity, input, lights, draws, targets);
 }
 
 std::vector<Draw> World::Draws() const {
     std::vector<Draw> out;
     for (const auto &a : apps_)
         for (const auto &s : a->scenes_)
-            for (uint32_t r : s.second.roots) Walk(*a, s.second, r, s.second.pose, 1, false, &out, nullptr);
+            for (uint32_t r : s.second.roots) Walk(*a, s.second, r, s.second.pose, 1, false, 0, &out, nullptr);
     return out;
 }
 
@@ -208,7 +204,7 @@ std::vector<Target> World::Targets() const {
     std::vector<Target> out;
     for (const auto &a : apps_)
         for (const auto &s : a->scenes_)
-            for (uint32_t r : s.second.roots) Walk(*a, s.second, r, s.second.pose, 1, false, nullptr, &out);
+            for (uint32_t r : s.second.roots) Walk(*a, s.second, r, s.second.pose, 1, false, 0, nullptr, &out);
     return out;
 }
 

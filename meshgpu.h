@@ -44,7 +44,7 @@ private:
     };
     GLuint prog_ = 0, white_ = 0, flat_ = 0;
     GLint uWorld_ = -1, uNormal_ = -1, uClip_ = -1, uEye_ = -1, uLight_ = -1, uBase_ = -1, uEmissive_ = -1, uPbr_ = -1, uLook_ = -1;
-    GLint uScene_ = -1, uSceneLo_ = -1, uSceneHi_ = -1;
+    GLint uGlow_ = -1, uSpot_ = -1, uScene_ = -1, uSceneLo_ = -1, uSceneHi_ = -1;
     GLint tBase_ = -1, tEmissive_ = -1, tNormal_ = -1, tMr_ = -1;
     uint32_t next_ = 1;
     std::map<uint32_t, GpuMesh> meshes_;

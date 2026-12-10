@@ -59,9 +59,13 @@ public final class MeshResource: @unchecked Sendable {
         indices = m.indices
         parts = m.parts
         bounds = m.bounds
+        ball = m.ball
         version += 1
         MainActor.assumeIsolated { RealitySync.touch() }
     }
+
+    /// Whether it's a ball filling its bounds (generateSphere): hit as one.
+    private(set) var ball = false
 
     package var vertexCount: Int { positions.count / 3 }
 
@@ -90,7 +94,11 @@ public final class MeshResource: @unchecked Sendable {
     public static func generateBox(width: Float, height: Float, depth: Float, cornerRadius: Float = 0, cornerSegmentCount: Int) -> MeshResource {
         generateBox(width: width, height: height, depth: depth)
     }
-    public static func generateSphere(radius: Float) -> MeshResource { shape { fts_shape_sphere($0, radius, 48) } }
+    public static func generateSphere(radius: Float) -> MeshResource {
+        let m = shape { fts_shape_sphere($0, radius, 48) }
+        m.ball = true
+        return m
+    }
     /// Upright, facing +z.
     public static func generatePlane(width: Float, height: Float, cornerRadius: Float = 0) -> MeshResource {
         shape { fts_shape_plane_upright($0, width, height) }
@@ -259,29 +267,48 @@ public struct MeshDescriptor {
 
 // MARK: collision shapes
 
-/// A shape for collision and input: kept as the box round it, which is what ft-space hits.
+/// A shape for collision and input: the box round it, and what of the box ft-space hits.
 public final class ShapeResource: @unchecked Sendable {
+    /// All of the box; the ball or the upright capsule that fits it; or a model's own triangles.
+    enum Kind { case box, ball, capsule, mesh(MeshResource) }
     public let bounds: BoundingBox
-    init(_ bounds: BoundingBox) { self.bounds = bounds }
+    let kind: Kind
+    init(_ bounds: BoundingBox, _ kind: Kind = .box) {
+        self.bounds = bounds
+        self.kind = kind
+    }
+    /// One round all of `mesh`: the ball it is, or its box.
+    convenience init(round mesh: MeshResource) { self.init(mesh.bounds, mesh.ball ? .ball : .box) }
 
     public static func generateBox(size: SIMD3<Float>) -> ShapeResource { ShapeResource(BoundingBox(min: -size / 2, max: size / 2)) }
     public static func generateBox(width: Float, height: Float, depth: Float) -> ShapeResource { generateBox(size: SIMD3(width, height, depth)) }
-    public static func generateSphere(radius: Float) -> ShapeResource { generateBox(size: SIMD3(repeating: radius * 2)) }
-    public static func generateCapsule(height: Float, radius: Float) -> ShapeResource { generateBox(size: SIMD3(radius * 2, height, radius * 2)) }
+    public static func generateSphere(radius: Float) -> ShapeResource {
+        ShapeResource(BoundingBox(min: SIMD3(repeating: -radius), max: SIMD3(repeating: radius)), .ball)
+    }
+    public static func generateCapsule(height: Float, radius: Float) -> ShapeResource {
+        let half = SIMD3(radius, max(height / 2, radius), radius)
+        return ShapeResource(BoundingBox(min: -half, max: half), .capsule)
+    }
     public static func generateConvex(from points: [SIMD3<Float>]) -> ShapeResource {
         ShapeResource(points.reduce(BoundingBox()) { $0.union($1) })
     }
-    public static func generateConvex(from mesh: MeshResource) -> ShapeResource { ShapeResource(mesh.bounds) }
-    public static func generateConvex(from mesh: MeshResource) async throws -> ShapeResource { ShapeResource(mesh.bounds) }
-    public static func generateStaticMesh(from mesh: MeshResource) async throws -> ShapeResource { ShapeResource(mesh.bounds) }
+    public static func generateConvex(from mesh: MeshResource) -> ShapeResource { ShapeResource(round: mesh) }
+    public static func generateConvex(from mesh: MeshResource) async throws -> ShapeResource { ShapeResource(round: mesh) }
+    public static func generateStaticMesh(from mesh: MeshResource) async throws -> ShapeResource { ShapeResource(mesh.bounds, .mesh(mesh)) }
     public static func generateStaticMesh(positions: [SIMD3<Float>], faceIndices: [UInt16]) async throws -> ShapeResource {
         generateConvex(from: positions)
     }
 
     public func offsetBy(translation: SIMD3<Float>) -> ShapeResource {
-        ShapeResource(BoundingBox(min: bounds.min + translation, max: bounds.max + translation))
+        let moved = BoundingBox(min: bounds.min + translation, max: bounds.max + translation)
+        if case .mesh = kind { return ShapeResource(moved) }
+        return ShapeResource(moved, kind)
     }
     public func offsetBy(rotation: simd_quatf = simd_quatf(), translation: SIMD3<Float> = .zero) -> ShapeResource {
-        ShapeResource(bounds.transformed(by: Transform(rotation: rotation, translation: translation).matrix))
+        if case .ball = kind {   // turned, the same; its box turned would be bigger
+            return ShapeResource(BoundingBox(min: -bounds.extents / 2, max: bounds.extents / 2), .ball)
+                .offsetBy(translation: rotation.act(bounds.center) + translation)
+        }
+        return ShapeResource(bounds.transformed(by: Transform(rotation: rotation, translation: translation).matrix))
     }
 }

@@ -144,12 +144,10 @@ static void TestCommitAndGraph() {
         std::lock_guard<std::mutex> g(s.lock);
         auto t = s.w.Targets();
         CHECK(t.size() == 1);
-        if (t.size() == 1) CHECK(t[0].input && t[0].hover && t[0].entity == 11 && Near(t[0].half[0], 0.1f));
+        if (t.size() == 1) CHECK(t[0].input && t[0].lights == 11 && t[0].entity == 11 && Near(t[0].half[0], 0.1f));
         auto d = s.w.Draws();
         CHECK(d.size() == 1 && Near(d[0].opacity, 0.5f));
-        CHECK(!d[0].hover);
-        s.w.Hover(s.app->id(), 11);
-        CHECK(s.w.Draws()[0].hover);
+        CHECK(d[0].lights == 11);   // it lights up when it's pointed at
         // a tap goes to the app
         ft_ev_event ev{};
         ev.scene = 1, ev.entity = 11, ev.kind = FT_TAP, ev.source = FT_SRC_GAZE_PINCH;

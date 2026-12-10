@@ -226,11 +226,10 @@ import simd
         return box
     }
 
-    /// Gives it (and its children, when `recursive`) a collision box round what it shows.
+    /// Gives it (and its children, when `recursive`) a collision shape round what it shows.
     public func generateCollisionShapes(recursive: Bool, static isStatic: Bool = false) {
         if let m = components[ModelComponent.self], !m.mesh.bounds.isEmpty {
-            let b = m.mesh.bounds
-            components.set(CollisionComponent(shapes: [ShapeResource.generateBox(size: b.extents).offsetBy(translation: b.center)], isStatic: isStatic))
+            components.set(CollisionComponent(shapes: [ShapeResource(round: m.mesh)], isStatic: isStatic))
         }
         if recursive { for k in kids { k.generateCollisionShapes(recursive: true, static: isStatic) } }
     }

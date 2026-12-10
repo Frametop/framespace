@@ -94,7 +94,7 @@ int Run(const Ask &ask) {
             vr::VRSystem()->GetProjectionRaw(vr::EVREye(e), &head.raw[e][0], &head.raw[e][1], &head.raw[e][2], &head.raw[e][3]);
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
-        int64_t lastStatus = start, drawnAt = 0;
+        int64_t lastStatus = start, tickedAt = start, drawnAt = 0;
         uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
         laser::Laser laser;
         handcut::Hands hands;
@@ -145,7 +145,8 @@ int Run(const Ask &ask) {
                 std::memcpy(t.tip, f.p[8], sizeof t.tip);   // the index fingertip
                 tips.push_back(t);
             }
-            in.Tick(rays, tips);
+            in.Tick(rays, tips, double(now - tickedAt) / 1e9);
+            tickedAt = now;
             // what each press was on, to tell a missed button from one that did nothing
             std::string presses = in.Pressed();
             if (presses != pressed && !presses.empty()) std::printf("pressed: %s\n", presses.c_str());

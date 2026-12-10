@@ -32,10 +32,8 @@ void Reach(const world::Placed &s, float lo[3], float hi[3]);
 // The meshes, made on the GPU when first drawn.
 class Chrome {
 public:
-    // Every scene's bar and close button, and every window's glass, `hover` (a scene's app and
-    // id, and its part) lit up.
-    void AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, uint64_t hoverApp, uint32_t hoverScene, Part hover,
-                  std::vector<world::Draw> &out);
+    // Every scene's bar and close button, and every window's glass.
+    void AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, std::vector<world::Draw> &out);
     void AddDots(world::Gpu &gpu, const std::vector<Dot> &dots, std::vector<world::Draw> &out);
     // Its meshes freed: before the GPU goes.
     void Free(world::Gpu &gpu);

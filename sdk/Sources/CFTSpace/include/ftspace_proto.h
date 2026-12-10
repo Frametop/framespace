@@ -180,9 +180,13 @@ struct ft_model {
 
 enum ft_input_flags {
     FT_IN_TARGET = 1,         /* taps and drags on it and its children go to the app (InputTargetComponent) */
-    FT_IN_HOVER = 2,          /* the server highlights it while it's looked at or pointed at (HoverEffectComponent) */
+    FT_IN_HOVER = 2,          /* the server lights it and what's under it up while that's looked at or pointed at (HoverEffectComponent) */
     FT_IN_COLLISION = 4,      /* it can be hit, within its box (CollisionComponent) */
-    FT_IN_KNOWN = 7,
+    /* what it's hit as, when not its whole box (one of these, or none) */
+    FT_IN_ROUND = 8,          /* the ball (or stretched ball) that fits its box */
+    FT_IN_CAPSULE = 16,       /* the upright capsule that fits its box */
+    FT_IN_MESH = 32,          /* its mesh's own triangles */
+    FT_IN_KNOWN = 63,
 };
 
 /* How an entity takes input. Its box, in its own space, is `centre` +- `half`; all of `half` 0
@@ -218,10 +222,11 @@ struct ft_ev_placed {
     float size[3];
 };
 
-enum ft_event_kind { FT_TAP = 1, FT_DRAG_BEGIN = 2, FT_DRAG_CHANGE = 3, FT_DRAG_END = 4 };
+enum ft_event_kind { FT_TAP = 1, FT_DRAG_BEGIN = 2, FT_DRAG_CHANGE = 3, FT_DRAG_END = 4, FT_PRESS = 5, FT_RELEASE = 6 };
 enum ft_event_source { FT_SRC_GAZE_PINCH = 1, FT_SRC_CONTROLLER = 2, FT_SRC_TOUCH = 3 };
 
-/* A tap or a drag on an input target. `local`: where it was hit, in the entity's space (for a
+/* A tap or a drag on an input target, between a press and its release (every press has one, before
+ * the tap or the drag's end; a press let go of any other way has only that). `local`: where it was hit, in the entity's space (for a
  * drag, the entity and scene as they stood at its press, to its end); `point`: the same in the
  * scene's space. A drag's `translation` is how far the hit point has
  * moved since it began, in the scene's space. `gesture` is the same from a drag's beginning to

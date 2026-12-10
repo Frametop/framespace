@@ -42,6 +42,10 @@ let glassGap = 0.002
     /// metres on an entity.
     private static let straySlack = (layer: 15.0, entity: Float(0.04))
 
+    /// The last press on a control drawn otherwise while it's pressed (ButtonStyle's isPressed), and
+    /// whether it's still down.
+    private var press: (gesture: UInt32, control: String, down: Bool)?
+
     private struct Drag {
         let handler: _AnyGesture
         let start: Point3D
@@ -91,6 +95,10 @@ let glassGap = 0.002
 
     /// Runs `f` once this build is drawn (.onChange's actions).
     package func afterBuild(_ f: @escaping @MainActor () -> Void) { after.append(f) }
+
+    /// Whether the control at `path` is pressed (its layer is told it's its `control`). Pressing it
+    /// or letting it go builds the window again.
+    func isPressed(_ path: String) -> Bool { press.map { $0.control == path && $0.down } ?? false }
 
     /// Something it shows changed: build it again before the next commit.
     package func invalidate() {
@@ -174,6 +182,7 @@ let glassGap = 0.002
             let x = (Double(s.frame.minX) + Double(w) / 2 - Double(area.width) / 2) / pointsPerMeter
             let y = -(Double(s.frame.minY) + Double(h) / 2 - Double(area.height) / 2) / pointsPerMeter
             layer.update(at: SIMD3(Float(x), Float(y), Float(base + s.z)), hover: s.hover, taps: s.taps, ops: s.ops)
+            layer.control = s.control
             live[s.path] = layer
         }
         for (_, old) in layers { old.gone() }
@@ -231,6 +240,15 @@ let glassGap = 0.002
         var e = e
         let local = withUnsafeBytes(of: &e.local) { Array($0.bindMemory(to: Float.self)) }
         switch Int(e.kind) {
+        case Int(FT_PRESS.rawValue):
+            press = (Space.shared.object(e.entity) as? LiveLayer)?.control.map { (e.gesture, $0, true) }
+            if press != nil { invalidate() }
+            return
+        case Int(FT_RELEASE.rawValue):
+            guard let p = press, p.gesture == e.gesture else { return }
+            press = (p.gesture, p.control, false)
+            invalidate()
+            return
         case Int(FT_DRAG_CHANGE.rawValue), Int(FT_DRAG_END.rawValue):
             let ended = Int(e.kind) == Int(FT_DRAG_END.rawValue)
             guard let d = drags[e.gesture] else {
@@ -245,7 +263,8 @@ let glassGap = 0.002
         }
         let tap = Int(e.kind) == Int(FT_TAP.rawValue)
         let candidates: [(handler: _AnyGesture, at: (ft_ev_event) -> Point3D?, entity: AnyObject?, later: ((ft_ev_event) -> Point3D?)?)]
-        let object = Space.shared.object(e.entity)
+        // a control that changes size pressed is on a new layer by the time it's let go
+        let object = Space.shared.object(e.entity) ?? press.flatMap { p in p.gesture == e.gesture ? layers.values.first { $0.control == p.control } : nil }
         if let layer = object as? LiveLayer {
             guard let p = layer.point(local) else { return }
             let hit = layer.taps.enumerated().filter { $0.element.rect.contains(p) }

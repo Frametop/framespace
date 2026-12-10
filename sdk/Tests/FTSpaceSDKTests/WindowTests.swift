@@ -60,6 +60,17 @@ private struct Press: View {
     }
 }
 
+/// A button of the app's own style, which says whether it's drawn pressed, and is wider then.
+private struct Squash: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Seen.values.append(configuration.isPressed ? 1 : 0)
+        return configuration.label.frame(width: configuration.isPressed ? 220 : 200, height: 60)
+    }
+}
+private struct Styled: View {
+    var body: some View { Button("Go") { Seen.values.append(7) }.buttonStyle(Squash()) }
+}
+
 /// A ball taking taps only as an entity.
 private struct Ball: View {
     var body: some View {
@@ -223,6 +234,27 @@ final class WindowTests: XCTestCase {
             spin { Seen.values.count == 2 }
             spin { false }
             XCTAssertEqual(Seen.values, [1, 1], "let go off it: only the tap after")
+        }
+    }
+
+    func testAButtonStyleIsToldItsPressed() {
+        MainActor.assumeIsolated {
+            let (fake, sent) = open(WindowGroup(id: "w") { Styled() }) { !targets($0).isEmpty }
+            let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
+            guard let button = targets(sent).first else { return XCTFail("the button takes no taps") }
+            spin { false }
+            XCTAssertEqual(Seen.values.last, 0)
+            Seen.values = []
+            fake.send(FT_EV_EVENT, event(FT_PRESS, scene: scene, entity: button, gesture: 3))
+            spin { Seen.values.contains(1) }
+            XCTAssertEqual(Seen.values, [1], "drawn pressed")
+            spin { false }
+            // it's on a new layer now, being bigger: the tap is still its own
+            fake.send(FT_EV_EVENT, event(FT_RELEASE, scene: scene, entity: button, gesture: 3))
+            fake.send(FT_EV_EVENT, event(FT_TAP, scene: scene, entity: button, gesture: 3))
+            spin { Seen.values.contains(7) && Seen.values.last == 0 }
+            XCTAssertEqual(Seen.values.filter { $0 == 7 }, [7], "tapped")
+            XCTAssertEqual(Seen.values.last, 0, "and drawn let go")
         }
     }
 

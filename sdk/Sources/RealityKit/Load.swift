@@ -107,7 +107,8 @@ extension Entity {
             e.name = n.name.map { String(cString: $0) } ?? ""
             e.transform = Transform(matrix: withUnsafeBytes(of: n.m) { matrix34(Array($0.bindMemory(to: Float.self))) })
             if n.collides != 0 {
-                e.components.set(CollisionComponent(shapes: [ShapeResource(BoundingBox(min: SIMD3(n.lo.0, n.lo.1, n.lo.2), max: SIMD3(n.hi.0, n.hi.1, n.hi.2)))]))
+                let kind: ShapeResource.Kind = n.shape == FT_IN_ROUND.rawValue ? .ball : n.shape == FT_IN_CAPSULE.rawValue ? .capsule : .box
+                e.components.set(CollisionComponent(shapes: [ShapeResource(BoundingBox(min: SIMD3(n.lo.0, n.lo.1, n.lo.2), max: SIMD3(n.hi.0, n.hi.1, n.hi.2)), kind)]))
             }
             if n.input != 0 { e.components.set(InputTargetComponent()) }
             let parent = n.parent >= 0 && Int(n.parent) < nodes.count ? nodes[Int(n.parent)] : root

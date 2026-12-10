@@ -157,6 +157,40 @@ final class SyncTests: XCTestCase {
     }
 
     /// A content root in scene 7 with a box under it that takes taps.
+    func testEachCollisionShapeIsHitAsItself() {
+        MainActor.assumeIsolated {
+            let fake = FakeSpace()
+            _ = fake.take()
+            let root = ContentRoot()
+            root.sceneId = 7
+            let ball = ShapeResource.generateSphere(radius: 0.1), tube = ShapeResource.generateCapsule(height: 0.4, radius: 0.1)
+            let turned = ball.offsetBy(rotation: simd_quatf(angle: 0.7, axis: [0, 0, 1]), translation: [0.5, 0, 0])
+            let cases: [([ShapeResource], UInt32, [Float])] = [
+                ([.generateBox(size: [0.2, 0.2, 0.2])], 0, [0.1, 0.1, 0.1]),
+                ([ball], FT_IN_ROUND.rawValue, [0.1, 0.1, 0.1]),
+                ([turned], FT_IN_ROUND.rawValue, [0.1, 0.1, 0.1]),
+                ([tube], FT_IN_CAPSULE.rawValue, [0.1, 0.2, 0.1]),
+                ([.generateConvex(from: MeshResource.generateSphere(radius: 0.1))], FT_IN_ROUND.rawValue, [0.1, 0.1, 0.1]),
+                ([ball, tube], 0, [0.1, 0.2, 0.1]),   // several: the box round them
+            ]
+            let entities = cases.map { c in
+                let e = Entity()
+                e.components.set(CollisionComponent(shapes: c.0))
+                root.addChild(e)
+                return e
+            }
+            RealitySync.shared.attach(root)
+            Space.shared.flush()
+            let inputs = fake.take().filter { $0.is(FT_INPUT) }.map { $0.read(ft_input.self) }
+            let ids = inputs.filter { $0.flags & FT_IN_COLLISION.rawValue != 0 }
+            XCTAssertEqual(ids.count, entities.count)
+            for (got, want) in zip(ids, cases) {
+                XCTAssertEqual(got.flags & ~FT_IN_COLLISION.rawValue, want.1)
+                for (a, b) in zip(floats(got.half), want.2) { XCTAssertEqual(a, b, accuracy: 1e-4) }
+            }
+        }
+    }
+
     @MainActor private func scene() -> (ContentRoot, ModelEntity) {
         let root = ContentRoot()
         root.name = "root"

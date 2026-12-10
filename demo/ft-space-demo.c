@@ -133,9 +133,9 @@ int main(int argc, char **argv) {
                     const uint32_t mat = tapped ? MAT_BALL_TAPPED : MAT_BALL;
                     changed = !fts_model(c, BALL, M_BALL, 1, &mat);
                 }
-            } else if (e->entity == CONE) {
+            } else if (e->entity == CONE && e->kind <= FT_DRAG_END) {
                 static const char *const names[] = {"", "", "begin", "change", "end"};
-                printf("drag %u %s\n", e->entity, e->kind <= FT_DRAG_END ? names[e->kind] : "?");
+                printf("drag %u %s\n", e->entity, names[e->kind]);
                 if (e->kind == FT_DRAG_BEGIN) memcpy(dragFrom, coneAt, sizeof dragFrom);
                 for (int k = 0; k < 3; ++k) coneAt[k] = dragFrom[k] + e->translation[k];
                 float m[12];

@@ -35,6 +35,13 @@ struct TextureData {
     std::vector<uint8_t> rgba;
 };
 
+// A mesh's triangles, kept to hit it by (FT_IN_MESH). Big ones aren't kept: they're hit by their box.
+constexpr size_t kMostHitIndices = 60000;
+struct HitMesh {
+    std::vector<float> pos;
+    std::vector<uint32_t> idx;
+};
+
 // Where meshes and textures live once taken: a handle each, 0 for none.
 class Gpu {
 public:
@@ -58,8 +65,14 @@ struct Draw {
     std::vector<ft_part> parts;
     std::vector<Material> mats;            // per part (FT_MAT_ flags 0 and white: none given)
     float opacity = 1;
-    bool hover = false;                    // highlighted: looked at or pointed at
     float lo[3], hi[3];                    // the mesh's box, its own space
+    // What lights up with it: an app's entity with a hover effect (it, or one it's under; 0:
+    // none), or a part of ft-space's own (chrome::Part, 0: none).
+    uint64_t app = 0;
+    uint32_t scene = 0, lights = 0, part = 0;
+    // How lit up it is (glow.h): pointed at, and pressed, 0 to 1 each, brightest round `spot` (in
+    // the room) within `reach` metres.
+    float hover = 0, press = 0, spot[3] = {}, reach = 0.1f;
     // Its scene's origin and the way the scene faces (+z), in the room: see-through draws are
     // drawn scene by scene, farthest first, and in a scene from its back to its front, so a
     // window's layers go over its glass in the order they stand. A zero `facing`: by its middle.
@@ -91,12 +104,14 @@ inline void Bounds(uint32_t kind, const float lo[3], const float hi[3], float ou
 struct Target {
     M world;                 // its own space -> the room
     float centre[3], half[3];
+    uint32_t shape = 0;      // what of its box is hit: FT_IN_ROUND, FT_IN_CAPSULE, FT_IN_MESH, or 0 for all
+    std::shared_ptr<const HitMesh> mesh;   // FT_IN_MESH's
     M scenePose;             // its scene's space -> the room...
     float clipLo[3] = {-1e30f, -1e30f, -1e30f}, clipHi[3] = {1e30f, 1e30f, 1e30f};   // ...and its Bounds there: only what's inside is hit
     uint64_t app = 0;
     uint32_t scene = 0, entity = 0;
     bool input = false;      // it or an entity it's under is an input target: taps go to its app
-    bool hover = false;      // highlighted when hit
+    uint32_t lights = 0;     // the entity that lights up when it's hit (it, or one it's under), 0 for none
 };
 
 // A scene as placed, for the bars ft-space draws under it.
@@ -132,6 +147,7 @@ private:
         std::vector<ft_part> parts;
         float lo[3], hi[3];
         size_t bytes = 0;
+        std::shared_ptr<const HitMesh> hit;   // none for a big one
     };
     struct Tex {
         uint32_t handle = 0;
@@ -230,12 +246,10 @@ public:
     std::vector<Draw> Draws() const;
     std::vector<Target> Targets() const;
     std::vector<Placed> Scenes() const;
-    // The entity highlighted (0: none).
-    void Hover(uint64_t app, uint32_t entity);
     // Sends a tap or drag to an app.
     void Event(uint64_t app, const ft_ev_event &ev);
 
-    // Bumped on every change to what's drawn: a commit, a move, an app leaving, a hover.
+    // Bumped on every change to what's drawn: a commit, a move, an app leaving.
     uint64_t version() const { return version_; }
     size_t apps() const { return apps_.size(); }
     Gpu &gpu() { return gpu_; }
@@ -243,13 +257,11 @@ public:
 private:
     friend class App;
     M PlaceNew(uint32_t kind, const float size[3]);
-    void Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, std::vector<Draw> *draws,
+    void Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights, std::vector<Draw> *draws,
               std::vector<Target> *targets) const;
 
     Gpu &gpu_;
     uint64_t next_ = 1, version_ = 0;
-    uint64_t hoverApp_ = 0;
-    uint32_t hoverEntity_ = 0;
     std::vector<std::unique_ptr<App>> apps_;
     Placer placer_ = nullptr;
     void *placerCtx_ = nullptr;

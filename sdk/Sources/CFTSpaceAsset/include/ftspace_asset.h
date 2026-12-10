@@ -83,6 +83,7 @@ struct fts_asset_node {
     int32_t input;                /* Reality Composer Pro gave it an input target (USD only) */
     int32_t collides;             /* and a collider: the box round it, in the node's space */
     float lo[3], hi[3];
+    uint32_t shape;               /* what of that box is hit: FT_IN_ROUND, FT_IN_CAPSULE, or 0: all of it */
 };
 /* Node `i`, 0 to entities - 2 (the root isn't a node), parents before children. */
 int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out);

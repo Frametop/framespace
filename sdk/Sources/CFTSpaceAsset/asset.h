@@ -30,8 +30,9 @@ struct Node {
     int mesh = -1;
     std::vector<uint32_t> mats;    // material index for each slot
     // Reality Composer Pro's components (USD only): whether it takes taps and drags, and the box
-    // round its collider
+    // round its collider, hit as `shape` (FT_IN_ROUND, FT_IN_CAPSULE, or 0: all of it)
     bool input = false, collides = false;
+    uint32_t shape = 0;
     float lo[3] = {}, hi[3] = {};
 };
 

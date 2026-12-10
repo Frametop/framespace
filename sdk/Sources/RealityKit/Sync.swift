@@ -168,6 +168,15 @@ package struct Wire {
         if let col = e.components[CollisionComponent.self] {
             flags |= FT_IN_COLLISION.rawValue
             box = col.bounds
+            // one shape is hit as it is; several, as the box round them all
+            if col.shapes.count == 1 {
+                switch col.shapes[0].kind {
+                case .box: break
+                case .ball: flags |= FT_IN_ROUND.rawValue
+                case .capsule: flags |= FT_IN_CAPSULE.rawValue
+                case .mesh(let m): if m === e.components[ModelComponent.self]?.mesh { flags |= FT_IN_MESH.rawValue }
+                }
+            }
         }
         let centre = box.isEmpty ? .zero : box.center, half = box.isEmpty ? .zero : box.extents / 2
         return [Float(flags), centre.x, centre.y, centre.z, half.x, half.y, half.z]

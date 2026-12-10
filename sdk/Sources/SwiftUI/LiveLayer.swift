@@ -17,6 +17,8 @@ import Glibc
     private var at: SIMD3<Float>?
     private var flags: UInt32?
     private var hover = false
+    /// LayerSpec's.
+    var control: String?
     private(set) var taps: [(rect: CGRect, depth: Int, handlers: [_AnyGesture])] = []
 
     init?(conn: OpaquePointer, scene: UInt32, parent: UInt32 = 0, w: Int, h: Int) {

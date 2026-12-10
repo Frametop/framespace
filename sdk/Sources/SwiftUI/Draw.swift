@@ -71,6 +71,8 @@ extension CGRect: @retroactive Hashable {
     let root: Bool
     /// Cut to what's drawn on it.
     let fit: Bool
+    /// The control whose face it is (BuildContext's path for it), for WindowHost's isPressed.
+    var control: String?
     var ops: [DrawOp] = []
     var taps: [(rect: CGRect, depth: Int, handlers: [_AnyGesture])] = []
     init(path: String, frame: CGRect, z: Double, hover: Bool, root: Bool, fit: Bool = false) {
@@ -144,7 +146,7 @@ package struct HostSpec {
 
     /// What `body` draws goes on a layer of its own over `frame`, `dz` metres out from the one
     /// it's on (and a millimetre more, so it's never level with it).
-    package func layer(path: String, frame: CGRect, dz: Double, hover: Bool, fit: Bool = false, _ body: () -> Void) {
+    package func layer(path: String, frame: CGRect, dz: Double, hover: Bool, fit: Bool = false, control: String? = nil, _ body: () -> Void) {
         if flat || unseen {
             depth += 1
             body()
@@ -153,6 +155,7 @@ package struct HostSpec {
         }
         let outer = current
         let l = LayerSpec(path: path, frame: frame, z: outer.z + dz + 0.001, hover: hover, root: false, fit: fit)
+        l.control = control
         layers.append(l)
         current = l
         depth += 1

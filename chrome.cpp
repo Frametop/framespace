@@ -107,8 +107,7 @@ const Chrome::Mesh &Chrome::Glass(world::Gpu &gpu, float w, float h) {
     return m;
 }
 
-void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, uint64_t hoverApp, uint32_t hoverScene, Part hover,
-                      std::vector<world::Draw> &out) {
+void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, std::vector<world::Draw> &out) {
     if (!bar_) bar_ = Make(gpu, true, barCount_);
     if (!close_) close_ = Make(gpu, false, closeCount_);
     for (auto &g : glass_) g.second.used = false;
@@ -152,7 +151,7 @@ void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes,
             m.m.base[0] = m.m.base[1] = m.m.base[2] = grey, m.m.base[3] = 0.8f;
             m.m.roughness = 1, m.m.cutoff = 0.5f, m.m.normal_scale = 1;
             d.mats.push_back(m);
-            d.hover = s.app == hoverApp && s.scene == hoverScene && part == hover;
+            d.app = s.app, d.scene = s.scene, d.part = uint32_t(part);   // what lights up with the pointer on it (glow.h)
             d.InScene(s.pose);
             for (int k = 0; k < 3; ++k) d.lo[k] = -h[k], d.hi[k] = h[k];
             out.push_back(std::move(d));

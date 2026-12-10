@@ -103,9 +103,9 @@ int main(int argc, char **argv) {
             const struct ft_ev_event *e = &msg.u.event;
             if (e->kind == FT_TAP) {
                 printf("tap %u\n", e->entity);
-            } else {
+            } else if (e->kind <= FT_DRAG_END) {
                 static const char *const names[] = {"", "", "begin", "change", "end"};
-                printf("drag %s\n", e->kind <= FT_DRAG_END ? names[e->kind] : "?");
+                printf("drag %s\n", names[e->kind]);
                 if (e->kind == FT_DRAG_BEGIN) yawFrom = yaw;
                 yaw = yawFrom + e->translation[0] * 6.0f;   /* a hand's width turns it about half way */
                 if (hold(c, &in, s, yaw) || fts_commit(c)) {

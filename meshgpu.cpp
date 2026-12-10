@@ -35,7 +35,8 @@ void main() {
 }
 )";
 
-// uPbr: metallic, roughness, normal scale, cut-off. uLook: unlit, mask, opacity, hover.
+// uPbr: metallic, roughness, normal scale, cut-off. uLook: unlit, mask, opacity. uGlow: hover, press,
+// the light's reach; uSpot its middle (world::Draw).
 const char *kFragment = R"(
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
@@ -50,7 +51,9 @@ uniform vec3 uLight;
 uniform vec4 uBase;
 uniform vec3 uEmissive;
 uniform vec4 uPbr;
-uniform vec4 uLook;
+uniform vec3 uLook;
+uniform vec3 uGlow;
+uniform vec3 uSpot;
 uniform sampler2D tBase;
 uniform sampler2D tEmissive;
 uniform sampler2D tNormal;
@@ -103,10 +106,15 @@ void main() {
         vec3 fa = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
         colour = ambient * diffuse + env * fa + (diffuse + spec * PI) * nl * 1.6 + emissive;
     }
-    // hover: brighter, with a rim
-    if (uLook.w > 0.0) {
-        float rim = pow(1.0 - max(dot(normalize(vNrm), normalize(uEye - vPos)), 0.0), 2.0);
-        colour = colour * (1.0 + 0.25 * uLook.w) + vec3(0.08 + 0.25 * rim) * uLook.w;
+    // pointed at: brighter round the pointer, more so pressed, with a rim on what's lit. What's
+    // clear is made less so, or a faint button's face couldn't show it.
+    if (uGlow.x + uGlow.y > 0.0) {
+        vec3 from = (vPos - uSpot) / uGlow.z;
+        float spot = exp(-dot(from, from));
+        float rim = uLook.x > 0.5 ? 0.0 : pow(1.0 - max(dot(normalize(vNrm), normalize(uEye - vPos)), 0.0), 2.0);
+        float glow = uGlow.x * (0.05 + 0.16 * spot + 0.12 * rim) + uGlow.y * (0.06 + 0.14 * spot);
+        colour = colour * (1.0 + 1.2 * glow) + vec3(glow);
+        alpha += (1.0 - alpha) * glow * min(alpha * 24.0, 1.0);
     }
     colour = colour / (colour + vec3(0.9)) * 1.9;   // a soft shoulder: no hard clipping on highlights
     gl_FragColor = vec4(pow(clamp(colour, 0.0, 1.0), vec3(1.0 / 2.2)), alpha);
@@ -161,6 +169,7 @@ bool Renderer::Init(const char *who) {
     uWorld_ = glGetUniformLocation(prog_, "uWorld"), uNormal_ = glGetUniformLocation(prog_, "uNormal"), uClip_ = glGetUniformLocation(prog_, "uClip");
     uEye_ = glGetUniformLocation(prog_, "uEye"), uLight_ = glGetUniformLocation(prog_, "uLight"), uBase_ = glGetUniformLocation(prog_, "uBase");
     uEmissive_ = glGetUniformLocation(prog_, "uEmissive"), uPbr_ = glGetUniformLocation(prog_, "uPbr"), uLook_ = glGetUniformLocation(prog_, "uLook");
+    uGlow_ = glGetUniformLocation(prog_, "uGlow"), uSpot_ = glGetUniformLocation(prog_, "uSpot");
     uScene_ = glGetUniformLocation(prog_, "uScene"), uSceneLo_ = glGetUniformLocation(prog_, "uSceneLo"), uSceneHi_ = glGetUniformLocation(prog_, "uSceneHi");
     tBase_ = glGetUniformLocation(prog_, "tBase"), tEmissive_ = glGetUniformLocation(prog_, "tEmissive");
     tNormal_ = glGetUniformLocation(prog_, "tNormal"), tMr_ = glGetUniformLocation(prog_, "tMr");
@@ -307,6 +316,7 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
                 float sc[16];
                 math34::ToGL(d.sceneInverse, sc);
                 glUniformMatrix4fv(uScene_, 1, GL_FALSE, sc);
+                glUniform3f(uGlow_, d.hover, d.press, std::max(d.reach, 1e-3f)), glUniform3fv(uSpot_, 1, d.spot);
                 glUniform3fv(uSceneLo_, 1, d.clipLo), glUniform3fv(uSceneHi_, 1, d.clipHi);
                 glBindBuffer(GL_ARRAY_BUFFER, gm->second.vbo);
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gm->second.ibo);
@@ -319,7 +329,7 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
             glUniform4fv(uBase_, 1, m.m.base);
             glUniform3fv(uEmissive_, 1, m.m.emissive);
             glUniform4f(uPbr_, m.m.metallic, m.m.roughness, m.normal ? m.m.normal_scale : 0.f, m.m.cutoff);
-            glUniform4f(uLook_, (m.m.flags & FT_MAT_UNLIT) ? 1.f : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, d.opacity, d.hover ? 1.f : 0.f);
+            glUniform3f(uLook_, (m.m.flags & FT_MAT_UNLIT) ? 1.f : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, d.opacity);
             glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, tex(m.base, white_));
             glActiveTexture(GL_TEXTURE1), glBindTexture(GL_TEXTURE_2D, tex(m.emissive, white_));
             glActiveTexture(GL_TEXTURE2), glBindTexture(GL_TEXTURE_2D, tex(m.normal, flat_));

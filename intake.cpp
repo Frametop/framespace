@@ -134,6 +134,7 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd) {
             m.handle = world_.gpu_.Mesh(d);
             if (!m.handle) return "MESH " + std::to_string(h.id) + ": the GPU can't take it";
             m.parts = d.parts, m.bytes = want;
+            if (d.idx.size() <= kMostHitIndices) m.hit = std::make_shared<HitMesh>(HitMesh{std::move(d.pos), std::move(d.idx)});
             std::memcpy(m.lo, d.lo, sizeof m.lo), std::memcpy(m.hi, d.hi, sizeof m.hi);
             bytes_ += want;
             meshes_[h.id] = std::move(m);
@@ -242,7 +243,6 @@ void App::Drop(Entity &e) {
     if (e.parent) list = &entities_.at(e.parent).children;
     else if (scenes_.count(e.scene)) list = &scenes_.at(e.scene).roots;
     if (list) list->erase(std::remove(list->begin(), list->end(), e.id), list->end());
-    if (world_.hoverApp_ == id_ && world_.hoverEntity_ == e.id) world_.hoverApp_ = 0, world_.hoverEntity_ = 0;
     entities_.erase(e.id);
 }
 

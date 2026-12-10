@@ -250,7 +250,7 @@ int fts_asset_node(const fts_asset *a, uint32_t i, struct fts_asset_node *out) {
     out->name = n.name.c_str(), out->parent = n.parent, out->mesh = n.mesh;
     std::memcpy(out->m, n.m, sizeof n.m);
     out->materials = uint32_t(n.mats.size()), out->mats = n.mats.data();
-    out->input = n.input, out->collides = n.collides;
+    out->input = n.input, out->collides = n.collides, out->shape = n.shape;
     std::memcpy(out->lo, n.lo, sizeof n.lo), std::memcpy(out->hi, n.hi, sizeof n.hi);
     return 0;
 }
