@@ -93,4 +93,27 @@ final class AppTests: XCTestCase {
             XCTAssertEqual(Taps.names, [])
         }
     }
+
+    func testAnImmersiveSpaceOpensAndCloses() {
+        MainActor.assumeIsolated {
+            let fake = FakeSpace()
+            let rt = AppRuntime(app: (), specs: sceneSpecs(WindowGroup(id: "ball") { BallView() }.windowStyle(.volumetric))
+                + sceneSpecs(ImmersiveSpace(id: "space") { BallView() }))
+            AppRuntime.shared = rt
+            Space.shared.addFlusher(order: 0) { AppRuntime.shared?.flush() }
+            rt.open(id: "ball")
+            XCTAssertEqual(rt.openImmersive(id: "nowhere"), .error)
+            XCTAssertEqual(rt.openImmersive(id: "space"), .opened)
+            XCTAssertEqual(rt.openImmersive(id: "space"), .error, "one at a time")
+            var sent: [Message] = []
+            spin {
+                sent += fake.take()
+                return sent.filter { $0.is(FT_ENTITY) && text($0.read(ft_entity.self).name) == "Ball" }.count == 2
+            }
+            let scenes = sent.filter { $0.is(FT_SCENE) }.map { $0.read(ft_scene.self) }
+            XCTAssertEqual(scenes.map(\.kind), [FT_VOLUME.rawValue, FT_IMMERSIVE.rawValue])
+            rt.dismissImmersive()
+            XCTAssertEqual(rt.openImmersive(id: "space"), .opened, "closed, so it opens again")
+        }
+    }
 }

@@ -12,7 +12,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
-name=${1:?usage: run.sh NAME [close|menu|menu-remove]}
+name=${1:?usage: run.sh NAME [open|close|menu|menu-remove]}
 [[ $name =~ ^[A-Za-z][A-Za-z0-9]*$ && -d $here/$name ]] || { echo "run.sh: no sample called $name in $here" >&2; exit 2; }
 export XDG_RUNTIME_DIR=/run/user/$(id -u)   # the desktop's apps have one of their own
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
@@ -44,7 +44,7 @@ case ${2:-open} in
     end() {
       [ -z "${pid:-}" ] || kill "$pid" 2>/dev/null || true
       # a signal doesn't reach a program in the container: the shared space is asked to end
-      [ "$mine" = 0 ] || python3 -I "$here/say.py" quit || true
+      [ "$mine" = 0 ] || python3 -I "$here/say.py" quit 2>/dev/null || true
     }
     trap end EXIT
     trap 'exit 0' TERM INT
