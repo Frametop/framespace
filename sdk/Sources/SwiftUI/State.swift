@@ -113,6 +113,11 @@ public struct EnvironmentValues: CustomStringConvertible {
     package var toggleStyle: ToggleStyleKind = .automatic
     package var enabled = true
     package var window: WindowHost? = nil
+    /// The NavigationStack a view is in.
+    package var navigation: Navigator? = nil
+    /// Whether a ForEach's views take its ids as their tags (they're a Picker's choices).
+    package var tagging = false
+    package var labelParts: LabelParts = .both
 
     public var isEnabled: Bool {
         get { enabled }

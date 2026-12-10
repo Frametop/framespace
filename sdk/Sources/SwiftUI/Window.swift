@@ -12,7 +12,7 @@ import Glibc
 #endif
 
 /// The depth a window has for what stands out of it, metres.
-package let windowDepth = 0.12
+package let windowDepth = 0.4
 /// How far a window's first layer stands in front of the back of its box (its glass), metres.
 let glassGap = 0.002
 
@@ -130,8 +130,9 @@ let glassGap = 0.002
             area = fit
         }
         let whole = CGRect(origin: .zero, size: area)
-        root.place(Alignment.center.place(root.size(Proposal(area)), in: whole))
+        root.place(Alignment.center.place(root, root.size(Proposal(area)), in: whole))
         let c = Collector(root: whole)
+        if isVolume { c.front = size.depth - 0.03 }
         root.collect(c)
         c.finish()
         return c
@@ -178,10 +179,12 @@ let glassGap = 0.002
         for h in specs {
             let x = (Double(h.frame.midX) - Double(area.width) / 2) / pointsPerMeter
             let y = -(Double(h.frame.midY) - Double(area.height) / 2) / pointsPerMeter
-            let z = isVolume ? h.z : -size.depth / 2 + h.z
+            // in a window its content starts on the glass, or stands in the depth .frame(depth:) gave it
+            let own = h.pose.depth
+            let z = isVolume ? h.z : -size.depth / 2 + h.z + (own ?? 0) / 2 / pointsPerMeter
             let p = HostPlacement(scene: scene, origin: SIMD3(Float(x), Float(y), Float(z)),
-                                  size: Size3D(width: Double(h.frame.width), height: Double(h.frame.height), depth: depth),
-                                  zOrigin: isVolume ? depth / 2 : 0)
+                                  size: Size3D(width: Double(h.frame.width), height: Double(h.frame.height), depth: own ?? depth),
+                                  zOrigin: (own ?? (isVolume ? depth : 0)) / 2, pose: h.pose)
             placements[ObjectIdentifier(h.host)] = p
             h.host.place(p)
         }

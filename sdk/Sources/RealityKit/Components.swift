@@ -210,6 +210,7 @@ public struct ImageBasedLightComponent: Component {
     public enum Source { case none, single(EnvironmentResource) }
     public var source: Source
     public var intensityExponent: Float
+    public var inheritsRotation = false
     public init(source: Source, intensityExponent: Float = 0) {
         self.source = source
         self.intensityExponent = intensityExponent
@@ -229,8 +230,9 @@ public final class EnvironmentResource: @unchecked Sendable {
 
 public struct AccessibilityComponent: Component {
     public var isAccessibilityElement = false
-    public var label: String?
-    public var value: String?
+    public var label: LocalizedStringResource?
+    public var value: LocalizedStringResource?
+    public var customActions: [LocalizedStringResource] = []
     public init() {}
 }
 

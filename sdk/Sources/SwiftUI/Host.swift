@@ -25,6 +25,8 @@ package struct HostPlacement {
     /// The content origin's depth in the view's local space, points: 0 on a window's glass,
     /// half the depth in a volume.
     package let zOrigin: Double
+    /// How the modifiers round its view turn and scale it.
+    package let pose: HostPose
 
     package func content(_ p: Point3D) -> SIMD3<Float> {
         SIMD3(Float((p.x - size.width / 2) / pointsPerMeter), Float(-(p.y - size.height / 2) / pointsPerMeter),

@@ -18,6 +18,8 @@ package enum DrawOp: Hashable {
     case path([Path.Element], RGBA, line: Double)
     /// A linear gradient over `rect`, from one unit point of it to another.
     case gradient([RGBA], CGRect, Double, Double, Double, Double)
+    /// A picture over `rect`.
+    case image(Picture, CGRect, alpha: Double)
 
     func moved(_ dx: Double, _ dy: Double) -> DrawOp {
         switch self {
@@ -25,6 +27,7 @@ package enum DrawOp: Hashable {
         case let .shape(k, r, c, line): return .shape(k, r.offsetBy(dx: dx, dy: dy), c, line: line)
         case let .path(e, c, line): return .path(Path(e).offsetBy(dx: dx, dy: dy).elements, c, line: line)
         case let .gradient(cs, r, a, b, c, d): return .gradient(cs, r.offsetBy(dx: dx, dy: dy), a, b, c, d)
+        case let .image(p, r, alpha): return .image(p, r.offsetBy(dx: dx, dy: dy), alpha: alpha)
         }
     }
     var rect: CGRect {
@@ -33,6 +36,7 @@ package enum DrawOp: Hashable {
         case let .shape(_, r, _, line): return r.insetBy(dx: -line / 2, dy: -line / 2)
         case let .path(e, _, line): return Path(e).boundingRect.insetBy(dx: -line / 2, dy: -line / 2)
         case let .gradient(_, r, _, _, _, _): return r
+        case let .image(_, r, _): return r
         }
     }
     func faded(_ alpha: Double) -> DrawOp {
@@ -41,6 +45,7 @@ package enum DrawOp: Hashable {
         case let .shape(k, r, c, line): return .shape(k, r, c.times(alpha), line: line)
         case let .path(e, c, line): return .path(e, c.times(alpha), line: line)
         case let .gradient(cs, r, a, b, c, d): return .gradient(cs.map { $0.times(alpha) }, r, a, b, c, d)
+        case let .image(p, r, a): return .image(p, r, alpha: a * alpha)
         }
     }
 }
@@ -59,9 +64,12 @@ extension CGRect: @retroactive Hashable {
     let z: Double
     let hover: Bool
     let root: Bool
+    /// Cut to what's drawn on it.
+    let fit: Bool
     var ops: [DrawOp] = []
     var taps: [(rect: CGRect, depth: Int, handlers: [_AnyGesture])] = []
-    init(path: String, frame: CGRect, z: Double, hover: Bool, root: Bool) {
+    init(path: String, frame: CGRect, z: Double, hover: Bool, root: Bool, fit: Bool = false) {
+        self.fit = fit
         self.path = path
         self.frame = frame
         self.z = z
@@ -77,6 +85,7 @@ package struct HostSpec {
     package let frame: CGRect
     package let z: Double
     package let gestures: [_AnyGesture]
+    package let pose: HostPose
 }
 
 @MainActor package final class Collector {
@@ -84,6 +93,13 @@ package struct HostSpec {
     package var hosts: [HostSpec] = []
     package var lifecycles: [LifecycleNode] = []
     package var alpha = 1.0
+    /// How the 3D content it comes to is turned, scaled and so on (Rotation.swift).
+    package var pose = HostPose()
+    /// In a volume, how far out from its back its front is, metres: where what's over 3D content goes.
+    var front: Double?
+    /// How far `current` is out for that.
+    private var lifted = 0.0
+    private let area: CGRect
     package var gestures: [_AnyGesture] = []
     private var current: LayerSpec
     private var depth = 0
@@ -93,31 +109,39 @@ package struct HostSpec {
 
     init(root: CGRect, flat: Bool = false) {
         self.flat = flat
+        area = root
         current = LayerSpec(path: "root", frame: root, z: 0, hover: false, root: !flat)
         layers = [current]
     }
 
-    package func op(_ o: DrawOp) { current.ops.append(alpha == 1 ? o : o.faded(alpha)) }
+    private var unseen: Bool { alpha <= 0.001 }
+
+    package func op(_ o: DrawOp) {
+        if unseen { return }
+        current.ops.append(alpha == 1 ? o : o.faded(alpha))
+    }
 
     package func tap(_ rect: CGRect, _ handlers: [_AnyGesture]) {
-        current.taps.append((rect, depth, handlers))
+        if !unseen { current.taps.append((rect, depth, handlers)) }
     }
 
     package func host(_ h: SpatialHost, frame: CGRect) {
-        hosts.append(HostSpec(host: h, frame: frame, z: current.z, gestures: gestures.reversed()))
+        var p = pose
+        p.opacity = Float(alpha)
+        hosts.append(HostSpec(host: h, frame: frame, z: current.z - lifted, gestures: gestures.reversed(), pose: p))
     }
 
     /// What `body` draws goes on a layer of its own over `frame`, `dz` metres out from the one
     /// it's on (and a millimetre more, so it's never level with it).
-    package func layer(path: String, frame: CGRect, dz: Double, hover: Bool, _ body: () -> Void) {
-        if flat {
+    package func layer(path: String, frame: CGRect, dz: Double, hover: Bool, fit: Bool = false, _ body: () -> Void) {
+        if flat || unseen {
             depth += 1
             body()
             depth -= 1
             return
         }
         let outer = current
-        let l = LayerSpec(path: path, frame: frame, z: outer.z + dz + 0.001, hover: hover, root: false)
+        let l = LayerSpec(path: path, frame: frame, z: outer.z + dz + 0.001, hover: hover, root: false, fit: fit)
         layers.append(l)
         current = l
         depth += 1
@@ -126,21 +150,30 @@ package struct HostSpec {
         current = outer
     }
 
+    /// What `body` draws goes at a volume's front, in front of the 3D content already in it.
+    func inFront(path: String, frame: CGRect, _ body: () -> Void) {
+        guard let front, lifted == 0, !unseen else { return body() }
+        lifted = front - current.z
+        layer(path: path, frame: frame, dz: lifted, hover: false, fit: true, body)
+        lifted = 0
+    }
+
     /// Each layer's operations moved to its own top left, and the window's layer cut to what's
     /// on it.
     func finish() {
         for l in layers {
-            if l.root {
+            if l.root || l.fit {
                 var r = CGRect.null
                 for o in l.ops { r = r.union(o.rect) }
                 for t in l.taps { r = r.union(t.rect) }
+                if l.root { r = r.intersection(area) }
                 l.frame = r.isNull ? .zero : r.integral
             }
             let dx = -Double(l.frame.minX), dy = -Double(l.frame.minY)
             l.ops = l.ops.map { $0.moved(dx, dy) }
             l.taps = l.taps.map { ($0.rect.offsetBy(dx: dx, dy: dy), $0.depth, $0.handlers) }
         }
-        layers.removeAll { $0.frame.width < 1 || $0.frame.height < 1 }
+        layers.removeAll { !flat && $0.ops.isEmpty && $0.taps.isEmpty || $0.frame.width < 1 || $0.frame.height < 1 }
     }
 }
 
@@ -210,6 +243,7 @@ package struct HostSpec {
             cairo_fill(cr)
             cairo_restore(cr)
             cairo_pattern_destroy(p)
+        case let .image(picture, r, alpha): picture.draw(r, alpha: alpha, on: cr)
         }
     }
 }

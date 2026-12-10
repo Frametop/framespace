@@ -29,7 +29,22 @@ public struct EntityTargetValue<Value> {
         return a - b
     }
 
+    /// Into the scene's space, or an entity's, whichever the app asks for by name (`to: .scene`).
+    @MainActor public func convert<S: CoordinateSpace3D, R: RealityCoordinateSpace>(_ point: Point3D, from space: S, to other: R) -> SIMD3<Float> {
+        if let e = other as? Entity { return convert(point, from: space, to: e) }
+        guard let host else { return .zero }
+        return host.root.convert(position: host.toEntity(point, nil), to: nil)
+    }
+
     @MainActor private var host: RealityHost? { entity.contentRoot?.host }
+}
+
+/// A space RealityKit can give points in: an entity's, or the scene's.
+public protocol RealityCoordinateSpace {}
+extension Entity: RealityCoordinateSpace {}
+public struct SceneRealityCoordinateSpace: RealityCoordinateSpace { public init() {} }
+extension RealityCoordinateSpace where Self == SceneRealityCoordinateSpace {
+    public static var scene: SceneRealityCoordinateSpace { .init() }
 }
 
 extension Gesture {

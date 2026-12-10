@@ -42,7 +42,10 @@ import simd
             root.sceneId = p.scene
             RealitySync.touch()
         }
-        if root.position != p.origin { root.position = p.origin }
+        let t = Transform(scale: SIMD3(repeating: p.pose.scale), rotation: p.pose.rotation, translation: p.origin)
+        if root.transform != t { root.transform = t }
+        let seen = p.pose.opacity > 0.001
+        if root.isEnabled != seen { root.isEnabled = seen }
         onPlace?(p)
         if !shown {
             shown = true
@@ -64,11 +67,13 @@ import simd
     /// A point in the view's local space (points) in `entity`'s space (metres), and back.
     func toEntity(_ p: Point3D, _ entity: Entity?) -> SIMD3<Float> {
         let c = placement?.content(p) ?? SIMD3(Float(p.x / 1000), Float(-p.y / 1000), Float(p.z / 1000))
-        guard let entity else { return c }
-        return entity.convert(position: c, from: root)
+        // through the scene, where the view's local space doesn't turn or scale with its content
+        guard let entity else { return root.convert(position: c + (placement?.origin ?? .zero), from: nil) }
+        return entity.convert(position: c + (placement?.origin ?? .zero), from: nil)
     }
     func fromEntity(_ v: SIMD3<Float>, _ entity: Entity?) -> Point3D {
-        let c = entity.map { root.convert(position: v, from: $0) } ?? v
+        let at = (entity ?? root).convert(position: v, to: nil)
+        let c = at - (placement?.origin ?? .zero)
         return placement?.local(c) ?? Point3D(x: Double(c.x) * 1000, y: -Double(c.y) * 1000, z: Double(c.z) * 1000)
     }
 }

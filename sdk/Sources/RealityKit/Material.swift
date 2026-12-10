@@ -68,7 +68,6 @@ public enum MaterialParameters {
         public var resource: TextureResource
         public var sampler: Sampler = Sampler()
         public var uvIndex = 0
-        public init(_ resource: TextureResource) { self.resource = resource }
         public init(_ resource: TextureResource, sampler: Sampler = Sampler(), swizzle: Int = 0) { self.resource = resource }
         public static func == (a: Texture, b: Texture) -> Bool { a.resource === b.resource }
         public func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(resource)) }
@@ -152,7 +151,8 @@ public struct UnlitMaterial: Material {
         }
     }
     public var color = BaseColor()
-    public var blending: PhysicallyBasedMaterial.Blending = .opaque
+    public typealias Blending = PhysicallyBasedMaterial.Blending
+    public var blending: Blending = .opaque
     public var opacityThreshold: Float?
     public var faceCulling: MaterialParameterTypes.FaceCulling = .back
     public init() {}
@@ -172,7 +172,13 @@ public struct UnlitMaterial: Material {
         w.m.flags |= FT_MAT_UNLIT.rawValue
         w.color(color.tint, times: blending.opacity)
         w.base = color.texture?.resource
-        w.see(through: blending.opacity, threshold: opacityThreshold)
+        if case .transparent(let o) = blending {
+            w.m.flags |= FT_MAT_BLEND.rawValue
+            // the opacity's picture goes in the colour's, as its alpha
+            if let mask = o.texture?.resource { w.base = TextureResource.masked(w.base, by: mask) }
+        }
+        // what's cut out at nothing is all there
+        w.see(through: blending.opacity, threshold: opacityThreshold.flatMap { $0 > 0 ? $0 : nil })
         w.cull(faceCulling)
         return w
     }
@@ -284,7 +290,7 @@ public struct OcclusionMaterial: Material {
 public struct ShaderGraphMaterial: Material {
     public enum Error: Swift.Error { case parameterNotFound, unsupported }
     public init(named name: String, from file: String, in bundle: Bundle? = nil) async throws {}
-    public func setParameter(name: String, value: MaterialParameters.Value) throws {}
+    public mutating func setParameter(name: String, value: MaterialParameters.Value) throws {}
     public func getParameter(name: String) -> MaterialParameters.Value? { nil }
     public var parameterNames: [String] { [] }
     public var faceCulling: MaterialParameterTypes.FaceCulling = .back
@@ -340,8 +346,8 @@ public final class TextureResource: @unchecked Sendable {
 
     /// The PNG or JPEG named `name` in `bundle` (or the app's own files).
     public static func load(named name: String, in bundle: Bundle? = nil) throws -> TextureResource {
-        guard let url = Resources.find(name, kinds: ["png", "jpg", "jpeg"], in: bundle) else { throw LoadError.notFound(name) }
-        return try load(contentsOf: url)
+        guard let found = Resources.image(name, in: bundle) else { throw LoadError.notFound(name) }
+        return try load(contentsOf: found.url)
     }
     public static func load(contentsOf url: URL, withName name: String? = nil, options: CreateOptions = CreateOptions(semantic: .color)) throws -> TextureResource {
         var img = fts_asset_image()
@@ -359,5 +365,33 @@ public final class TextureResource: @unchecked Sendable {
     public convenience init(contentsOf url: URL, withName name: String? = nil, options: CreateOptions = CreateOptions(semantic: .color)) async throws {
         let t = try TextureResource.load(contentsOf: url, withName: name, options: options)
         self.init(width: t.width, height: t.height, rgba: t.rgba, srgb: t.format == FT_RGBA8_SRGB.rawValue)
+    }
+}
+
+// MARK: a texture cut out by another
+
+extension TextureResource {
+    private struct Pair: Hashable { let base: ObjectIdentifier?, mask: ObjectIdentifier }
+    private final class Masks: @unchecked Sendable {
+        let lock = NSLock()
+        var made: [Pair: (from: (TextureResource?, TextureResource), texture: TextureResource)] = [:]
+    }
+    private static let masks = Masks()
+
+    /// `base` (nil: white) with `mask`'s red as its alpha, at the mask's size. Made once a pair.
+    static func masked(_ base: TextureResource?, by mask: TextureResource) -> TextureResource {
+        let key = Pair(base: base.map { ObjectIdentifier($0) }, mask: ObjectIdentifier(mask))
+        masks.lock.lock()
+        defer { masks.lock.unlock() }
+        if let m = masks.made[key] { return m.texture }
+        let w = base?.width ?? mask.width, h = base?.height ?? mask.height
+        var out = base?.rgba ?? [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h {
+            let my = y * mask.height / max(h, 1)
+            for x in 0..<w { out[(y * w + x) * 4 + 3] = mask.rgba[(my * mask.width + x * mask.width / max(w, 1)) * 4] }
+        }
+        let t = TextureResource(width: w, height: h, rgba: out, srgb: base.map { $0.format == FT_RGBA8_SRGB.rawValue } ?? true)
+        masks.made[key] = ((base, mask), t)
+        return t
     }
 }

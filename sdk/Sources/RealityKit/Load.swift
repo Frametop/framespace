@@ -7,55 +7,8 @@ import CFTSpace
 import CFTSpaceAsset
 import FTSpaceRuntime
 import Foundation
+import SwiftUI
 import simd
-
-/// Where an app's files are found.
-package enum Resources {
-    static let models = ["usdz", "usda", "usdc", "usd", "glb", "gltf"]
-
-    /// The file called `name` (with or without its extension, maybe under folders) of one of
-    /// `kinds`: in `bundle`, then the main bundle, then beside the program and in the working
-    /// folder, looking inside folders (.rkassets among them) a few levels down.
-    package static func find(_ name: String, kinds: [String], in bundle: Bundle?) -> URL? {
-        let fm = FileManager.default
-        if name.hasPrefix("/"), fm.fileExists(atPath: name) { return URL(fileURLWithPath: name) }
-        let ext = (name as NSString).pathExtension.lowercased()
-        let wanted = kinds.contains(ext) ? [name] : kinds.map { "\(name).\($0)" }
-        for root in roots(bundle) {
-            for w in wanted {
-                let direct = root.appendingPathComponent(w)
-                if fm.fileExists(atPath: direct.path) { return direct }
-            }
-            if let hit = search(root, wanted, depth: 0) { return hit }
-        }
-        return nil
-    }
-
-    private static func roots(_ bundle: Bundle?) -> [URL] {
-        var out: [URL] = []
-        for b in [bundle, Bundle.main].compactMap({ $0 }) {
-            if let r = b.resourceURL { out.append(r) }
-            out.append(b.bundleURL)
-        }
-        let exe = URL(fileURLWithPath: CommandLine.arguments.first ?? ".").resolvingSymlinksInPath().deletingLastPathComponent()
-        out += [exe, exe.appendingPathComponent("Resources"), URL(fileURLWithPath: FileManager.default.currentDirectoryPath)]
-        var seen = Set<String>()
-        return out.filter { seen.insert($0.standardizedFileURL.path).inserted }
-    }
-
-    private static func search(_ dir: URL, _ wanted: [String], depth: Int) -> URL? {
-        guard depth < 5, let items = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey]) else { return nil }
-        for w in wanted {
-            let f = dir.appendingPathComponent(w)
-            if FileManager.default.fileExists(atPath: f.path) { return f }
-        }
-        for item in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true, !item.lastPathComponent.hasPrefix(".") else { continue }
-            if let hit = search(item, wanted, depth: depth + 1) { return hit }
-        }
-        return nil
-    }
-}
 
 /// A model read but not yet made into entities: read off the main actor, built on it.
 private final class LoadedAsset: @unchecked Sendable {

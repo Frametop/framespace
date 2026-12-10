@@ -128,14 +128,21 @@ final class TextNode: Node {
 public struct Image: View, PrimitiveView, Equatable {
     public typealias Body = Never
     let glyph: String?
+    private var asset: (name: String, bundle: Bundle?)?
     var resizable = false
     var color: RGBA?
 
     public init(systemName name: String) { glyph = Image.glyphs[name] ?? Image.glyphs[Image.base(name)] ?? "•" }
-    /// An image from the app's assets: not loaded yet, so a placeholder.
-    public init(_ name: String) { glyph = nil }
-    public init(_ name: String, bundle: Bundle?) { glyph = nil }
-    public init(decorative name: String) { glyph = nil }
+    /// An image from the app's assets (Images.swift).
+    public init(_ name: String, bundle: Bundle? = nil) {
+        glyph = nil
+        asset = (name, bundle)
+    }
+    public init(decorative name: String, bundle: Bundle? = nil) { self.init(name, bundle: bundle) }
+
+    public static func == (a: Image, b: Image) -> Bool {
+        a.glyph == b.glyph && a.asset?.name == b.asset?.name && a.resizable == b.resizable && a.color == b.color
+    }
 
     public enum ResizingMode: Sendable { case stretch, tile }
     public enum Scale: Sendable { case small, medium, large }
@@ -178,10 +185,11 @@ public struct Image: View, PrimitiveView, Equatable {
         "square.and.arrow.up": "⇪", "plus.circle": "⊕", "plus.circle.fill": "⊕", "minus.circle": "⊖", "minus.circle.fill": "⊖",
         "xmark.circle": "ⓧ", "xmark.circle.fill": "ⓧ", "checkmark.circle": "✓", "checkmark.circle.fill": "✓",
         "sparkles": "✨", "wand.and.stars": "✨", "paintbrush": "🖌", "paintpalette": "🎨", "move.3d": "✥",
-        "arrow.up.left.and.arrow.down.right": "⤢", "arrow.down.right.and.arrow.up.left": "⤡", "visionpro": "◉",
+        "arrow.up.left.and.arrow.down.right": "⤢", "arrow.down.right.and.arrow.up.left": "⤡", "visionpro": "◉", "mappin.and.ellipse": "⌖", "arrow.triangle.2.circlepath": "⟳", "cloud.sun.fill": "⛅",
     ]
 
     package func makeNode(_ ctx: BuildContext) -> Node {
+        if let asset, let p = Picture.named(asset.name, in: asset.bundle) { return PictureNode(p, resizable: resizable) }
         let paint = color ?? ctx.env.foreground ?? RGBA(1, 1, 1)
         return ImageNode(glyph: glyph, font: ctx.env.font ?? .body, color: paint.times(ctx.env.enabled ? 1 : 0.4), resizable: resizable)
     }
@@ -190,7 +198,7 @@ public struct Image: View, PrimitiveView, Equatable {
 public enum SymbolRenderingMode: Sendable { case monochrome, hierarchical, multicolor, palette }
 
 /// An image: a symbol's character at the font's size, or as big as it's offered when
-/// resizable; an asset image is a grey placeholder.
+/// resizable; one that isn't there is a grey placeholder.
 final class ImageNode: Node {
     let glyph: String?, font: Font, color: RGBA, resizable: Bool
     init(glyph: String?, font: Font, color: RGBA, resizable: Bool) {
@@ -218,7 +226,7 @@ final class ImageNode: Node {
         var f = font
         if resizable { f.size = max(4, min(Double(frame.width), Double(frame.height)) * 0.8) }
         let s = TextMeasure.size(glyph, f, wrap: 0)
-        let r = Alignment.center.place(s, in: frame)
+        let r = Alignment.center.place(self, s, in: frame)
         c.op(.text(glyph, f, color, r, wrap: 0, align: .leading))
     }
 }
@@ -231,10 +239,31 @@ public struct Label<Title: View, Icon: View>: View {
         self.icon = icon()
     }
     public var body: some View {
-        HStack(spacing: 8) {
-            icon
-            title
+        LabelContent(title: title, icon: icon)
+    }
+}
+
+package enum LabelParts { case both, icon, title }
+
+private struct LabelContent<Title: View, Icon: View>: View, PrimitiveView {
+    typealias Body = Never
+    let title: Title, icon: Icon
+    func makeNode(_ ctx: BuildContext) -> Node {
+        switch ctx.env.labelParts {
+        case .icon: return ctx.build(icon, "i")
+        case .title: return ctx.build(title, "t")
+        case .both:
+            return ctx.build(HStack(spacing: 8) {
+                icon
+                title
+            }, "b")
         }
+    }
+}
+
+extension View {
+    public func labelStyle<S: LabelStyle>(_ style: S) -> some View {
+        node(env: { $0.labelParts = style is IconOnlyLabelStyle ? .icon : style is TitleOnlyLabelStyle ? .title : .both })
     }
 }
 

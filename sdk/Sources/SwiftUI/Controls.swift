@@ -93,7 +93,7 @@ public struct Button<Label: View>: View, PrimitiveView {
             let config = ButtonStyleConfiguration(label: .init(make: { $0.build(label, "l") }), isPressed: false, role: role)
             return ControlNode(face: ctx.build(make(config), "s"), fill: nil, pad: EdgeInsets(), tap: env.enabled ? tap : nil, enabled: env.enabled)
         case .plain, .borderless:
-            inner.env.foreground = env.foreground ?? (env.buttonStyle == .plain ? RGBA(1, 1, 1) : tint)
+            inner.env.foreground = env.foreground ?? RGBA(1, 1, 1)   // visionOS's borderless buttons are white too
             return ControlNode(face: inner.build(label, "l"), fill: nil, pad: EdgeInsets(), tap: env.enabled ? tap : nil, enabled: env.enabled)
         case .borderedProminent:
             inner.env.foreground = RGBA(1, 1, 1)
@@ -156,7 +156,7 @@ final class ControlNode: Node {
     package override func place(_ f: CGRect) {
         frame = f
         let s = children[0].size(Proposal(f.size))
-        children[0].place(Alignment.center.place(CGSize(width: min(Double(s.width), Double(f.width)), height: min(Double(s.height), Double(f.height))), in: f))
+        children[0].place(Alignment.center.place(children[0], CGSize(width: min(Double(s.width), Double(f.width)), height: min(Double(s.height), Double(f.height))), in: f))
     }
     package override func collect(_ c: Collector) {
         c.layer(path: path, frame: frame, dz: 0, hover: tap != nil) {
@@ -239,7 +239,7 @@ final class SwitchNode: Node {
         frame = f
         let k = SwitchNode.knob
         let l = children[0].size(Proposal(width: max(0, Double(f.width) - Double(k.width) - 12), height: Double(f.height)))
-        children[0].place(Alignment.leading.place(l, in: CGRect(x: f.minX, y: f.minY, width: max(0, f.width - k.width - 12), height: f.height)))
+        children[0].place(Alignment.leading.place(children[0], l, in: CGRect(x: f.minX, y: f.minY, width: max(0, f.width - k.width - 12), height: f.height)))
     }
     package override func collect(_ c: Collector) {
         c.layer(path: path, frame: frame, dz: 0, hover: tap != nil) {

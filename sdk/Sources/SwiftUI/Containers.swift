@@ -1,5 +1,5 @@
-// Stacks and containers. Scrolling, navigation and tabs aren't here yet: a ScrollView lays its
-// content out at full length, a NavigationStack shows its root, and a TabView its first tab.
+// Stacks and containers. Scrolling and tabs aren't here yet: a ScrollView lays its
+// content out at full length, and a TabView shows its first tab.
 
 public struct VStack<Content: View>: View, PrimitiveView {
     public typealias Body = Never
@@ -12,7 +12,7 @@ public struct VStack<Content: View>: View, PrimitiveView {
     package func makeNode(_ ctx: BuildContext) -> Node {
         var c = ctx
         c.axis = .vertical
-        return StackNode(axis: .vertical, alignment: alignment.f, spacing: spacing.map { Double($0) }, [c.build(content, "s")])
+        return StackNode(axis: .vertical, guide: alignment.guide, spacing: spacing.map { Double($0) }, [c.build(content, "s")])
     }
 }
 
@@ -27,7 +27,7 @@ public struct HStack<Content: View>: View, PrimitiveView {
     package func makeNode(_ ctx: BuildContext) -> Node {
         var c = ctx
         c.axis = .horizontal
-        return StackNode(axis: .horizontal, alignment: alignment.f, spacing: spacing.map { Double($0) }, [c.build(content, "s")])
+        return StackNode(axis: .horizontal, guide: alignment.guide, spacing: spacing.map { Double($0) }, [c.build(content, "s")])
     }
 }
 
@@ -92,7 +92,7 @@ final class ScrollNode: Node {
     package override func place(_ f: CGRect) {
         frame = f
         let s = children[0].size(inner(Proposal(f.size)))
-        children[0].place(Alignment(horizontal: axis == .vertical ? .center : .leading, vertical: .top).place(s, in: f))
+        children[0].place(Alignment(horizontal: axis == .vertical ? .center : .leading, vertical: .top).place(children[0], s, in: f))
     }
 }
 
@@ -236,49 +236,7 @@ extension Section where Footer == EmptyView {
     }
 }
 
-// MARK: navigation and tabs
-
-public struct NavigationStack<Root: View>: View {
-    let root: Root
-    public init(@ViewBuilder root: () -> Root) { self.root = root() }
-    public init<P>(path: Binding<P>, @ViewBuilder root: () -> Root) { self.root = root() }
-    public var body: some View { root }
-}
-
-public struct NavigationView<Content: View>: View {
-    let content: Content
-    public init(@ViewBuilder content: () -> Content) { self.content = content() }
-    public var body: some View { content }
-}
-
-public struct NavigationSplitView<Sidebar: View, Detail: View>: View {
-    let sidebar: Sidebar, detail: Detail
-    public init(@ViewBuilder sidebar: () -> Sidebar, @ViewBuilder detail: () -> Detail) {
-        self.sidebar = sidebar()
-        self.detail = detail()
-    }
-    public var body: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 320)
-            Divider()
-            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-/// A link that would push its destination: it shows its label.
-public struct NavigationLink<Label: View, Destination: View>: View {
-    let label: Label
-    public init(destination: Destination, @ViewBuilder label: () -> Label) { self.label = label() }
-    public init(@ViewBuilder destination: () -> Destination, @ViewBuilder label: () -> Label) { self.label = label() }
-    public init<P: Hashable>(value: P?, @ViewBuilder label: () -> Label) where Destination == Never { self.label = label() }
-    public var body: some View { label }
-}
-
-extension NavigationLink where Label == Text {
-    public init(_ titleKey: LocalizedStringKey, destination: Destination) { self.init(destination: destination) { Text(titleKey) } }
-    public init<S: StringProtocol>(_ title: S, destination: Destination) { self.init(destination: destination) { Text(title) } }
-}
+// MARK: tabs
 
 public struct TabView<SelectionValue: Hashable, Content: View>: View, PrimitiveView {
     public typealias Body = Never
@@ -342,6 +300,7 @@ final class LateNode: Node {
         frame = f
         let child = make(f)
         children = [child]
-        child.place(Alignment.topLeading.place(child.size(Proposal(f.size)), in: f))
+        child.place(Alignment.topLeading.place(child, child.size(Proposal(f.size)), in: f))
     }
+    override func findGuides() -> Set<ObjectIdentifier> { [] }   // its content isn't built until it's placed
 }

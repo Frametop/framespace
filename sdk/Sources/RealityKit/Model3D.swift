@@ -71,6 +71,7 @@ public struct ResolvedModel3D: View, PrimitiveView {
                 // to the frame's width and height, as scaledToFit() has it: a deep model stands out of a window
                 let w = Float(p.size.width / 1000), h = Float(p.size.height / 1000)
                 s = min(e.x > 0 ? w / e.x : .infinity, e.y > 0 ? h / e.y : .infinity)
+                if let d = p.pose.depth, e.z > 0 { s = min(s, Float(d / 1000) / e.z) }
                 if !s.isFinite { s = 1 }
             }
             let c = bounds.center

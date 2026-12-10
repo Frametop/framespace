@@ -184,6 +184,12 @@ public struct DragGesture: Gesture {
     public var minimumDistance: Double
     public init(minimumDistance: Double = 10) { self.minimumDistance = minimumDistance }
     public init<C: CoordinateSpaceProtocol>(minimumDistance: Double = 10, coordinateSpace: C) { self.minimumDistance = minimumDistance }
+    /// Which hand poses start it: on the Frame a pinch or a pull always does.
+    public func handActivationBehavior(_ behavior: HandActivationBehavior) -> DragGesture { self }
+    public struct HandActivationBehavior: Hashable, Sendable {
+        let kind: Int
+        public static let automatic = HandActivationBehavior(kind: 0), pinch = HandActivationBehavior(kind: 1)
+    }
     public func _recognizer() -> _Recognizer<Value> {
         // ft-space starts a drag a centimetre out; one that may start sooner takes taps too
         var r = _Recognizer<Value>(taps: minimumDistance < 1, drags: true) { e in

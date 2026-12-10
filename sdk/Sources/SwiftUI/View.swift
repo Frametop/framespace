@@ -116,7 +116,16 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
 
     package func makeNode(_ ctx: BuildContext) -> Node {
         let group = GroupNode()
-        for element in data { group.add(ctx.build(content(element), "#\(id(element))")) }
+        for element in data {
+            let n = ctx.build(content(element), "#\(id(element))")
+            if ctx.env.tagging, !(n is TagNode), !(n is GroupNode) {
+                let t = TagNode(AnyHashable(id(element)), n)
+                t.path = n.path
+                group.add(t)
+            } else {
+                group.add(n)
+            }
+        }
         return group
     }
 }

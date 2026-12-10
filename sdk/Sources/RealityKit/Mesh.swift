@@ -5,12 +5,14 @@ import Foundation
 import simd
 
 public final class MeshResource: @unchecked Sendable {
-    package let positions: [Float]
-    package let normals: [Float]
-    package let uvs: [Float]
-    package let indices: [UInt32]
-    package let parts: [ft_part]
-    public let bounds: BoundingBox
+    package private(set) var positions: [Float]
+    package private(set) var normals: [Float]
+    package private(set) var uvs: [Float]
+    package private(set) var indices: [UInt32]
+    package private(set) var parts: [ft_part]
+    public private(set) var bounds: BoundingBox
+    /// Counts its changes (replace), so the sync sends it again.
+    package private(set) var version = 0
     public var expectedMaterialCount: Int { Int((parts.map(\.slot).max() ?? 0) + 1) }
 
     package init(positions: [Float], normals: [Float], uvs: [Float], indices: [UInt32], parts: [ft_part]? = nil) {
@@ -22,6 +24,18 @@ public final class MeshResource: @unchecked Sendable {
         var b = BoundingBox()
         for i in stride(from: 0, to: positions.count, by: 3) { b.formUnion(SIMD3(positions[i], positions[i + 1], positions[i + 2])) }
         bounds = b
+    }
+
+    /// Becomes a copy of `m`: everything showing it shows that from the next commit.
+    package func become(_ m: MeshResource) {
+        positions = m.positions
+        normals = m.normals
+        uvs = m.uvs
+        indices = m.indices
+        parts = m.parts
+        bounds = m.bounds
+        version += 1
+        MainActor.assumeIsolated { RealitySync.touch() }
     }
 
     package var vertexCount: Int { positions.count / 3 }

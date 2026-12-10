@@ -46,7 +46,7 @@ let package = Package(
         .target(name: "simd"),
         // the connection to ft-space, ids, commits and events: shared by SwiftUI and RealityKit, not for apps
         .target(name: "FTSpaceRuntime", dependencies: ["CFTSpace", "simd"]),
-        .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceUI", "CPangoCairo", "simd"]),
+        .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpaceUI", "CPangoCairo", "simd"]),
         .target(name: "RealityKit", dependencies: ["SwiftUI", "FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "simd"]),
         .testTarget(name: "FTSpaceSDKTests", dependencies: ["SwiftUI", "RealityKit", "simd", "FTSpaceRuntime", "CFTSpace"]),
     ],

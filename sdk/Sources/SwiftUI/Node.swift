@@ -54,6 +54,24 @@ extension CGSize {
     }
 
     var isSpacer: Bool { false }
+
+    // MARK: alignment guides (Alignment.swift)
+
+    /// The guides set on it or inside it.
+    private(set) lazy var guides: Set<ObjectIdentifier> = findGuides()
+    func findGuides() -> Set<ObjectIdentifier> { children.reduce(into: []) { $0.formUnion($1.guides) } }
+    /// Where `g` is in it, laid out at `size`, when it or something inside it set that. It's
+    /// placed to find out, so whoever asks places it again after.
+    func explicit(_ g: Guide, _ size: CGSize) -> CGFloat? {
+        guard let key = g.key, guides.contains(key) else { return nil }
+        place(CGRect(origin: .zero, size: size))
+        for c in children where c.guides.contains(key) {
+            let f = c.frame
+            guard let v = c.explicit(g, f.size) else { continue }
+            return v + (g.horizontal ? f.minX : f.minY)
+        }
+        return nil
+    }
 }
 
 /// Views side by side with no stack of their own (a TupleView or ForEach): a stack takes their
@@ -72,16 +90,19 @@ package final class GroupNode: Node {
     }
 }
 
-/// HStack and VStack: children along one axis, `alignment` across it (0 leading or top, 1
-/// trailing or bottom). The children least able to grow are sized first, as SwiftUI does.
+/// HStack and VStack: children along one axis, lined up across it on `guide`. The children least able to grow are sized first, as SwiftUI does.
 package final class StackNode: Node {
     let axis: Axis
-    let alignment: Double
+    let guide: Guide
     let spacing: Double
 
-    package init(axis: Axis, alignment: Double, spacing: Double?, _ items: [Node]) {
+    /// Lined up at a fraction across: 0 leading or top, 1 trailing or bottom.
+    package convenience init(axis: Axis, alignment: Double, spacing: Double?, _ items: [Node]) {
+        self.init(axis: axis, guide: Guide(alignment, horizontal: axis == .vertical), spacing: spacing, items)
+    }
+    init(axis: Axis, guide: Guide, spacing: Double?, _ items: [Node]) {
         self.axis = axis
-        self.alignment = alignment
+        self.guide = guide
         self.spacing = spacing ?? 8
         super.init()
         for n in items {
@@ -123,7 +144,7 @@ package final class StackNode: Node {
         let s = sizes(p)
         guard !s.isEmpty else { return .zero }
         let main = s.reduce(0) { $0 + $1.along(axis) } + spacing * Double(s.count - 1)
-        let cross = s.map { $0.across(axis) }.max() ?? 0
+        let cross = guide.lineUp(children, s).length
         return axis == .horizontal ? CGSize(width: main, height: cross) : CGSize(width: cross, height: main)
     }
 
@@ -132,15 +153,15 @@ package final class StackNode: Node {
         let s = sizes(Proposal(f.size))
         let total = s.reduce(0) { $0 + $1.along(axis) } + spacing * Double(Swift.max(0, s.count - 1))
         var at = (axis == .horizontal ? Double(f.minX) : Double(f.minY)) + Swift.max(0, ((axis == .horizontal ? Double(f.width) : Double(f.height)) - total) / 2)
+        let cross = guide.lineUp(children, s)
+        let from = guide.start(cross.length, in: f)
         for (i, c) in children.enumerated() {
             let size = s[i]
             if axis == .horizontal {
-                let y = Double(f.minY) + (Double(f.height) - Double(size.height)) * alignment
-                c.place(CGRect(x: at, y: y, width: Double(size.width), height: Double(size.height)))
+                c.place(CGRect(x: at, y: from + cross.starts[i], width: Double(size.width), height: Double(size.height)))
                 at += Double(size.width) + spacing
             } else {
-                let x = Double(f.minX) + (Double(f.width) - Double(size.width)) * alignment
-                c.place(CGRect(x: x, y: at, width: Double(size.width), height: Double(size.height)))
+                c.place(CGRect(x: from + cross.starts[i], y: at, width: Double(size.width), height: Double(size.height)))
                 at += Double(size.height) + spacing
             }
         }
@@ -158,17 +179,27 @@ package final class OverNode: Node {
         }
     }
     package override func measure(_ p: Proposal) -> CGSize {
-        var w = 0.0, h = 0.0
-        for c in children {
-            let s = c.size(p)
-            w = Swift.max(w, Double(s.width))
-            h = Swift.max(h, Double(s.height))
-        }
-        return CGSize(width: w, height: h)
+        let s = children.map { $0.size(p) }
+        return CGSize(width: align.horizontal.guide.lineUp(children, s).length, height: align.vertical.guide.lineUp(children, s).length)
     }
     package override func place(_ f: CGRect) {
         frame = f
-        for c in children { c.place(align.place(c.size(Proposal(f.size)), in: f)) }
+        let s = children.map { $0.size(Proposal(f.size)) }
+        let h = align.horizontal.guide, v = align.vertical.guide
+        let across = h.lineUp(children, s), down = v.lineUp(children, s)
+        let x = h.start(across.length, in: f), y = v.start(down.length, in: f)
+        for (i, c) in children.enumerated() {
+            c.place(CGRect(x: x + across.starts[i], y: y + down.starts[i], width: Double(s[i].width), height: Double(s[i].height)))
+        }
+    }
+    /// What's over 3D content in a volume goes at the volume's front.
+    package override func collect(_ c: Collector) {
+        var over = false
+        for (i, child) in children.enumerated() {
+            let before = c.hosts.count
+            if over { c.inFront(path: "\(path)#front\(i)", frame: child.frame) { child.collect(c) } } else { child.collect(c) }
+            if c.hosts.count > before { over = true }
+        }
     }
 }
 
@@ -246,7 +277,7 @@ package final class FrameNode: Node {
     package override func place(_ f: CGRect) {
         frame = f
         let s = children[0].size(childProposal(Proposal(f.size)))
-        children[0].place(align.place(s, in: f))
+        children[0].place(align.place(children[0], s, in: f))
     }
 }
 
@@ -264,9 +295,10 @@ package final class OffsetNode: Node {
         frame = f
         children[0].place(f.offsetBy(dx: dx, dy: dy))
     }
+    override func explicit(_ g: Guide, _ size: CGSize) -> CGFloat? { children[0].explicit(g, size) }   // where it would be
     package override func collect(_ c: Collector) {
         if dz == 0 { return super.collect(c) }
-        c.layer(path: path, frame: children[0].frame, dz: dz / pointsPerMeter, hover: false) { super.collect(c) }
+        c.layer(path: path, frame: children[0].frame, dz: dz / pointsPerMeter, hover: false, fit: true) { super.collect(c) }
     }
 }
 
@@ -283,10 +315,13 @@ package final class DecorationNode: Node {
     package override func measure(_ p: Proposal) -> CGSize { children[0].size(p) }
     package override func place(_ f: CGRect) {
         frame = f
-        children[0].place(f)
         let d = children[1].size(Proposal(f.size))
-        children[1].place(align.place(d, in: children[0].frame))
+        let at = align.place(children[1], d, on: children[0], in: f)
+        children[0].place(f)
+        children[1].place(at)
     }
+    override func findGuides() -> Set<ObjectIdentifier> { children[0].guides }
+    override func explicit(_ g: Guide, _ size: CGSize) -> CGFloat? { children[0].explicit(g, size) }
     package override func collect(_ c: Collector) {
         if over {
             children[0].collect(c)
@@ -371,44 +406,5 @@ public enum Edge: Int8, CaseIterable, Sendable {
         public static let top = Set(.top), leading = Set(.leading), bottom = Set(.bottom), trailing = Set(.trailing)
         public static let horizontal: Set = [.leading, .trailing], vertical: Set = [.top, .bottom]
         public static let all: Set = [.top, .leading, .bottom, .trailing]
-    }
-}
-
-public struct HorizontalAlignment: Hashable, Sendable {
-    let f: Double
-    public static let leading = HorizontalAlignment(f: 0), center = HorizontalAlignment(f: 0.5), trailing = HorizontalAlignment(f: 1)
-}
-
-public struct VerticalAlignment: Hashable, Sendable {
-    let f: Double
-    public static let top = VerticalAlignment(f: 0), center = VerticalAlignment(f: 0.5), bottom = VerticalAlignment(f: 1)
-    public static let firstTextBaseline = VerticalAlignment(f: 0.5), lastTextBaseline = VerticalAlignment(f: 0.5)
-}
-
-public struct DepthAlignment: Hashable, Sendable {
-    let f: Double
-    public static let front = DepthAlignment(f: 1), center = DepthAlignment(f: 0.5), back = DepthAlignment(f: 0)
-}
-
-public struct Alignment: Hashable, Sendable {
-    public var horizontal: HorizontalAlignment
-    public var vertical: VerticalAlignment
-    public init(horizontal: HorizontalAlignment, vertical: VerticalAlignment) {
-        self.horizontal = horizontal
-        self.vertical = vertical
-    }
-    public static let center = Alignment(horizontal: .center, vertical: .center)
-    public static let leading = Alignment(horizontal: .leading, vertical: .center)
-    public static let trailing = Alignment(horizontal: .trailing, vertical: .center)
-    public static let top = Alignment(horizontal: .center, vertical: .top)
-    public static let bottom = Alignment(horizontal: .center, vertical: .bottom)
-    public static let topLeading = Alignment(horizontal: .leading, vertical: .top)
-    public static let topTrailing = Alignment(horizontal: .trailing, vertical: .top)
-    public static let bottomLeading = Alignment(horizontal: .leading, vertical: .bottom)
-    public static let bottomTrailing = Alignment(horizontal: .trailing, vertical: .bottom)
-
-    func place(_ s: CGSize, in f: CGRect) -> CGRect {
-        CGRect(x: Double(f.minX) + (Double(f.width) - Double(s.width)) * horizontal.f, y: Double(f.minY) + (Double(f.height) - Double(s.height)) * vertical.f,
-               width: Double(s.width), height: Double(s.height))
     }
 }

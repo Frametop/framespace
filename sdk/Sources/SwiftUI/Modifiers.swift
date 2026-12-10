@@ -1,6 +1,6 @@
 // The view modifiers: layout (padding, frame, offset), paint (background, overlay, foreground,
 // glass), text, state and lifecycle. Those with nothing to do on the Frame yet (toolbars,
-// ornaments, sheets, animations, accessibility) are accepted and change nothing, so apps build.
+// ornaments, sheets, animations) are accepted and change nothing, so apps build.
 
 extension View {
     // MARK: layout
@@ -28,8 +28,6 @@ extension View {
                       h: .init(fixed: nil, min: d(minHeight), ideal: d(idealHeight), max: d(maxHeight)), align: alignment, n)
         })
     }
-    /// visionOS's depth for a view: its 3D content takes the window's depth here.
-    public func frame(depth: CGFloat?, alignment: DepthAlignment = .center) -> some View { self }
     public func frame(minDepth: CGFloat? = nil, idealDepth: CGFloat? = nil, maxDepth: CGFloat? = nil, alignment: DepthAlignment = .center) -> some View { self }
 
     public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View {
@@ -169,10 +167,6 @@ extension View {
     public func toolbar<C: View>(@ViewBuilder content: () -> C) -> some View { self }
     public func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { self }
     public func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { self }
-    public func navigationTitle(_ title: Text) -> some View { self }
-    public func navigationTitle(_ titleKey: LocalizedStringKey) -> some View { self }
-    public func navigationTitle<S: StringProtocol>(_ title: S) -> some View { self }
-    public func navigationDestination<D: Hashable, C: View>(for data: D.Type, @ViewBuilder destination: @escaping (D) -> C) -> some View { self }
     public func ornament<C: View>(visibility: Visibility = .automatic, attachmentAnchor: OrnamentAttachmentAnchor,
                                   contentAlignment: Alignment = .center, @ViewBuilder ornament: () -> C) -> some View { self }
     public func sheet<C: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> C) -> some View { self }
@@ -190,11 +184,9 @@ extension View {
     public func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> some View { self }
     public func shadow(color: Color = .black.opacity(0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View { self }
     public func blur(radius: CGFloat, opaque: Bool = false) -> some View { self }
-    public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View { self }
     public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some View { self }
     public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, z: CGFloat = 1, anchor: UnitPoint3D = .center) -> some View { self }
     public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some View { self }
-    public func rotation3DEffect(_ angle: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint3D = .center) -> some View { self }
     public func transform3DEffect<T>(_ transform: T) -> some View { self }
     public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View { self }
     public func animation(_ animation: Animation?) -> some View { self }
@@ -202,16 +194,6 @@ extension View {
     public func contentTransition(_ t: ContentTransition) -> some View { self }
     public func symbolEffect<E>(_ effect: E, options: SymbolEffectOptions = .default, isActive: Bool = true) -> some View { self }
     public func allowsHitTesting(_ enabled: Bool) -> some View { self }
-    public func accessibilityLabel(_ label: Text) -> some View { self }
-    public func accessibilityLabel(_ label: LocalizedStringKey) -> some View { self }
-    public func accessibilityLabel<S: StringProtocol>(_ label: S) -> some View { self }
-    public func accessibilityHint(_ hint: LocalizedStringKey) -> some View { self }
-    public func accessibilityValue(_ value: LocalizedStringKey) -> some View { self }
-    public func accessibilityHidden(_ hidden: Bool) -> some View { self }
-    public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> some View { self }
-    public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { self }
-    public func help(_ text: LocalizedStringKey) -> some View { self }
-    public func labelStyle<S: LabelStyle>(_ style: S) -> some View { self }
     public func listStyle<S: ListStyle>(_ style: S) -> some View { self }
     public func listRowBackground<V: View>(_ view: V?) -> some View { self }
     public func listRowInsets(_ insets: EdgeInsets?) -> some View { self }
@@ -272,7 +254,7 @@ final class FixedNode: Node {
     package override func measure(_ p: Proposal) -> CGSize { children[0].size(inner(p)) }
     package override func place(_ f: CGRect) {
         frame = f
-        children[0].place(Alignment.center.place(children[0].size(inner(Proposal(f.size))), in: f))
+        children[0].place(Alignment.center.place(children[0], children[0].size(inner(Proposal(f.size))), in: f))
     }
 }
 
@@ -298,7 +280,7 @@ final class AspectNode: Node {
     package override func measure(_ p: Proposal) -> CGSize { children[0].size(fit(p)) }
     package override func place(_ f: CGRect) {
         frame = f
-        children[0].place(Alignment.center.place(children[0].size(fit(Proposal(f.size))), in: f))
+        children[0].place(Alignment.center.place(children[0], children[0].size(fit(Proposal(f.size))), in: f))
     }
 }
 
@@ -361,12 +343,6 @@ public struct SymbolEffectOptions: Sendable {
     public static let `default` = SymbolEffectOptions()
     public static func `repeat`(_ count: Int) -> SymbolEffectOptions { SymbolEffectOptions() }
 }
-public struct AccessibilityTraits: OptionSet, Sendable {
-    public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
-    public static let isButton = AccessibilityTraits(rawValue: 1), isHeader = AccessibilityTraits(rawValue: 2)
-}
-public enum AccessibilityChildBehavior: Sendable { case ignore, contain, combine }
 public protocol LabelStyle {}
 public struct DefaultLabelStyle: LabelStyle { public init() {} }
 public struct IconOnlyLabelStyle: LabelStyle { public init() {} }

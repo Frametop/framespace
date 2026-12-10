@@ -15,6 +15,7 @@ package struct Wire {
     var name = ""
     var matrix: [Float] = []
     var mesh: MeshResource?
+    var meshVersion = 0
     var mats: [_MaterialWire] = []
     var input: [Float] = []
     var enabled = true
@@ -29,6 +30,10 @@ package struct Wire {
         let id: UInt32
         var count: Int
     }
+    /// A mesh as it was at one of its versions.
+    private struct MeshKey: Hashable {
+        let mesh: ObjectIdentifier, version: Int
+    }
     private struct HeldMaterial {
         let id: UInt32
         var count: Int
@@ -39,7 +44,7 @@ package struct Wire {
     private var installed = false
     private var roots: [ContentRoot] = []
     private var sent: [ObjectIdentifier: Entity] = [:]
-    private var meshes: [ObjectIdentifier: Held<MeshResource>] = [:]
+    private var meshes: [MeshKey: Held<MeshResource>] = [:]
     private var textures: [ObjectIdentifier: Held<TextureResource>] = [:]
     private var materials: [_MaterialWire: HeldMaterial] = [:]
 
@@ -142,13 +147,15 @@ package struct Wire {
         let model = e.components[ModelComponent.self]
         let mesh = model.flatMap { $0.mesh.indices.isEmpty ? nil : $0.mesh }
         let mats = mesh == nil ? [] : (model?.materials.prefix(Int(FT_MAX_MODEL_MATERIALS)).map { $0._wire() } ?? [])
-        guard fresh || mesh !== w.mesh || mats != w.mats else { return }
+        let version = mesh?.version ?? 0
+        guard fresh || mesh !== w.mesh || version != w.meshVersion || mats != w.mats else { return }
         let meshId = mesh.map { acquire($0, c) } ?? 0
         let ids = mats.map { acquire($0, c) }
         Space.shared.call(fts_model(c, w.id, meshId, UInt32(ids.count), ids))
-        if let old = w.mesh { release(old) }
+        if let old = w.mesh { release(old, w.meshVersion) }
         for m in w.mats { release(m) }
         w.mesh = mesh
+        w.meshVersion = version
         w.mats = mats
     }
 
@@ -170,7 +177,7 @@ package struct Wire {
         guard let w = e.wire else { return }
         Space.shared.call(fts_entity_gone(c, w.id))
         (e as? ViewAttachmentEntity)?.layer.hide()
-        if let m = w.mesh { release(m) }
+        if let m = w.mesh { release(m, w.meshVersion) }
         for m in w.mats { release(m) }
         Space.shared.release(w.id)
         e.wire = nil
@@ -180,7 +187,7 @@ package struct Wire {
     // MARK: resources
 
     private func acquire(_ m: MeshResource, _ c: OpaquePointer) -> UInt32 {
-        let k = ObjectIdentifier(m)
+        let k = MeshKey(mesh: ObjectIdentifier(m), version: m.version)
         if var h = meshes[k] {
             h.count += 1
             meshes[k] = h
@@ -192,7 +199,7 @@ package struct Wire {
         meshes[k] = Held(res: m, id: id, count: 1)
         return id
     }
-    private func release(_ m: MeshResource) { meshes[ObjectIdentifier(m)]?.count -= 1 }
+    private func release(_ m: MeshResource, _ version: Int) { meshes[MeshKey(mesh: ObjectIdentifier(m), version: version)]?.count -= 1 }
 
     private func acquire(_ t: TextureResource, _ c: OpaquePointer) -> UInt32 {
         let k = ObjectIdentifier(t)
