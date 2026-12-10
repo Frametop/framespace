@@ -1,5 +1,5 @@
-// Gestures. ft-space recognises taps and drags itself (a press let go within a centimetre taps,
-// past that it drags) and sends the app only those; a gesture here turns them into its value.
+// Gestures. ft-space recognises taps and drags itself (a press let go near where it was taps,
+// past that it drags: input.cpp's kDragStart and kDragTurn) and sends the app only those; a gesture here turns them into its value.
 // Two-handed gestures (magnify, rotate) and long presses don't come yet: their types are here so
 // apps build, and they never fire.
 

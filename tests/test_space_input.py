@@ -88,7 +88,7 @@ class SpaceInputTest(Pointing):
         self.said.wait(lambda line: line == 'drag 13 end')
 
     def test_the_close_button_closes_the_scene(self):
-        close = (-0.1, self.lo[1] - 0.035, self.hi[2])
+        close = (-0.14, self.lo[1] - 0.04, self.hi[2])
         self.point(close, False)
         self.settle()
         self.assertRegex(self.ask('input'), r'1000001 \d+ 1 0 close 0')

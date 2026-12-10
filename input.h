@@ -75,6 +75,7 @@ private:
         float sceneHit[3] = {};              // where it was pressed in the scene's own space (a move keeps it under the ray)
         float centre[3] = {}, half[3] = {};  // a fingertip's target's box, its own space
         float dist = 0;               // how far along the ray
+        float slack = 0;              // how far the point may move and still be a tap, metres
         float scale = 1;              // the scene's size, kept while it's moved
         bool dragging = false;
     };
@@ -95,6 +96,7 @@ private:
     std::map<uint32_t, Hold> holds_;   // by pointer id, and by fingertip id | kTouch
     std::map<uint32_t, bool> down_;    // whether each pointer was pressing
     std::vector<Seen> seen_;           // what each ray met last, for Describe
+    std::vector<chrome::Dot> dots_;    // where rays land on volumes and in immersive spaces
     uint64_t hoverApp_ = 0, version_ = 0;
     uint32_t hoverScene_ = 0, gestures_ = 0;
     chrome::Part hoverPart_ = chrome::Part::None;

@@ -36,6 +36,11 @@ let glassGap = 0.002
     private var tasks: [String: Task<Void, Never>] = [:]
     private var after: [@MainActor () -> Void] = []
     private var drags: [UInt32: Drag] = [:]
+    /// Drags nothing took, as they began: a button's press whose ray moved (see `event`).
+    private var strays: [UInt32: ft_ev_event] = [:]
+    /// How far off what it pressed a stray may be let go and still tap it: points on a layer,
+    /// metres on an entity.
+    private static let straySlack = (layer: 15.0, entity: Float(0.04))
 
     private struct Drag {
         let handler: _AnyGesture
@@ -227,8 +232,11 @@ let glassGap = 0.002
         let local = withUnsafeBytes(of: &e.local) { Array($0.bindMemory(to: Float.self)) }
         switch Int(e.kind) {
         case Int(FT_DRAG_CHANGE.rawValue), Int(FT_DRAG_END.rawValue):
-            guard let d = drags[e.gesture] else { return }
             let ended = Int(e.kind) == Int(FT_DRAG_END.rawValue)
+            guard let d = drags[e.gesture] else {
+                if ended, let began = strays.removeValue(forKey: e.gesture), stillOn(began, e) { tap(began) }
+                return
+            }
             guard let at = d.at(e) else { drags[e.gesture] = nil; return }
             if ended { drags[e.gesture] = nil }
             _ = d.handler.handle(_GestureEvent(kind: ended ? .ended : .changed, entity: d.entity, location3D: at, startLocation3D: d.start))
@@ -265,6 +273,28 @@ let glassGap = 0.002
                 return
             }
         }
+        if !tap { strays[e.gesture] = e }
+    }
+
+    /// The press `began` was, as a tap: nothing on it drags, so a hand that moved as it pressed
+    /// still meant what it pressed.
+    private func tap(_ began: ft_ev_event) {
+        var e = began
+        e.kind = FT_TAP.rawValue
+        event(e)
+    }
+
+    /// Whether a drag that ended at `end` is still on what it began on.
+    private func stillOn(_ began: ft_ev_event, _ end: ft_ev_event) -> Bool {
+        var (a, b) = (began, end)
+        if let layer = Space.shared.object(began.entity) as? LiveLayer {
+            guard let from = layer.point(withUnsafeBytes(of: &a.local) { Array($0.bindMemory(to: Float.self)) }),
+                  let to = layer.point(withUnsafeBytes(of: &b.local) { Array($0.bindMemory(to: Float.self)) }) else { return false }
+            let slack = -Self.straySlack.layer
+            return layer.taps.contains { $0.rect.contains(from) && $0.rect.insetBy(dx: slack, dy: slack).contains(to) }
+        }
+        let t = withUnsafeBytes(of: &b.translation) { Array($0.bindMemory(to: Float.self)) }
+        return simd_length(SIMD3(t[0], t[1], t[2])) < Self.straySlack.entity
     }
 
     // MARK: going
@@ -290,6 +320,7 @@ let glassGap = 0.002
         for (_, t) in tasks { t.cancel() }
         tasks = [:]
         drags = [:]
+        strays = [:]
         hosts = []
         Space.shared.release(scene)
         Space.shared.needsCommit()

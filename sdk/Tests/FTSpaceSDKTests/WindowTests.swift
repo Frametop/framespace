@@ -53,6 +53,13 @@ private struct Grows: View {
     }
 }
 
+/// A button, 200 x 100 points, out in front so it's a layer of its own.
+private struct Press: View {
+    var body: some View {
+        Color.red.frame(width: 200, height: 100).onTapGesture { Seen.values.append(1) }.offset(z: 10)
+    }
+}
+
 /// A ball taking taps only as an entity.
 private struct Ball: View {
     var body: some View {
@@ -191,6 +198,31 @@ final class WindowTests: XCTestCase {
             guard let start = Seen.locations.first, let last = Seen.locations.last else { return XCTFail("no drag told") }
             XCTAssertEqual(last.x - start.x, 50, accuracy: 0.01, "5 cm along the pad is 50 of its points, turned and scaled")
             XCTAssertEqual(last.y - start.y, 0, accuracy: 0.01)
+        }
+    }
+
+    func testAPressThatMovedStillPressesAButton() {
+        MainActor.assumeIsolated {
+            let (fake, sent) = open(WindowGroup(id: "w") { Press() }) { !targets($0).isEmpty }
+            let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
+            guard let button = targets(sent).first else { return XCTFail("the button takes no taps") }
+            @MainActor func drag(to x: Float, gesture: UInt32) {
+                fake.send(FT_EV_EVENT, event(FT_DRAG_BEGIN, scene: scene, entity: button, gesture: gesture))
+                for (kind, at) in [(FT_DRAG_CHANGE, x / 2), (FT_DRAG_END, x)] {
+                    var e = event(kind, scene: scene, entity: button, gesture: gesture)
+                    e.local = (at, 0, 0)
+                    e.translation = e.local
+                    fake.send(FT_EV_EVENT, e)
+                }
+            }
+            drag(to: 0.05, gesture: 3)   // 5 cm along it, half its width to its edge
+            spin { !Seen.values.isEmpty }
+            XCTAssertEqual(Seen.values, [1], "let go on the button: pressed")
+            drag(to: 0.2, gesture: 4)    // 10 cm past its edge
+            fake.send(FT_EV_EVENT, event(FT_TAP, scene: scene, entity: button, gesture: 5))
+            spin { Seen.values.count == 2 }
+            spin { false }
+            XCTAssertEqual(Seen.values, [1, 1], "let go off it: only the tap after")
         }
     }
 

@@ -19,6 +19,13 @@ enum class Part { None, Bar, Close, Glass };
 // The hit box is a little bigger than what's drawn, so a ray doesn't have to be exact.
 void Box(const world::Placed &s, Part part, float centre[3], float half[3], bool hit);
 
+// Where a ray lands, drawn as a small ball there: in a volume or an immersive space SteamVR's own
+// dot is at the overlay's depth, not the content's.
+struct Dot {
+    float at[3];   // in the room
+    float radius;
+};
+
 // The scene's box with its bar and close button, in its own space.
 void Reach(const world::Placed &s, float lo[3], float hi[3]);
 
@@ -29,6 +36,7 @@ public:
     // id, and its part) lit up.
     void AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes, uint64_t hoverApp, uint32_t hoverScene, Part hover,
                   std::vector<world::Draw> &out);
+    void AddDots(world::Gpu &gpu, const std::vector<Dot> &dots, std::vector<world::Draw> &out);
     // Its meshes freed: before the GPU goes.
     void Free(world::Gpu &gpu);
 
@@ -39,7 +47,7 @@ private:
     };
     const Mesh &Glass(world::Gpu &gpu, float w, float h);
 
-    uint32_t bar_ = 0, close_ = 0, barCount_ = 0, closeCount_ = 0;
+    uint32_t bar_ = 0, close_ = 0, barCount_ = 0, closeCount_ = 0;   // (the close button's ball is the dots' too)
     std::map<std::pair<int, int>, Mesh> glass_;   // by size, in millimetres: its corners stay round whatever the size; only the sizes open
 };
 

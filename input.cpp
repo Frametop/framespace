@@ -11,7 +11,8 @@ namespace input {
 namespace {
 
 constexpr uint32_t kTouch = 0x80000000u;   // fingertips' holds, apart from the rays'
-constexpr float kDragStart = 0.01f;         // metres the point moves before a press is a drag, not a tap
+constexpr float kDragStart = 0.01f;         // metres the point moves before a press is a drag, not a tap...
+constexpr float kDragTurn = 0.025f;         // ...and, for a ray, this much of its length (1.4 degrees): a hand turns as it presses
 constexpr float kTouchIn = 0.004f;          // a fingertip this far into a box's margin touches it...
 constexpr float kTouchOut = 0.02f;          // ...and lets go this far out
 
@@ -87,6 +88,31 @@ M SceneInverse(const world::World &w, uint64_t app, uint32_t scene) {
     return inv;
 }
 
+// Whether what was hit is a window's. SteamVR's own dot shows where a ray is on one.
+bool InWindow(const std::vector<world::Placed> &scenes, const Hit &hit) {
+    for (const world::Placed &s : scenes)
+        if (s.app == hit.app && s.scene == hit.scene) return s.kind == FT_WINDOW;
+    return false;
+}
+
+// The dot where a ray lands: as big to the eye however far, within reason.
+chrome::Dot DotAt(const Hit &hit) {
+    chrome::Dot d;
+    std::memcpy(d.at, hit.point, sizeof d.at);
+    d.radius = std::min(std::max(hit.t * 0.004f, 0.003f), 0.012f);
+    return d;
+}
+
+// Near enough the same that drawing again would show nothing new.
+bool Same(const std::vector<chrome::Dot> &a, const std::vector<chrome::Dot> &b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        const float d[3] = {a[i].at[0] - b[i].at[0], a[i].at[1] - b[i].at[1], a[i].at[2] - b[i].at[2]};
+        if (Length(d) > 0.001f) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 bool Cast(const std::vector<world::Target> &targets, const std::vector<world::Placed> &scenes, const float origin[3], const float dir[3], Hit &out) {
@@ -125,6 +151,7 @@ Input::Hold Input::Press(const Hit &hit, bool found, uint32_t source) {
     Hold h;
     if (!found || !hit.input) return h;   // nothing, or something that only blocks: the press goes nowhere
     h.app = hit.app, h.scene = hit.scene, h.entity = hit.entity, h.source = source, h.dist = hit.t;
+    h.slack = std::max(kDragStart, kDragTurn * hit.t);
     h.entityWorld = hit.world, h.sceneInverse = SceneInverse(world_, hit.app, hit.scene);
     std::memcpy(h.start, hit.point, sizeof h.start), std::memcpy(h.last, hit.point, sizeof h.last);
     math34::Apply(h.sceneInverse, hit.point, h.sceneHit);
@@ -151,8 +178,9 @@ void Input::Follow(Hold &h, const float now[3], const float origin[3]) {
     std::memcpy(h.last, now, sizeof h.last);
     if (h.kind == Kind::Target) {
         const float moved[3] = {now[0] - h.start[0], now[1] - h.start[1], now[2] - h.start[2]};
-        if (!h.dragging && Length(moved) > kDragStart) h.dragging = true, Send(h, FT_DRAG_BEGIN, now);
-        else if (h.dragging) Send(h, FT_DRAG_CHANGE, now);
+        // a drag begins where it was pressed, however far that is by the time it's a drag
+        if (!h.dragging && Length(moved) > h.slack) h.dragging = true, Send(h, FT_DRAG_BEGIN, h.start);
+        if (h.dragging) Send(h, FT_DRAG_CHANGE, now);
     } else if (h.kind == Kind::Move && origin) {
         // the point pressed stays under the ray, at the distance it was pressed at; the scene turns
         // about +y to face where the ray comes from
@@ -181,6 +209,7 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
     std::map<uint32_t, bool> down;
     const Hit *lit = nullptr;
     bool litFound = false;
+    std::vector<chrome::Dot> dots;
     for (const Pointer &p : pointers) {
         Seen s;
         s.id = p.id, s.pressed = p.pressed;
@@ -192,6 +221,7 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
         const Pointer &p = pointers[i];
         Seen &s = seen[i];
         const float len = Length(p.dir);
+        if (s.found && s.hit.part != chrome::Part::Glass && !InWindow(scenes, s.hit)) dots.push_back(DotAt(s.hit));
         auto held = holds_.find(p.id);
         if (held != holds_.end()) {
             Hold &h = held->second;
@@ -243,6 +273,7 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
             ClipBox(tg, sc, sh);
             if (Outside(tg.scenePose, sc, sh, t.tip) > 0) continue;   // the part of it outside its scene
             Hold h;
+            h.slack = kDragStart;
             h.kind = Kind::Target, h.app = tg.app, h.scene = tg.scene, h.entity = tg.entity, h.source = FT_SRC_TOUCH, h.gesture = ++gestures_;
             h.entityWorld = tg.world, h.sceneInverse = SceneInverse(world_, tg.app, tg.scene);
             std::memcpy(h.centre, tg.centre, sizeof h.centre), std::memcpy(h.half, tg.half, sizeof h.half);
@@ -271,10 +302,14 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
     world_.Hover(part == chrome::Part::None ? app : 0, entity);
     if (part != hoverPart_ || (part != chrome::Part::None && (app != hoverApp_ || scene != hoverScene_))) ++version_;
     hoverApp_ = part == chrome::Part::None ? 0 : app, hoverScene_ = scene, hoverPart_ = part;
+    if (!Same(dots, dots_)) dots_ = std::move(dots), ++version_;
     seen_ = std::move(seen);
 }
 
-void Input::AddDraws(std::vector<world::Draw> &out) { chrome_.AddDraws(world_.gpu(), world_.Scenes(), hoverApp_, hoverScene_, hoverPart_, out); }
+void Input::AddDraws(std::vector<world::Draw> &out) {
+    chrome_.AddDraws(world_.gpu(), world_.Scenes(), hoverApp_, hoverScene_, hoverPart_, out);
+    chrome_.AddDots(world_.gpu(), dots_, out);
+}
 
 std::string Input::Describe() const {
     std::string out;

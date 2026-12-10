@@ -144,10 +144,10 @@ static void TestCast() {
     world::Placed s;
     s.app = 1, s.scene = 1, s.pose = math34::YawAt(0, 1, 0, 1.4, -1.2);
     s.lo[0] = -0.3f, s.lo[1] = -0.2f, s.lo[2] = -0.3f, s.hi[0] = 0.3f, s.hi[1] = 0.2f, s.hi[2] = 0.3f;
-    const float barFrom[3] = {0, 1.4f - 0.235f, 0};
+    const float barFrom[3] = {0, 1.4f - 0.24f, 0};
     CHECK(input::Cast({Box(-1.2f, 1)}, {s}, barFrom, ahead, hit));
     CHECK(hit.part == chrome::Part::Bar && hit.entity == 0 && hit.input);
-    const float closeFrom[3] = {-0.1f, 1.4f - 0.235f, 0};
+    const float closeFrom[3] = {-0.14f, 1.4f - 0.24f, 0};
     CHECK(input::Cast({}, {s}, closeFrom, ahead, hit) && hit.part == chrome::Part::Close);
     // a window's glass stops a ray and takes nothing; what stands in front of it is hit first
     world::Placed win = s;
@@ -157,7 +157,7 @@ static void TestCast() {
     CHECK(input::Cast({Box(-1.4f, 3)}, {win}, o, ahead, hit) && hit.entity == 3);
     float lo[3], hi[3];
     chrome::Reach(s, lo, hi);
-    CHECK(lo[1] < -0.2f - 0.035f && Near(hi[1], 0.2f) && hi[2] >= 0.3f);
+    CHECK(lo[1] < -0.2f - 0.04f && Near(hi[1], 0.2f) && hi[2] >= 0.3f);
 }
 
 static void TestTap() {
@@ -167,7 +167,7 @@ static void TestTap() {
     CHECK(r.in.Describe() == "1 1 1 10 entity 0\n");
     r.Ray(1, 0, 1.4f, 0, 0, 0, -1, true);
     CHECK(r.Events().empty());   // nothing until let go
-    r.Ray(1, 0, 1.4f, 0, 0, 0.001f, -1, false);   // a millimetre's wobble is still a tap
+    r.Ray(1, 0, 1.4f, 0, 0, 0.02f, -1, false);   // a degree's wobble, 2 cm there, is still a tap
     auto ev = r.Events();
     CHECK(ev.size() == 1);
     if (ev.size() == 1) {
@@ -193,19 +193,20 @@ static void TestDrag() {
     r.Ray(1, 0, 1.4f, 0, 0.08f / dist, 0, -1, true);
     r.Ray(1, 0, 1.4f, 0, 0.08f / dist, 0, -1, false);
     auto ev = r.Events();
-    CHECK(ev.size() == 3);
-    if (ev.size() == 3) {
-        CHECK(ev[0].kind == FT_DRAG_BEGIN && ev[1].kind == FT_DRAG_CHANGE && ev[2].kind == FT_DRAG_END);
-        CHECK(ev[0].gesture == ev[2].gesture);
-        CHECK(Near(ev[2].translation[0], 0.08f, 0.005f) && Near(ev[2].translation[1], 0, 0.001f));
-        CHECK(Near(ev[1].point[0], 0.08f, 0.005f));
+    CHECK(ev.size() == 4);
+    if (ev.size() == 4) {
+        CHECK(ev[0].kind == FT_DRAG_BEGIN && ev[1].kind == FT_DRAG_CHANGE && ev[2].kind == FT_DRAG_CHANGE && ev[3].kind == FT_DRAG_END);
+        CHECK(ev[0].gesture == ev[3].gesture);
+        CHECK(Near(ev[0].translation[0], 0) && Near(ev[0].point[0], 0));   // it begins where it was pressed
+        CHECK(Near(ev[3].translation[0], 0.08f, 0.005f) && Near(ev[3].translation[1], 0, 0.001f));
+        CHECK(Near(ev[2].point[0], 0.08f, 0.005f));
     }
     // the ray goes mid-drag: the drag ends where it was, and nothing is tapped
     r.Ray(2, 0, 1.4f, 0, 0, 0, -1, true);
     r.Ray(2, 0, 1.4f, 0, 0.05f / dist, 0, -1, true);
     r.Nothing();
     ev = r.Events();
-    CHECK(ev.size() == 2 && ev.back().kind == FT_DRAG_END);
+    CHECK(ev.size() == 3 && ev.back().kind == FT_DRAG_END);
     // ...and a press whose ray goes before it moved taps nothing
     r.Ray(3, 0, 1.4f, 0, 0, 0, -1, true);
     r.Nothing();
@@ -229,22 +230,22 @@ static void TestDragLocalFromThePress() {
     r.Ray(1, 0, 1.4f, 0, 0.08f / dist, 0, -1, true);
     r.Ray(1, 0, 1.4f, 0, 0.08f / dist, 0, -1, false);
     auto ev = r.Events();
-    CHECK(ev.size() == 3);
-    if (ev.size() != 3) return;
-    const float local = ev[1].local[0] - ev[0].local[0], along = ev[1].translation[0] - ev[0].translation[0];
-    CHECK(Near(local, along, 0.002f) && Near(local, 0.03f, 0.005f));
+    CHECK(ev.size() == 4);
+    if (ev.size() != 4) return;
+    const float local = ev[2].local[0] - ev[0].local[0], along = ev[2].translation[0] - ev[0].translation[0];
+    CHECK(Near(local, along, 0.002f) && Near(local, 0.08f, 0.005f));
     if (!Near(local, along, 0.002f)) std::printf("  local moved %.4f, the ray %.4f\n", local, along);
 }
 
 static void TestMove() {
     Rig r;
-    const float y = 1.4f - 0.235f;   // the bar's height
+    const float y = 1.4f - 0.24f;   // the bar's height
     r.Ray(1, 0, y, 0, 0, 0, -1, false);
     CHECK(r.in.Describe() == "1 1 1 0 bar 0\n");
     const uint64_t lit = r.in.version();
     std::vector<world::Draw> chrome;
     r.in.AddDraws(chrome);
-    CHECK(chrome.size() == 2 && (chrome[0].hover || chrome[1].hover));   // the bar and close button, the bar lit
+    CHECK(chrome.size() == 3 && (chrome[0].hover || chrome[1].hover) && Near(chrome[2].world.m[7], y));   // the bar and close button, the bar lit, and the dot where the ray is
     r.Ray(1, 0, y, 0, 0, 0, -1, true);
     r.Ray(1, 0.5f, y, 0, 0, 0, -1, true);   // straight across: the scene follows, still facing +z
     auto s = r.w.Scenes();
@@ -270,19 +271,19 @@ static void TestMove() {
 
 static void TestClose() {
     Rig r;
-    const float y = 1.4f - 0.235f;
+    const float y = 1.4f - 0.24f;
     // pressed on the close button, let go off it: still there
-    r.Ray(1, -0.1f, y, 0, 0, 0, -1, true);
-    r.Ray(1, -0.1f, y, 0, 1, 0, 0, false);
+    r.Ray(1, -0.14f, y, 0, 0, 0, -1, true);
+    r.Ray(1, -0.14f, y, 0, 1, 0, 0, false);
     CHECK(r.w.Scenes().size() == 1);
     // pressed on the bar, let go on the close button: still there
     r.Ray(1, 0, y, 0, 0, 0, -1, true);
-    r.Ray(1, 0, y, 0, -0.1f, 0, -0.886f, false);
+    r.Ray(1, 0, y, 0, -0.14f, 0, -0.9f, false);
     CHECK(r.w.Scenes().size() == 1);
     r.Heard();
     // pressed and let go on it: closed, and the app told
-    r.Ray(1, -0.1f, y, 0, 0, 0, -1, true);
-    r.Ray(1, -0.1f, y, 0, 0, 0, -1, false);
+    r.Ray(1, -0.14f, y, 0, 0, 0, -1, true);
+    r.Ray(1, -0.14f, y, 0, 0, 0, -1, false);
     CHECK(r.w.Scenes().empty() && r.w.Draws().empty());
     bool closed = false;
     for (const fts_message &m : r.Heard()) closed |= m.type == FT_EV_CLOSED && m.u.closed.id == 1;
@@ -302,14 +303,14 @@ static void TestTouch() {
     r.Tip(4, 0.03f, 1.4f, -1.098f);
     r.Tip(4, 0.03f, 1.4f, -1.0f);
     ev = r.Events();
-    CHECK(ev.size() == 2 && ev[0].kind == FT_DRAG_BEGIN && ev[1].kind == FT_DRAG_END && Near(ev[1].translation[0], 0.03f, 0.002f));
+    CHECK(ev.size() == 3 && ev[0].kind == FT_DRAG_BEGIN && ev[1].kind == FT_DRAG_CHANGE && ev[2].kind == FT_DRAG_END && Near(ev[2].translation[0], 0.03f, 0.002f));
     // in, then the hand goes: let go
     r.Tip(4, 0, 1.4f, -1.098f);
     r.Nothing();
     ev = r.Events();
     CHECK(ev.size() == 1 && ev[0].kind == FT_TAP);
     // a fingertip on the bar does nothing: touches are for apps' targets
-    r.Tip(5, 0, 1.4f - 0.235f, -0.9f);
+    r.Tip(5, 0, 1.4f - 0.24f, -0.9f);
     r.Nothing();
     CHECK(r.Events().empty() && Near(r.w.Scenes()[0].pose.m[3], 0));
 }
@@ -330,7 +331,7 @@ static void TestClippedToScene() {
     input::Hit hit;
     const float o[3] = {0, 1.4f, 0}, ahead[3] = {0, 0, -1};
     CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), o, ahead, hit) && hit.scene == 1 && hit.entity == 10 && Near(hit.t, 1.1f));
-    const float bar[3] = {0, 1.4f - 0.235f, 0};
+    const float bar[3] = {0, 1.4f - 0.24f, 0};
     CHECK(input::Cast(r.w.Targets(), r.w.Scenes(), bar, ahead, hit) && hit.scene == 1 && hit.part == chrome::Part::Bar);
     // past scene 1, the wall takes the ray where it enters its own scene
     const float above[3] = {0, 2.2f, 0}, down[3] = {0, -0.8f, -3};

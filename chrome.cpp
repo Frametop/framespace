@@ -13,11 +13,13 @@ namespace chrome {
 
 namespace {
 
-constexpr float kBarWidth = 0.14f, kBarThick = 0.012f;   // visionOS's bar: a short pill under the middle
-constexpr float kBelow = 0.035f;                          // its middle, under the scene's box
-constexpr float kOut = 0.03f;                             // how far in front of a window's glass
-constexpr float kCloseRadius = 0.011f, kCloseGap = 0.03f;
-constexpr float kReach = 0.008f;                          // how much bigger a hit box is
+constexpr float kBarWidth = 0.18f, kBarThick = 0.016f;   // visionOS's bar: a short pill under the middle
+constexpr float kBelow = 0.04f;                           // its middle, under the scene's box
+constexpr float kOut = 0.015f;                            // how far in front of a window's glass
+constexpr float kCloseRadius = 0.016f, kCloseGap = 0.05f;
+// How much bigger the hit boxes are: both are 5.6 cm tall, 2.5 degrees at arm's length and a bit
+// (1.3 m), and stop a centimetre short of the scene's box and of each other.
+constexpr float kBarReach = 0.02f, kCloseReach = 0.012f;
 constexpr float kGlassCorner = 0.04f;                     // a window's corners
 constexpr int kCornerSteps = 8;
 
@@ -71,7 +73,7 @@ world::MeshData Rounded(float w, float h) {
 void Box(const world::Placed &s, Part part, float centre[3], float half[3], bool hit) {
     // under the front of a volume, and a little out from a window's glass
     const float y = s.lo[1] - kBelow, z = s.kind == FT_WINDOW ? std::min(s.hi[2], s.lo[2] + kOut) : s.hi[2];
-    const float grow = hit ? kReach : 0;
+    const float grow = !hit ? 0 : part == Part::Bar ? kBarReach : kCloseReach;
     if (part == Part::Glass) {   // the window's back
         centre[0] = (s.lo[0] + s.hi[0]) / 2, centre[1] = (s.lo[1] + s.hi[1]) / 2, centre[2] = s.lo[2];
         half[0] = (s.hi[0] - s.lo[0]) / 2, half[1] = (s.hi[1] - s.lo[1]) / 2, half[2] = 0.001f;
@@ -164,6 +166,25 @@ void Chrome::AddDraws(world::Gpu &gpu, const std::vector<world::Placed> &scenes,
         }
         if (it->second.handle) gpu.FreeMesh(it->second.handle);
         it = glass_.erase(it);
+    }
+}
+
+void Chrome::AddDots(world::Gpu &gpu, const std::vector<Dot> &dots, std::vector<world::Draw> &out) {
+    if (!dots.empty() && !close_) close_ = Make(gpu, false, closeCount_);
+    if (!close_) return;
+    for (const Dot &dot : dots) {
+        world::Draw d;
+        const float k = dot.radius / kCloseRadius;
+        d.world = math34::YawAt(0, k, dot.at[0], dot.at[1], dot.at[2]);
+        d.mesh = close_;
+        d.parts.push_back({0, closeCount_, 0});
+        world::Material m;
+        m.m.flags = FT_MAT_UNLIT;
+        m.m.base[0] = m.m.base[1] = m.m.base[2] = m.m.base[3] = 1;
+        m.m.roughness = 1, m.m.cutoff = 0.5f, m.m.normal_scale = 1;
+        d.mats.push_back(m);
+        for (int a = 0; a < 3; ++a) d.lo[a] = -kCloseRadius, d.hi[a] = kCloseRadius;
+        out.push_back(std::move(d));
     }
 }
 
