@@ -71,7 +71,7 @@ bool Write(const std::string &path, const std::string &data) {
     return ok;
 }
 
-// The files a folder has (no folders): an ft-space that was killed left its own.
+// The files a folder has (no folders): an framespace that was killed left its own.
 void Empty(const std::string &dir) {
     DIR *d = opendir(dir.c_str());
     if (!d) return;

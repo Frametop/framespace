@@ -1,8 +1,8 @@
-# ft-space: design
+# FrameSpace: design
 
-`ft-space` lets apps written for Apple Vision Pro's Shared Space run on the Steam Frame, in SteamVR's home, beside Frametop's panels. The target is an app that puts windows and volumes with real 3D depth into the room. The developer rebuilds it on Linux and it runs. Remote viewers and shared rooms are a separate feature (`avatar/room/`). This document doesn't cover them.
+FrameSpace lets apps written for Apple Vision Pro's Shared Space run on the Steam Frame, in SteamVR's home, and beside Frametop's panels where Frametop runs. The target is an app that puts windows and volumes with real 3D depth into the room. The developer rebuilds it on Linux and it runs. `framespace` is its server (`runtime/`), and `sdk/` what apps build against.
 
-[README.md](README.md) covers running ft-space and its admin commands. This file records what it has to do, how it's split up, what was measured on the Frame, and what each stage delivers.
+[runtime/README.md](runtime/README.md) covers running framespace and its admin commands. This file records what it has to do, how it's split up, what was measured on the Frame, and what each stage delivers.
 
 ## What an app in the Shared Space does
 
@@ -16,18 +16,18 @@
 
 ```
  app (Swift, rebuilt on Linux)
-   import SwiftUI, RealityKit         space/sdk: a clean-room subset of both, over...
-   libftspace (C)                     space/sdk/Sources/CFTSpace: the protocol; CFTSpaceAsset: model files;
+   import SwiftUI, RealityKit         sdk: a clean-room subset of both, over...
+   libftspace (C)                     sdk/Sources/CFTSpace: the protocol; CFTSpaceAsset: model files;
                                       CFTSpaceUI: 2D layers drawn with Cairo and Pango
-        |  SOCK_SEQPACKET @ft_space_app, meshes and textures in memfds
- ft-space (render server)             space/: scene graph, one shared depth pass, hit testing
+        |  SOCK_SEQPACKET @framespace_app, meshes and textures in memfds
+ framespace (render server)           runtime/: scene graph, one shared depth pass, hit testing
         |  SteamVR overlays
  SteamVR home, Frametop's panels
 ```
 
-- **ft-space** owns the GPU work and the input. It holds every app's scene graph and draws them all in one depth pass, so content from different apps hides itself correctly. It hit-tests controllers, gaze and hands against the entities apps marked as input targets, draws hover effects itself, and sends apps only taps and drags.
-- **libftspace** is a small C library: connect, make meshes, textures and materials, build the entity tree, commit, read events. Beside it, `libftspace_asset` (`ftspace_asset.h`) loads USD, USDA, USDC, USDZ, glTF and GLB files into meshes, materials, textures and an entity tree, and sends them like anything else the app makes. USD goes through lightusd (tinyusdz's successor, pinned) and its converter to triangle meshes; glTF through cgltf. Files load in the app's process, so a malformed file can only crash that app, not the server, and ft-space never opens an app's files.
-- **The Swift SDK** provides modules named `SwiftUI` and `RealityKit` (and `simd`) with the subset of each API that Shared Space apps use. `import SwiftUI` and `import RealityKit` then compile unchanged. 2D views are laid out and drawn in the app with Cairo and Pango, and they reach ft-space as textures on quads at their z offsets.
+- **framespace** owns the GPU work and the input. It holds every app's scene graph and draws them all in one depth pass, so content from different apps hides itself correctly. It hit-tests controllers, gaze and hands against the entities apps marked as input targets, draws hover effects itself, and sends apps only taps and drags.
+- **libftspace** is a small C library: connect, make meshes, textures and materials, build the entity tree, commit, read events. Beside it, `libftspace_asset` (`ftspace_asset.h`) loads USD, USDA, USDC, USDZ, glTF and GLB files into meshes, materials, textures and an entity tree, and sends them like anything else the app makes. USD goes through lightusd (tinyusdz's successor, pinned) and its converter to triangle meshes; glTF through cgltf. Files load in the app's process, so a malformed file can only crash that app, not the server, and framespace never opens an app's files.
+- **The Swift SDK** provides modules named `SwiftUI` and `RealityKit` (and `simd`) with the subset of each API that Shared Space apps use. `import SwiftUI` and `import RealityKit` then compile unchanged. 2D views are laid out and drawn in the app with Cairo and Pango, and they reach framespace as textures on quads at their z offsets.
 
 > **Open question for the audit:** shipping modules named `SwiftUI` and `RealityKit` is what makes unmodified sources compile. The API surface is written clean-room from public documentation, with no Apple SDK files. Google v. Oracle suggests reimplementing an API is fair use, but that isn't a guarantee. Renaming the modules (and asking developers to change two imports) is the fallback.
 
@@ -38,7 +38,7 @@
 - **Projection alignment is unproven.** The testbench's capture camera doesn't sit where the faked head pose says, so captures show the projection layer shifted against panels. An offline render of the same matrices (`build/scratch/probe3.cpp`) is correct. Only a person in the headset can tell whether it stays put. See the guided test in `~/Desktop/Projects/HEADSET-TESTS.md`.
 - **The eye tracker moves the eyes.** `GetEyeToHeadTransform` changes by up to about 0.8 mm per sample, even with a still head. Redraw decisions compare the head pose, not the eyes (`volume::Moved`).
 
-## How ft-space draws: the view sheet
+## How framespace draws: the view sheet
 
 The default backend draws everything onto **one world-locked sheet**:
 
@@ -52,7 +52,7 @@ The default backend draws everything onto **one world-locked sheet**:
 - One depth buffer serves all scenes, so apps hide each other correctly.
 - SteamVR reprojects the sheet as a plane, exactly as it would a projection layer, so a late draw under a turning head stays put. The views are from where the eyes will be when the picture is seen.
 - Its picture is as many pixels as that size takes: twice what SteamVR would have an app draw for the same patch of view (what it asks for goes easy on the displays), in steps of 128, at most `--side`. The buffers stay at `--side`; a smaller picture fills a corner of one, and the overlay's texture bounds follow it. SteamVR cuts the bounds in half for the two eyes, so the eyes' pictures sit side by side with nothing between.
-- Edges are smoothed with 4 samples a pixel, kept in the GPU's tile memory (`EXT_multisampled_render_to_texture`, `avatar/view/sheet.cpp`). The overlay counts as premultiplied, or smoothed edges would have dark rims. Textures get mipmaps and anisotropic filtering, so text doesn't crawl as the head moves.
+- Edges are smoothed with 4 samples a pixel, kept in the GPU's tile memory (`EXT_multisampled_render_to_texture`, `lib/draw/sheet.cpp`). The overlay counts as premultiplied, or smoothed edges would have dark rims. Textures get mipmaps and anisotropic filtering, so text doesn't crawl as the head moves.
 - On the Frame (2026-12-10) Hello World's window takes 1280x896 an eye and about 1.6 ms of GPU a picture, 1.1 without the smoothing. `--status` prints both.
 - It sorts at 4: under Frametop's panels, over ft-avatars' people and mirror.
 
@@ -62,14 +62,14 @@ Both backends redraw only when something changed: a scene committed, a hover cha
 
 ## The protocol
 
-`space/sdk/Sources/CFTSpace/include/ftspace_proto.h` defines it. In short:
+`sdk/Sources/CFTSpace/include/ftspace_proto.h` defines it. In short:
 
 - A connection is one app. Closing it removes everything the app made.
 - One message per packet: a small header, then a fixed struct. Meshes and textures travel as memfds (`SCM_RIGHTS`), sealed against shrinking and writing so the app can't pull them from under the server; the server checks the seals, sizes and index ranges, uploads, and closes them.
 - The app names its own ids. Changes are buffered per app and applied together on `COMMIT`, so a frame never shows half an update.
 - The server answers `PLACED` (where a scene stands), `EVENT` (a tap or drag on an entity, with the hit point in the entity's and the scene's space) and `CLOSED`.
 - Limits per app: 16 scenes, 16384 entities, 4096 meshes, 512 MB of meshes and textures. A texture is at most 4096 pixels a side. The ids of a scene the viewer closed, and those an app sends into it before it hears, count among its entities until it takes them back, sends `SCENE_GONE`, or makes a scene with that id again, so they can't pile up.
-- At most 16 apps at once, all the user's own (ft-space checks each connection's uid). What the server tells an app waits, in order, while its socket is full; an app that leaves 16384 messages unread is let go. Open: a connection that never says `HELLO` holds its place until it hangs up; a time limit for that is a follow-up.
+- At most 16 apps at once, all the user's own (framespace checks each connection's uid). What the server tells an app waits, in order, while its socket is full; an app that leaves 16384 messages unread is let go. Open: a connection that never says `HELLO` holds its place until it hangs up; a time limit for that is a follow-up.
 - A scene is a box its app can't draw or be hit outside, as visionOS clips a volume: the renderer cuts what goes past the scene's box (a window's with its depth, 0.25 m either way), and rays and fingertips find nothing there. The cut stands 1 mm outside the box, so a face or a target lying on it in a scene placed turned isn't drawn torn or missed by float rounding.
 - Open: a commit's budget is counted in messages, not bytes.
 
@@ -79,17 +79,17 @@ The server has one shader family: physically based lite (base colour and texture
 
 ## Windows
 
-A window is a scene of the kind `FT_WINDOW`, sized in metres like a volume, with a little depth for what stands out of it. ft-space draws its glass: a frosted rounded panel (40 mm corners) across the back of its box, see-through and unlit, as visionOS's glass. A ray stops on the glass, and it takes nothing.
+A window is a scene of the kind `FT_WINDOW`, sized in metres like a volume, with a little depth for what stands out of it. framespace draws its glass: a frosted rounded panel (40 mm corners) across the back of its box, see-through and unlit, as visionOS's glass. A ray stops on the glass, and it takes nothing.
 
 What's on a window is drawn in the app. `libftspace_ui` makes layers: flat pictures the app draws with Cairo, text with Pango, sent as textures on quads (unlit, see-through) at whatever depth the app gives them, as SwiftUI views sit on a window and stand out with `.offset(z:)`. Sizes are points, and a point is a millimetre, about what visionOS has at a window's usual distance; drawing is from the top left, y down, as SwiftUI lays out. Pictures are 1.5 pixels a point by default, sharp at a metre on the Frame's displays. A new picture goes up in place of the old at a commit: the library alternates two textures and frees the old one at the commit, and refuses a second picture of one layer before a commit. Each layer is its own entity with its own input target and hover highlight, so a button that lights up on its own is a layer of its own. An event's `local` maps back to the layer's points (`ftui_layer_point`).
 
 See-through draws go scene by scene, farthest first, and within a scene from its back to its front along the way it faces, so a small layer to one side still draws over the big one behind it and the glass.
 
-Apps are built in the SDK container (`space/sdk/Containerfile`), on the same Fedora base, by digest, as Frametop's image, which already has Cairo, Pango, HarfBuzz and fontconfig: the container adds their headers, the compilers and Swift. An app built there runs beside ft-space.
+Apps are built in the SDK container (`sdk/Containerfile`), on Fedora by digest: it has Cairo's and Pango's headers, the compilers and Swift. SteamOS on the headset has Cairo, Pango, HarfBuzz and fontconfig themselves, as Frametop's image does, so an app built there runs on either.
 
 ## Input
 
-- **Rays, through SteamVR's laser:** Steam reads the controllers itself, so an overlay process can't take their triggers ([docs/design-input.md](../docs/design-input.md)). ft-space puts up overlays that take SteamVR's laser mouse instead, the way Frametop's panels do, and every pointer Frametop has drives that laser: a controller's, the gaze pointer's (Frametop's gaze mode, where a pinch is the click), and a hand's ray. These are the **panes** (`panes.h`; `paneplan.h` says where): clear, one for each window, each volume and each input target of an immersive space, standing where that thing stands. A window's lies on its glass and reaches past its bar; a volume's goes through its middle and faces the viewer, standing still while the head sways. A pane only catches the laser: ft-space turns the point on it and the pointing device's pose into a ray through the room and finds what that ray meets (`laser.h`). It keeps the ray in the device's own space, so it turns with the device between events, and while the button is down doesn't read it again, since the pane may be moving with the scene it carries. The left button is the press. While a VR game runs the panes don't turn SteamVR's laser on.
+- **Rays, through SteamVR's laser:** Steam reads the controllers itself, so an overlay process can't take their triggers (Frametop's `docs/design-input.md`). framespace puts up overlays that take SteamVR's laser mouse instead, the way Frametop's panels do, and every pointer Frametop has drives that laser: a controller's, the gaze pointer's (Frametop's gaze mode, where a pinch is the click), and a hand's ray. These are the **panes** (`panes.h`; `paneplan.h` says where): clear, one for each window, each volume and each input target of an immersive space, standing where that thing stands. A window's lies on its glass and reaches past its bar; a volume's goes through its middle and faces the viewer, standing still while the head sways. A pane only catches the laser: framespace turns the point on it and the pointing device's pose into a ray through the room and finds what that ray meets (`laser.h`). It keeps the ray in the device's own space, so it turns with the device between events, and while the button is down doesn't read it again, since the pane may be moving with the scene it carries. The left button is the press. While a VR game runs the panes don't turn SteamVR's laser on.
 
   The sheet itself takes no laser. It did at first, and buttons were nearly impossible to hit (user, 2026-12-10). The sheet stood at the nearest scene's depth then, and the ray goes on past it, so SteamVR's dot, lined up with a button by eye, was centimetres off it for a ray from the hand: a few for one window, 20 or more with a globe open nearer by. The sheet also moves with the head, between SteamVR's reading of a point and ours. Its mouse scale is nearly flat, so the 3D mouse's own ray test, which tries every overlay, passes it by.
 - **Hands, direct** (`touch.h`, `reach.h`): every fingertip and both palms press what they go into, as many at once as there are. There's no mode to switch: a hand within 7.5 cm of something touches it, and has no laser until it's 11 cm off. A button is pressed only by going in through its front, however quick the poke; it rises to a finger about to touch it and sinks under one that does. A finger lets go 1.2 cm in front of a flat thing, or 2 cm outside a solid one. Moving along a face 1 cm (2 cm in a solid thing) drags. A hand that types, or that was already in something when it was first seen, presses nothing.
@@ -102,27 +102,27 @@ What a ray is on reacts without its app (`glow.h`): a glow round the pointer and
 
 Besides those, apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never a ray or where you look, and hands only as [Hands and depth](#hands-and-depth) says.
 
-Where a ray lands on a volume or in an immersive space, ft-space draws a dot, since SteamVR's would be at the pane's depth; on a window SteamVR's shows. A press let go near where it was pressed taps; past 1 cm, or for a ray 1.4 degrees (a hand turns as it presses), it drags, beginning where it was pressed. The SDK takes a drag nothing wanted for the tap it was meant as when it's let go still on what it pressed, so a button needs no steadier a hand than that. An event's `local` is in the entity's space, `point` in the scene's, and a drag's `translation` is how far it moved in the scene's space. A drag's `local` and `point` stay in the entity and scene as they stood at its press, to its end. Open: a ray's drag follows a sphere at the press distance rather than the target's plane, so a view seen at an angle moves less than the laser's point on it (about a fifth at 60 degrees). A ray that goes mid-drag ends the drag where it was, and taps nothing.
+Where a ray lands on a volume or in an immersive space, framespace draws a dot, since SteamVR's would be at the pane's depth; on a window SteamVR's shows. A press let go near where it was pressed taps; past 1 cm, or for a ray 1.4 degrees (a hand turns as it presses), it drags, beginning where it was pressed. The SDK takes a drag nothing wanted for the tap it was meant as when it's let go still on what it pressed, so a button needs no steadier a hand than that. An event's `local` is in the entity's space, `point` in the scene's, and a drag's `translation` is how far it moved in the scene's space. A drag's `local` and `point` stay in the entity and scene as they stood at its press, to its end. Open: a ray's drag follows a sphere at the press distance rather than the target's plane, so a view seen at an angle moves less than the laser's point on it (about a fifth at 60 degrees). A ray that goes mid-drag ends the drag where it was, and taps nothing.
 
-Every scene has a grab bar under it, drawn by ft-space (`chrome.h`): press it and move to carry the scene. The point pressed stays under the ray at the distance it was pressed, and the scene turns about +y to face where the ray comes from; the app hears `PLACED`. The round button beside the bar closes the scene (`CLOSED`) when a press is let go on it.
+Every scene has a grab bar under it, drawn by framespace (`chrome.h`): press it and move to carry the scene. The point pressed stays under the ray at the distance it was pressed, and the scene turns about +y to face where the ray comes from; the app hears `PLACED`. The round button beside the bar closes the scene (`CLOSED`) when a press is let go on it.
 
 Open: the panes don't depend on the backend, but pointing with the projection one hasn't been tried, and gaze with a pinch reaches the shared space only through Frametop's gaze mode, not from `ft-gazed` directly.
 
 ## Hands and depth
 
-**A hand hides what's behind it, and is hidden by what's in front**, pixel by pixel. The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. Two overlays have no depth in common, so ft-space tells ft-handview what's round the hands (`solids.h`, `screens/handsolids.h`): which meshes, and where. ft-handview draws those with the hand's own depth (`screens/handsolidgpu.h`) and leaves the hand out wherever one is nearer the eyes, so the sheet's picture of it shows there: a block on a palm covers the palm, fingers go into a block, and a hand goes through a table's top and under it. A hand goes 3 mm into a thing before it's hidden, as the tracking knows no better. What's see-through hides no hand.
+**A hand hides what's behind it, and is hidden by what's in front**, pixel by pixel. The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. Two overlays have no depth in common, so framespace tells ft-handview what's round the hands (`solids.h`, `hands/solids/handsolids.h`): which meshes, and where. ft-handview draws those with the hand's own depth (`screens/handsolidgpu.h`) and leaves the hand out wherever one is nearer the eyes, so the sheet's picture of it shows there: a block on a palm covers the palm, fingers go into a block, and a hand goes through a table's top and under it. A hand goes 3 mm into a thing before it's hidden, as the tracking knows no better. What's see-through hides no hand.
 
-That needs the hands over the sheet, and sort order doesn't do it: SteamVR hides whichever overlay is farther off, pixel by pixel, and a hand often reaches past the plane the sheet stands in. So ft-space says where that is too, and ft-handview draws a hand that reaches past it on a square nearer the eyes (`screens/handfront.h`).
+That needs the hands over the sheet, and sort order doesn't do it: SteamVR hides whichever overlay is farther off, pixel by pixel, and a hand often reaches past the plane the sheet stands in. So framespace says where that is too, and ft-handview draws a hand that reaches past it on a square nearer the eyes (`hands/solids/handfront.h`).
 
 With Room View on, ft-handview draws a hand only where something hides the room's own picture of it, and fading out up to 24 mm past its edge. The same list says where the shared space does. The hand's picture is moved along with the hand between camera frames, and an outline drawn just where a thing was let its edge show through a moving hand (2026-12-11).
 
-**A held thing goes where the hand is seen.** The camera hands' picture is 36 ms old when it's seen, so ft-space tells an app how late its viewer sees their hands (`ft_ev_tracked`), and the SDK's predicted anchors take that off. Without it a block led the hand that held it, by 18 mm at half a metre a second.
+**A held thing goes where the hand is seen.** The camera hands' picture is 36 ms old when it's seen, so framespace tells an app how late its viewer sees their hands (`ft_ev_tracked`), and the SDK's predicted anchors take that off. Without it a block led the hand that held it, by 18 mm at half a metre a second.
 
 Until 2026-12-10 the sheet itself went over the hands whenever one was near a scene, with the hand's shape cut out of it as capsules. That looked worse than the hands over the displays, and the change of order flashed. For a day after, what stood between a hand and the eyes was drawn again on an overlay over the hands, cut by capsules too: it only counted as in front from 1.5 cm, so blocks hardly ever covered a hand.
 
 **Hands are held steady for touching** (`steady.h`): a fingertip at rest wanders 0.75 mm rather than 2.26, and one that jumps isn't believed until it's seen there twice. A pinch ends as soon as its fingers part, and outlasts half a second out of sight (`pinching.h`).
 
-**Apps see hands as on Vision Pro:** only while they have an immersive space, and only once the viewer has said yes (`tracking.h`, `FT_TRACK`, `FT_EV_TRACKED`). The SDK asks in a window of the app's and keeps the answer in `~/.config/frametop/space-permissions.json`, which the viewer can edit. That answer is a courtesy, not a barrier: ft-space tells hands to any app of this user's that asks, and an `AnchorEntity` follows a hand whether or not the app asked the viewer. Two ways to have them:
+**Apps see hands as on Vision Pro:** only while they have an immersive space, and only once the viewer has said yes (`tracking.h`, `FT_TRACK`, `FT_EV_TRACKED`). The SDK asks in a window of the app's and keeps the answer in `~/.config/framespace/permissions.json`, which the viewer can edit. That answer is a courtesy, not a barrier: framespace tells hands to any app of this user's that asks, and an `AnchorEntity` follows a hand whether or not the app asked the viewer. Two ways to have them:
 
 - `ARKitSession` with `HandTrackingProvider`: 27 joints a hand, made from the tracker's 21 points. `WorldTrackingProvider` gives the head.
 - `AnchorEntity(.hand(...))`, which RealityKit moves by itself, with `SpatialTrackingSession` for the question.
@@ -133,7 +133,7 @@ There are no room planes or meshes, so `PlaneDetectionProvider` and `SceneRecons
 
 ## Physics
 
-RealityKit's physics and collision events run in the app, on [Jolt](https://github.com/jrouwe/JoltPhysics) (pinned, MIT; `sdk/build.sh` builds it, `CFTSpacePhysics` is a C face on it). `PhysicsWorld.swift` follows the entity trees and steps at the app's 90 Hz ticks; ft-space only sees entities move. It costs nothing until an app has a physics body or listens for collisions, and stops again when everything rests.
+RealityKit's physics and collision events run in the app, on [Jolt](https://github.com/jrouwe/JoltPhysics) (pinned, MIT; `sdk/build.sh` builds it, `CFTSpacePhysics` is a C face on it). `PhysicsWorld.swift` follows the entity trees and steps at the app's 90 Hz ticks; framespace only sees entities move. It costs nothing until an app has a physics body or listens for collisions, and stops again when everything rests.
 
 What it does: static, kinematic and dynamic bodies; boxes, balls, capsules, hulls and meshes; friction, bounce, damping, locked axes, gravity, forces and impulses; `CollisionEvents`; collision groups, filters and triggers; `Scene.raycast`.
 
@@ -148,7 +148,7 @@ Not there: joints, `inertia` and `centerOfMass` (kept and not used), and turning
 
 ## The Swift SDK
 
-`space/sdk` builds as a Swift package of the modules an app imports, `SwiftUI`, `RealityKit`, `ARKit`, `QuartzCore` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: ft-space's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
+`sdk` builds as a Swift package of the modules an app imports, `SwiftUI`, `RealityKit`, `ARKit`, `QuartzCore` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: framespace's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
 
 What it has, from Apple's public documentation:
 
@@ -162,43 +162,54 @@ What it has, from Apple's public documentation:
 
 What builds and does nothing yet, so apps compile: lights and shadows, anchors to planes and images, physics joints, spatial audio, particles, text meshes, a model file's own animations, two-handed gestures and long presses, toolbars, ornaments, sheets, SwiftUI animations, scrolling (a ScrollView lays its content out at full length), tabs (the first one), and `MagnifyGesture`. An immersive space's style is taken and shown as `.mixed`. A call that isn't there at all fails to build, which says which.
 
-`swift test` (`Tests/FTSpaceSDKTests`; `space/sdk/test.sh` runs it in the SDK container, and the check workflow runs that and builds the samples) runs the SDK against a stand-in for ft-space on the other end of a socket pair: what a RealityKit tree sends and in what order, only what changed after that, what goes taking its resources, a volume opening through SwiftUI and a tap reaching its gesture, a drag whose layer went going on to its end, gestures only for entities leaving their view untappable, an attachment running each build's handlers, and hang-ups.
+`swift test` (`Tests/FTSpaceSDKTests`; `sdk/test.sh` runs it in the SDK container, and the check workflow runs that and builds the samples) runs the SDK against a stand-in for framespace on the other end of a socket pair: what a RealityKit tree sends and in what order, only what changed after that, what goes taking its resources, a volume opening through SwiftUI and a tap reaching its gesture, a drag whose layer went going on to its end, gestures only for entities leaving their view untappable, an attachment running each build's handlers, and hang-ups.
 
 Open: `TapGesture(count:)` takes every tap as one, and `simultaneousGesture` and `highPriorityGesture` are `gesture`.
 
-## Becoming a project of its own
+## A project of its own
 
-The plan (Daenon, 2026-12-11): the shared space becomes an SDK, a project of its own that Frametop works with, for developers to make apps for the Steam Frame with. So what an app gets has to come from ft-space or the SDK, never from code in a sample. Where that stands:
+FrameSpace began as a folder of [Frametop](https://github.com/Frametop/frametop), the VR desktop for the Steam Frame, and became this repository on 2026-12-11. It's an SDK and a runtime that work without Frametop, with Frametop, and with any hand tracker for the Frame. What an app gets has to come from the server or the SDK, never from code in a sample. Where that stands:
 
 | What an app gets | Where it is |
 |---|---|
-| Hands hiding things and hidden by them | ft-space and ft-handview. An app has no code for it |
-| One picture of every app, its depth, where it stands | ft-space |
-| Presses, pinches, drags, lasers, grab bars, hand permission | ft-space and the SDK |
+| One picture of every app, its depth, where it stands | the server |
+| Presses, pinches, drags, lasers, grab bars, hand permission | the server and the SDK |
 | Physics, hand anchors, throwing, hands that jump | the SDK (`RealityKit` over Jolt) |
+| Hands hiding things and hidden by them | the server tells the hand tracker what's round each hand, and a tracker that draws hands leaves them out behind those. Frametop's ft-handview does. An app has no code for it |
 | A hand that things bump into and rest on | **the app**: `samples/Blocks/Sources/PlayHand.swift` puts a ball on each joint and a box on the palm |
 | Picking a thing up between a thumb and a finger | **the app**: `samples/Blocks/Sources/Hands.swift` |
 
 The last two are the app's on visionOS as well, and Blocks does them with Apple's API alone. Every app that plays with hands would write them again, so they're the first things to offer in a module of our own (not one of Apple's names), beside the API that matches Apple's.
 
-What ft-space takes from the rest of the repo, which would come with it or be agreed on:
+What was decided for it (2026-12-11):
 
-- **Comes along:** `avatar/vec.h`, `avatar/modelfile.h`, `avatar/bodyfile.h`, `avatar/view/` (`sheet.h`, `mirror.h`, `viewmath.h`, `canvas.h`, `wearer.h`), `avatar/room/billboard.h`, `screens/vroutput.h`, `screens/gpuctx.h`, `screens/rendernode.h`, `conf/vrdevices.h`, `conf/vrscene.h`. All are drawing and SteamVR plumbing with nothing of the desktop in them.
-- **A contract with Frametop:** the hands themselves (`screens/handcut.h`, `screens/handtiming.h`, `hands/include/fh_headpose.h`, `pointer/driver/hands/typinggate.h`, read from Frametop's hand tracking), and what hides them (`screens/handsolids.h`, told to ft-handview). Each wants a version and a place both projects read it from. Without Frametop running, apps would still show and take a laser, with no hands.
-- **Already apart:** the Swift SDK (`sdk/`) has only the app protocol (`sdk/Sources/CFTSpace/include/ftspace_proto.h`) in common with ft-space. An app built for another version of it is refused.
+- **One server draws every app**, as on visionOS. Frametop brings a pinned copy and uses one that's installed already.
+- **Hands come from any tracker.** SteamVR's hands, which every tracker for the Frame gives (Frametop's, UmeFrame's), and a feed with the cameras' timing for trackers that publish one. Today only the second is read, in Frametop's form (`hands/frametop/`); SteamVR's hands are the next step.
+- **FrameSpace draws no hands.** How a hand looks is its tracker's. What's round each hand goes to the tracker (`hands/solids/handsolids.h`), for it to hide its hand behind.
+- **No hand modes.** A hand close to something in the shared space touches it; anywhere else it has SteamVR's laser, for Steam's menu, SteamVR's panels and Frametop's.
+- **Modules of our own names**, which a build maps Apple's onto (`-module-alias SwiftUI=...`), so an app's sources stay as they are. Today the modules still have Apple's names (the open question above).
+- **Apps open from menu entries** (`samples/run.sh NAME menu`): the desktop's menu, SteamVR's dashboard's list of programs and Frametop's menu all read them.
+- **Built on a Mac or the Frame**, in one container. Other PCs later.
+
+What's Frametop's still, as copies here:
+
+- `lib/draw/`, `lib/model/`, `lib/steamvr/`, `lib/sys/`: drawing through a sheet, model files, and SteamVR and socket plumbing, from Frametop's `avatar/`, `screens/` and `conf/`. They're FrameSpace's own from here.
+- `hands/frametop/`: Frametop's hands as ft-hands publishes them, and the reading of them. It becomes one of the feeds.
+- `hands/solids/`: what a hand tracker is told. Frametop's ft-handview reads the same two headers, so a change to them is a change to both until they have a version.
+- The overlays are still called `frametop.space...`, and the things round the hands are still told in `/run/user/UID/frametop-space` and on `@ft_handview`, as Frametop 0.4.2's ft-handview expects.
 
 ## Stages
 
 | Stage | What it delivers | Tested by |
 |---|---|---|
-| 1. Volumes from model files | `ft-space`, admin commands, per-volume sheets | `volume-test`, `test_space_picture.py`, live captures |
+| 1. Volumes from model files | `framespace`, admin commands, per-volume sheets | `volume-test`, `test_space_picture.py`, live captures |
 | 2. One shared pass | Scene graph, PBR-lite renderer, view sheet and projection backends; model files become scenes | `scene-test`, offline snapshot, live captures |
-| 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `ft-space-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
-| 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
-| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser, fingertips, palms and pinches | `input-test`, `touch-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
-| 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass; the SDK container | `test_space_windows.py` (`ft-space-window` on `ft-space --headless`), `input-test`, live captures |
-| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (`sdk/test.sh`: a stand-in ft-space over a socket pair), the samples |
-| 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), and Apple's Hello World, visionOS sources unchanged; `samples/run.sh` opens one in the headset and `samples/bundle.sh` makes a folder that runs in Frametop's image | Each run on `ft-space --headless` and pressed on with `point`, live captures |
+| 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `framespace-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
+| 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `framespace-view FILE` | `test_space_assets.py` on files written by the test, live captures |
+| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser, fingertips, palms and pinches | `input-test`, `touch-test`, `test_space_input.py` (`point` on `framespace --headless`), live with the laser |
+| 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass; the SDK container | `test_space_windows.py` (`framespace-window` on `framespace --headless`), `input-test`, live captures |
+| 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (`sdk/test.sh`: a stand-in framespace over a socket pair), the samples |
+| 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), and Apple's Hello World, visionOS sources unchanged; `samples/run.sh` opens one in the headset and `samples/bundle.sh` makes a folder that runs there | Each run on `framespace --headless` and pressed on with `point`, live captures |
 | 9. Hands and physics | Depth between hands and scenes, hands for apps (`ARKit`, `AnchorEntity`), collisions and physics | `tracking-test`, `test_space_hands.py`, `test_space_blocks.py` (an app played with by fake hands), `swift test` |
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.

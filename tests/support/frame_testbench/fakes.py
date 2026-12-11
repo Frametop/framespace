@@ -10,7 +10,7 @@ for the trackers whose output Frametop reads:
   touches the real files.
 - Hands: it touches $XDG_RUNTIME_DIR/frametop-testbench/hands twice a second, which parks ft-hands
   (hands/track/main.cpp), and once it says it parked publishes the hands and gestures files
-  ft-hands would, 30 times a second, in their layouts (hands/include/fh_hands.h, fh_gestures.h).
+  ft-hands would, 30 times a second, in their layouts (hands/frametop/fh_hands.h, fh_gestures.h).
 
 Commands come one line at a time on a user-only socket, like the input proxy's, and every reply
 is one JSON line. Faked state stays until released. Releasing everything ends the process, and

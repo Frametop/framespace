@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pointing at an app in the shared space (DESIGN.md, "Input"), from a ray to what the app
-hears: ft-space --headless runs the space with no headset, ft-space-demo builds its volume, and
-ft-space's `point` command stands in for a controller's laser. A press let go on the ball taps it,
+hears: framespace --headless runs the space with no headset, framespace-demo builds its volume, and
+framespace's `point` command stands in for a controller's laser. A press let go on the ball taps it,
 one on the cone that moves drags it, the `input` command says what the ray is on, and a press
 let go on the scene's close button closes it.
 
@@ -20,7 +20,7 @@ import test_space_apps as apps  # noqa: E402  (as a module: its own test isn't r
 
 
 class Pointing(apps.SpaceAppsTest):
-    """ft-space --headless with one app, and rays at its one scene through `point`."""
+    """framespace --headless with one app, and rays at its one scene through `point`."""
 
     def start(self, kind, program, *args):
         """Runs `program` (an app) with `args`, waits until its scene is placed, and reads where it stands."""
@@ -52,7 +52,7 @@ class Pointing(apps.SpaceAppsTest):
         self.assertEqual(self.ask(line + (' down' if down else '')), 'ok')
 
     def settle(self):
-        """Lets ft-space take a few ticks with the ray as it is."""
+        """Lets framespace take a few ticks with the ray as it is."""
         time.sleep(0.15)
 
     # the inherited tests run in test_space_apps.py

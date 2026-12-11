@@ -1,6 +1,6 @@
-/* The protocol between apps and ft-space, the shared space's render server (space/DESIGN.md).
+/* The protocol between apps and framespace, the shared space's render server (DESIGN.md).
  *
- * An app connects a SOCK_SEQPACKET socket to the abstract address @ft_space_app. One packet is
+ * An app connects a SOCK_SEQPACKET socket to the abstract address @framespace_app. One packet is
  * one message: an ft_head, then the struct its type names, nothing more. A mesh or a texture
  * comes with one file descriptor (SCM_RIGHTS), a memfd holding its data, sealed with at least
  * F_SEAL_SHRINK and F_SEAL_WRITE (the server refuses one that isn't). Numbers are the
@@ -24,7 +24,7 @@
 extern "C" {
 #endif
 
-#define FT_SPACE_SOCKET "ft_space_app"
+#define FRAMESPACE_SOCKET "framespace_app"
 #define FT_PROTO_VERSION 1
 #define FT_MAX_PACKET 4096
 

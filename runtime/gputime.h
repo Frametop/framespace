@@ -1,4 +1,4 @@
-// How long the GPU takes over ft-space's pictures (EXT_disjoint_timer_query), for its status
+// How long the GPU takes over framespace's pictures (EXT_disjoint_timer_query), for its status
 // line. One picture is timed at a time and the answer fetched when it's ready, never waited for.
 #pragma once
 

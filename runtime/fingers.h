@@ -1,7 +1,7 @@
-// The hands as ft-space touches with them (touch.h): a fingertip for each finger and a palm, for
+// The hands as framespace touches with them (touch.h): a fingertip for each finger and a palm, for
 // every hand the cameras see, and where each was when it was seen before, so a quick poke
 // between two sightings isn't missed. A hand that's typing on a real keyboard touches nothing
-// (pointer/driver/hands/typinggate.h). No SteamVR.
+// (hands/frametop/typinggate.h). No SteamVR.
 #pragma once
 
 #include "touch.h"

@@ -1,9 +1,9 @@
-/* A window in the shared space, through libftspace_ui (space/README.md, "Windows"): a title and
+/* A window in the shared space, through libftspace_ui (runtime/README.md, "Windows"): a title and
  * some text drawn with Pango on the window's layer, a button on a layer of its own standing 12 mm
  * out of the glass, and a 3D ball standing out further, as a visionOS window's SwiftUI views and
- * a Model3D would. Tapping the button counts on the window's layer. ft-space draws the glass.
+ * a Model3D would. Tapping the button counts on the window's layer. framespace draws the glass.
  *
- * ft-space-window [--seconds S] [--socket NAME]: prints "placed" when the window is up,
+ * framespace-window [--seconds S] [--socket NAME]: prints "placed" when the window is up,
  * "tap button N X Y" for each tap (N so far; X Y where, in points on the button), and "closed". */
 #include "ftspace_ui.h"
 
@@ -32,7 +32,7 @@ static double now(void) {
 static int draw_window(ftui_layer *l, int taps) {
     cairo_t *cr = ftui_layer_draw(l);
     ftui_text(cr, 32, 28, W - 64, "Hello, Frame", "Sans Bold", 34, WHITE, FTUI_LEFT);
-    ftui_text(cr, 32, 84, W - 220, "A window from a Linux build: its text drawn in the app with Pango, its glass by ft-space.", "Sans", 18, DIM,
+    ftui_text(cr, 32, 84, W - 220, "A window from a Linux build: its text drawn in the app with Pango, its glass by framespace.", "Sans", 18, DIM,
               FTUI_LEFT);
     char line[64];
     snprintf(line, sizeof line, taps == 1 ? "Tapped once" : "Tapped %d times", taps);
@@ -57,12 +57,12 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atof(argv[++i]);
         else if (!strcmp(argv[i], "--socket") && i + 1 < argc) sock = argv[++i];
-        else return fprintf(stderr, "usage: ft-space-window [--seconds S] [--socket NAME]\n"), 2;
+        else return fprintf(stderr, "usage: framespace-window [--seconds S] [--socket NAME]\n"), 2;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
     char err[200];
-    fts_conn *c = fts_connect("ft-space-window", sock, err, sizeof err);
-    if (!c) return fprintf(stderr, "ft-space-window: %s\n", err), 1;
+    fts_conn *c = fts_connect("framespace-window", sock, err, sizeof err);
+    if (!c) return fprintf(stderr, "framespace-window: %s\n", err), 1;
 
     const float size[3] = {W / 1000, H / 1000, DEPTH}, back = -DEPTH / 2;
     struct fts_shape ball;
@@ -80,7 +80,7 @@ int main(int argc, char **argv) {
     bad = !button || ftui_layer_place(window, 0, 0, back + 0.002f) || draw_window(window, taps) ||
           ftui_layer_place(button, -(W / 2 - 32 - 100) / 1000, -(H / 2 - 40 - 30) / 1000, back + 0.014f) ||
           ftui_layer_input(button, FT_IN_TARGET | FT_IN_HOVER | FT_IN_COLLISION) || draw_button(button) || fts_commit(c);
-    if (bad) return fprintf(stderr, "ft-space-window: the space hung up while it was being built\n"), 1;
+    if (bad) return fprintf(stderr, "framespace-window: the space hung up while it was being built\n"), 1;
     printf("built\n");
 
     const double start = now();
@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
         struct fts_message msg;
         const int got = fts_next(c, &msg, 100);
         if (got < 0) {
-            fprintf(stderr, "ft-space-window: the space hung up\n");
+            fprintf(stderr, "framespace-window: the space hung up\n");
             status = 1;
             break;
         }
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
             printf("closed\n");
             break;
         } else if (got > 0 && msg.type == FT_EV_ERROR) {
-            fprintf(stderr, "ft-space-window: %s\n", msg.u.error.text);
+            fprintf(stderr, "framespace-window: %s\n", msg.u.error.text);
             status = 1;
             break;
         } else if (got > 0 && msg.type == FT_EV_EVENT && msg.u.event.kind == FT_TAP && msg.u.event.entity == BUTTON) {
@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
             ftui_layer_point(button, msg.u.event.local, &x, &y);
             printf("tap button %d %.0f %.0f\n", ++taps, x, y);
             if (draw_window(window, taps) || fts_commit(c)) {
-                fprintf(stderr, "ft-space-window: the space hung up\n");
+                fprintf(stderr, "framespace-window: the space hung up\n");
                 status = 1;
                 break;
             }

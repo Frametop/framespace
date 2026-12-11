@@ -1,4 +1,4 @@
-// When ft-space begins its pictures (space/pace.h): each up in time for the refresh it's drawn for,
+// When framespace begins its pictures (runtime/pace.h): each up in time for the refresh it's drawn for,
 // one a refresh, whatever the display's clock does beside ours. No GPU, OpenVR or headset.
 #include "../pace.h"
 

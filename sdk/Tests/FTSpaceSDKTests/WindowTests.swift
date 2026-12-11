@@ -140,7 +140,7 @@ final class WindowTests: XCTestCase {
         return (fake, sent)
     }
 
-    /// The ids sent FT_INPUT with FT_IN_TARGET: what ft-space will let be hit.
+    /// The ids sent FT_INPUT with FT_IN_TARGET: what framespace will let be hit.
     private func targets(_ sent: [Message]) -> [UInt32] {
         var flags: [UInt32: UInt32] = [:]
         for m in sent where m.is(FT_INPUT) {
@@ -165,7 +165,7 @@ final class WindowTests: XCTestCase {
             var (fake, sent) = open(WindowGroup(id: "w") { Grows() }) { !targets($0).isEmpty }
             let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
             guard let layer = targets(sent).first else { return XCTFail("no layer takes the drag") }
-            // as ft-space begins one: once it's gone 1 cm, there, with its translation from the press
+            // as framespace begins one: once it's gone 1 cm, there, with its translation from the press
             var begin = event(FT_DRAG_BEGIN, scene: scene, entity: layer, gesture: 7)
             begin.local = (0.01, 0, 0)
             begin.translation = (0.01, 0, 0)
@@ -202,7 +202,7 @@ final class WindowTests: XCTestCase {
             let (fake, sent) = open(WindowGroup(id: "v") { Pad() }.windowStyle(.volumetric)) { !targets($0).isEmpty }
             let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
             guard let pad = targets(sent).first else { return XCTFail("the attachment takes no drag") }
-            // as ft-space tells it (input.cpp Input::Send): `local` along the pad, the rest in the scene
+            // as framespace tells it (input.cpp Input::Send): `local` along the pad, the rest in the scene
             func at(_ kind: ft_event_kind, _ x: Float) -> ft_ev_event {
                 var e = event(kind, scene: scene, entity: pad, gesture: 9)
                 let s = Pad.turn.act(SIMD3(x, 0, 0) * 2)

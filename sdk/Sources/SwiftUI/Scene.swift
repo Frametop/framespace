@@ -46,7 +46,7 @@ extension Scene where Body == Never {
     /// a volume a metre on each side.
     package var size: Size3D {
         let m = 1 / pointsPerMeter
-        if immersive { return Size3D(width: 20, height: 20, depth: 20) }   // as far as ft-space goes
+        if immersive { return Size3D(width: 20, height: 20, depth: 20) }   // as far as framespace goes
         if volumetric {
             let s = defaultSize.map { Size3D(width: $0.width * m, height: $0.height * m, depth: ($0.depth > 0 ? $0.depth : $0.width) * m) }
             return s ?? Size3D(width: 1, height: 1, depth: 1)

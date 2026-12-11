@@ -1,9 +1,9 @@
-// A hand's joints as visionOS has them: 27 (ARKit's HandSkeleton.JointName), made from ft-space's
+// A hand's joints as visionOS has them: 27 (ARKit's HandSkeleton.JointName), made from framespace's
 // 21 (ft_hand). The ones the cameras' hand model doesn't have are worked out: each finger's
 // metacarpal joint sits a fifth of the way from the wrist to its knuckle, as SteamVR's hands have
-// it (pointer/driver/hands/skeleton.h), and the forearm runs to the guessed elbow.
+// it (Frametop's pointer/driver/hands/skeleton.h), and the forearm runs to the guessed elbow.
 //
-// ft-space's joints have OpenXR's axes: -z along the bone toward the fingertip, +y out of the back
+// framespace's joints have OpenXR's axes: -z along the bone toward the fingertip, +y out of the back
 // of the hand. visionOS's differ, and from hand to hand: with the arms held out to the sides,
 // palms down, in a T, a right hand's joints have +x back up the arm, +y up; a left hand's are the
 // same turned half round, so its +x runs out along the fingers and its +y out of the palm. Apple's
@@ -61,7 +61,7 @@ package struct TrackedHand: Sendable {
     package subscript(_ j: HandJoint) -> JointPose { joints[j.rawValue] }
 
     /// How much further on its way it is `seconds` after it was seen. As Frametop's own hands are
-    /// carried on (hands/include/fh_predict.h, Carry): a hand that's nearly still isn't, the
+    /// carried on (hands/frametop/fh_predict.h, Carry): a hand that's nearly still isn't, the
     /// motion dies away, and it's never carried on for longer than 120 ms.
     package func carried(_ seconds: Double) -> SIMD3<Float> {
         let still: Float = 0.05, settle = 0.3
@@ -70,13 +70,13 @@ package struct TrackedHand: Sendable {
         return velocity * believed * Float(lead)
     }
 
-    /// The turn from ft-space's axes to visionOS's.
+    /// The turn from framespace's axes to visionOS's.
     package static func axes(right: Bool) -> simd_quatf {
         let h = Float(0.5).squareRoot()
         return right ? simd_quatf(ix: 0, iy: -h, iz: 0, r: h) : simd_quatf(ix: h, iy: 0, iz: -h, r: 0)
     }
 
-    /// ft-space's axes for a bone that runs `along`, with the back of the hand toward `up`.
+    /// framespace's axes for a bone that runs `along`, with the back of the hand toward `up`.
     private static func bone(_ along: SIMD3<Float>, up: SIMD3<Float>) -> simd_quatf? {
         guard length(along) > 1e-5 else { return nil }
         let z = -normalize(along), x = cross(up, z)
@@ -85,7 +85,7 @@ package struct TrackedHand: Sendable {
         return simd_quatf(simd_float3x3(nx, cross(z, nx), z)).normalized
     }
 
-    /// nil when ft-space says it isn't seen.
+    /// nil when framespace says it isn't seen.
     package init?(_ h: ft_hand, right: Bool) {
         guard h.tracked != 0 else { return nil }
         var h = h

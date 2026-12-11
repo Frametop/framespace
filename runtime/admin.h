@@ -1,5 +1,5 @@
-// ft-space's own commands (commands.h, README.md): a datagram socket, and the scenes they put
-// up, model files owned by an app of ft-space's own. Shared by the live space (space.h) and the
+// framespace's own commands (commands.h, README.md): a datagram socket, and the scenes they put
+// up, model files owned by an app of framespace's own. Shared by the live space (space.h) and the
 // headless one (headless.h).
 #pragma once
 

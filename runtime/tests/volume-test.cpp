@@ -1,4 +1,4 @@
-// The CPU side of ft-space (space/): where a volume stands and the matrices that stand it there,
+// The CPU side of framespace (runtime/): where a volume stands and the matrices that stand it there,
 // when a still head needs no new picture (volume.h), the sheet the shared pass is drawn on and
 // what each eye sees through it (sheetplan.h), and the commands on its socket (commands.h). No GPU, OpenVR or headset.
 #include "../commands.h"

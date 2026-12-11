@@ -1,4 +1,4 @@
-// What of the shared space ft-handview is told is round the hands (space/solids.h): which things,
+// What of the shared space ft-handview is told is round the hands (runtime/solids.h): which things,
 // their meshes' files, and when it's told. No SteamVR or GPU.
 #include "../solids.h"
 

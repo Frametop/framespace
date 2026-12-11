@@ -112,7 +112,7 @@ extension Entity {
     private var live: [ObjectIdentifier: Entity] = [:]
     private var now: [ObjectIdentifier: Entity] = [:]
     /// How far ahead a predicted anchor is put, past the age of what the cameras saw: the time
-    /// till ft-space has drawn it and the displays show it. Where the viewer sees their hand by
+    /// till framespace has drawn it and the displays show it. Where the viewer sees their hand by
     /// then is what it's to be on, so what the hand itself shows late comes off.
     private let ahead = 0.03
 

@@ -1,4 +1,4 @@
-// How ft-space's sheet changes places (space/changeover.h): what's seen goes on being drawn until
+// How framespace's sheet changes places (runtime/changeover.h): what's seen goes on being drawn until
 // the other face takes over, no moment is without one, and no buffer is drawn in while a face
 // SteamVR shows may still be read from it. No SteamVR.
 #include "../changeover.h"

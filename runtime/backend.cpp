@@ -1,4 +1,4 @@
-// How ft-space shows its one shared pass (backend.h).
+// How framespace shows its one shared pass (backend.h).
 #include "backend.h"
 
 #include "../lib/draw/billboard.h"

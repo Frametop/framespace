@@ -1,4 +1,4 @@
-// Where ft-space's sheet stands, and when it moves (space/standing.h): not while the head turns
+// Where framespace's sheet stands, and when it moves (runtime/standing.h): not while the head turns
 // and sways and things move a little, so that a picture changes nothing else; and where it
 // doesn't do any more, it's stood afresh, seldom. No GPU.
 #include "../standing.h"

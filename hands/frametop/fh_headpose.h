@@ -1,4 +1,4 @@
-// Capture-time HMD pose helpers shared by readers of the hands file (screens/handcut.cpp,
+// Capture-time HMD pose helpers shared by readers of the hands file (hands/frametop/handcut.cpp,
 // pointer/helper/handsin.h): turning fh_hands_v3_t::src (FH_HEAD_VALID) into a 3x4 pose matrix,
 // and interpolating (translation lerp + quaternion slerp) across an OpenVR pose history when the
 // producer leaves FH_HEAD_VALID clear. Header-only and free of OpenVR: works on any 3x4 row-major

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Blocks stacked on a hand (samples/Blocks on ft-space --headless): the testbench's right
+"""Blocks stacked on a hand (samples/Blocks on framespace --headless): the testbench's right
 hand takes one off the wall and puts it on the left hand's palm, or its back, where it stays as
 that hand moves, as unsteadily as tracked hands do, and goes out of sight for a moment. Where the
-blocks are is what ft-space tells ft-handview.
+blocks are is what framespace tells ft-handview.
 
 Skipped where the programs aren't built, as test_space_blocks.py is.
 Run: python3 tests/test_space_stacking.py"""

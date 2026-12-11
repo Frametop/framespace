@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""ft-space's apps (DESIGN.md), from an app's process to the pixels: ft-space --headless
-runs the shared space with no headset, ft-space-demo connects through the apps' C library and
-builds its volume, and the picture ft-space draws must show it in both eyes: the blue cube, the
-green cone and the checkered base. ft-space's own commands see the app, and when the app goes
+"""framespace's apps (DESIGN.md), from an app's process to the pixels: framespace --headless
+runs the shared space with no headset, framespace-demo connects through the apps' C library and
+builds its volume, and the picture framespace draws must show it in both eyes: the blue cube, the
+green cone and the checkered base. framespace's own commands see the app, and when the app goes
 its volume goes with it.
 
 It runs the built programs (runtime/build.sh) and is skipped where they aren't built, are older
@@ -23,8 +23,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tests/support'))
 from pngread import read_png  # noqa: E402
 
-SPACE = REPO / 'runtime/build/ft-space'
-DEMO = REPO / 'runtime/build/ft-space-demo'
+SPACE = REPO / 'runtime/build/framespace'
+DEMO = REPO / 'runtime/build/framespace-demo'
 SOURCES = [*(REPO / 'runtime').glob('*.*'), *(REPO / 'sdk/Sources/CFTSpace').rglob('*.[ch]'), *(REPO / 'demo').glob('*')]
 
 
@@ -75,20 +75,20 @@ class SpaceAppsTest(unittest.TestCase):
 
     def setUp(self):
         built()
-        made = tempfile.TemporaryDirectory(prefix='ft-space-apps-')
+        made = tempfile.TemporaryDirectory(prefix='framespace-apps-')
         self.addCleanup(made.cleanup)
         self.dir = Path(made.name)
         self.picture = self.dir / 'space.png'
         tag = f'{os.getpid()}_{id(self)}'
-        self.own, self.apps = f'ft_space_test_{tag}', f'ft_space_app_test_{tag}'
+        self.own, self.apps = f'framespace_test_{tag}', f'framespace_app_test_{tag}'
         self.space = subprocess.Popen([str(SPACE), '--headless', str(self.picture), '--size', str(self.SIZE), '--seconds', '60', '--socket', self.own,
                                        '--apps', self.apps, *self.options()], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(stop, self.space)
         self.drawn = Lines(self.space)
-        self.drawn.wait(lambda line: line.startswith('ft-space: headless'))
+        self.drawn.wait(lambda line: line.startswith('framespace: headless'))
 
     def options(self):
-        """More of ft-space's options."""
+        """More of framespace's options."""
         return []
 
     def ask(self, line):

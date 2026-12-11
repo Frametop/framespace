@@ -3,7 +3,7 @@
 // (vroutput.h): the one shown, the one shown before it (SteamVR may still be reading it), and
 // one being drawn. They share a depth buffer: one is drawn at a time. The mirror is one, and so
 // is your own body below you. The shared space's, which changes places without a jump, is made
-// of the same parts (space/twosheets.h).
+// of the same parts (runtime/twosheets.h).
 #pragma once
 
 #include "mirror.h"

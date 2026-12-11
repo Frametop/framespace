@@ -1,4 +1,4 @@
-// What ft-space's pictures were drawn for and what came of it (`--trace FILE`), to find out from a
+// What framespace's pictures were drawn for and what came of it (`--trace FILE`), to find out from a
 // wearer's own session why something seemed to move: anchor.py reads it. A line a thing,
 // times in seconds by CLOCK_MONOTONIC:
 //

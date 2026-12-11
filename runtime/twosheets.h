@@ -1,5 +1,5 @@
 // The sheet the shared space is shown on (backend.h): a flat picture in the room, as ft-avatars'
-// are (avatar/view/sheet.h), that changes places without a flash or a jump. SteamVR doesn't
+// are (lib/draw/sheet.h), that changes places without a flash or a jump. SteamVR doesn't
 // always take an overlay's place, size and picture in one frame, so it's two overlays, and
 // changeover.h says how one takes over from the other.
 #pragma once

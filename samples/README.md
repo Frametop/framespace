@@ -1,6 +1,6 @@
 # Sample apps (`space/samples/`)
 
-visionOS apps for the shared space ([../README.md](../README.md)). Their sources use only Apple's public SwiftUI and RealityKit API, with no `#if os(Linux)` and nothing from Frametop, so the same files go in a visionOS app target in Xcode. [Hello World](HelloWorld/README.md) is Apple's own sample, the most complete thing here to try; the other five are Frametop's. Here each is a Swift package that builds them against the shared space's SDK ([../sdk/Package.swift](../sdk/Package.swift)) in the SDK container. Frametop's five haven't been built with Xcode yet: the claim rests on the API they call.
+visionOS apps for the shared space ([../runtime/README.md](../runtime/README.md)). Their sources use only Apple's public SwiftUI and RealityKit API, with no `#if os(Linux)` and nothing from Frametop, so the same files go in a visionOS app target in Xcode. [Hello World](HelloWorld/README.md) is Apple's own sample, the most complete thing here to try; the other five are Frametop's. Here each is a Swift package that builds them against the shared space's SDK ([../sdk/Package.swift](../sdk/Package.swift)) in the SDK container. Frametop's five haven't been built with Xcode yet: the claim rests on the API they call.
 
 | App | What it shows | What it uses |
 |---|---|---|
@@ -15,44 +15,37 @@ visionOS apps for the shared space ([../README.md](../README.md)). Their sources
 
 ## Opening one in the headset
 
-On the Frame with SteamVR on, once it's bundled (below) and ft-space is built (`screens/build.sh`):
+On the Frame with SteamVR on, once it's bundled (below) and framespace is built (`runtime/build.sh`):
 
 ```
-space/samples/run.sh HelloWorld          # opens it, starting ft-space if it isn't up
-space/samples/run.sh HelloWorld close
-space/samples/run.sh HelloWorld menu     # an entry in the Frametop menu's Recorders and tools (a sample with a menu.desktop)
+samples/run.sh HelloWorld          # opens it, starting framespace if it isn't up
+samples/run.sh HelloWorld close
+samples/run.sh HelloWorld menu     # an entry in the desktop's menu, SteamVR's dashboard's list of programs, and Frametop's menu (a sample with a menu.desktop)
 ```
 
 ## Building and running one
 
-In the SDK container (build it once: [../README.md](../README.md#building-apps)), from the repo's root:
+In the SDK container (build it once: [../runtime/README.md](../runtime/README.md#building-apps)), from the app's folder:
 
 ```
-podman run --rm --userns=keep-id --user $(id -u):$(id -g) -e HOME=/tmp -v "$PWD":/src \
-  -w /src/space/samples/Shapes localhost/ftspace-sdk swift build
+cd samples/Shapes && ../../scripts/in-sdk.sh swift build
 ```
 
-The program connects to ft-space's apps' socket, `@ft_space_app`, or the one `$FT_SPACE_SOCKET` names. The socket is abstract, so a container reaches it when it shares the host's network (`--network host`):
+The program connects to framespace's apps' socket, `@framespace_app`, or the one `$FRAMESPACE_SOCKET` names.
 
 ```
-podman run --rm --network host --userns=keep-id --user $(id -u):$(id -g) -e HOME=/tmp -v "$PWD":/src \
-  -w /src/space/samples/Shapes localhost/ftspace-sdk .build/debug/Shapes
+samples/bundle.sh samples/Shapes && samples/Shapes/.build/bundle/Shapes
 ```
 
-With no headset, `ft-space --headless OUT.png --apps NAME` is a shared space to run it against, and its `point` command presses on what the app shows (../README.md, "Commands"). The app ends when its last window or volume closes, as on visionOS.
+With no headset, `framespace --headless OUT.png --apps NAME` is a shared space to run it against, and its `point` command presses on what the app shows (../runtime/README.md, "Commands"). The app ends when its last window or volume closes, as on visionOS.
 
 ## A folder to hand round
 
 ```
-space/samples/bundle.sh space/samples/Viewer [OUT]
+samples/bundle.sh samples/Viewer [OUT]
 ```
 
-`bundle.sh` builds the app for release and puts it in a folder (`PACKAGE/.build/bundle` unless `OUT` says otherwise): the program, its bundled files, and in `lib/` the Swift runtime it links (about 90 MB, most of it ICU). Frametop's image starts from the same Fedora as the SDK container, so the folder runs there with nothing else:
-
-```
-podman run --rm --network host --userns=keep-id --user $(id -u):$(id -g) -e HOME=/tmp \
-  -v "$PWD/space/samples/Viewer/.build/bundle":/app:ro localhost/frametop:VERSION /app/Viewer
-```
+`bundle.sh` builds the app for release and puts it in a folder (`PACKAGE/.build/bundle` unless `OUT` says otherwise): the program, its bundled files, and in `lib/` the Swift runtime it links (about 90 MB, most of it ICU). The folder runs on the headset's SteamOS as it is, and in Frametop's image.
 
 ## Your own app
 

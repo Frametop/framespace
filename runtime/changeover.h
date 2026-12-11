@@ -1,4 +1,4 @@
-// How ft-space's sheet changes places (twosheets.h): the bookkeeping, with no SteamVR or GPU.
+// How framespace's sheet changes places (twosheets.h): the bookkeeping, with no SteamVR or GPU.
 // It has two faces, each an overlay. One is seen. When it's wanted elsewhere, pictures for there
 // go up on the other, too small to see, while the first goes on being drawn afresh where it is.
 // Once SteamVR has surely taken the new one it takes over, and the first goes a frame later: a

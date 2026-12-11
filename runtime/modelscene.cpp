@@ -1,4 +1,4 @@
-// Scenes ft-space makes itself (modelscene.h).
+// Scenes framespace makes itself (modelscene.h).
 #include "modelscene.h"
 
 extern "C" {

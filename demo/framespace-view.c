@@ -1,9 +1,9 @@
-/* ft-space-view: a model file (USD, USDZ, glTF or GLB) in a volume of its own in the shared space,
+/* framespace-view: a model file (USD, USDZ, glTF or GLB) in a volume of its own in the shared space,
  * the way a visionOS app shows one with Model3D or Entity(named:). It loads the file in its own
- * process (libftspace's models, ftspace_asset.h) and sends what it read to ft-space.
+ * process (libftspace's models, ftspace_asset.h) and sends what it read to framespace.
  *
- *   ft-space-view FILE [--fit METRES] [--seconds S] [--socket NAME]
- *   ft-space-view FILE --info
+ *   framespace-view FILE [--fit METRES] [--seconds S] [--socket NAME]
+ *   framespace-view FILE --info
  *
  * --info only loads the file and says what it read. The model shows at its own size, or made smaller to fit 1.5 m; --fit makes its longest side
  * that long instead. A drag turns it about its upright axis. It prints "loaded ..." with what
@@ -45,11 +45,11 @@ int main(int argc, char **argv) {
         else if (argv[i][0] != '-' && !file) file = argv[i];
         else file = NULL, i = argc;
     }
-    if (!file) return fprintf(stderr, "usage: ft-space-view FILE [--fit METRES] [--seconds S] [--socket NAME] | FILE --info\n"), 2;
+    if (!file) return fprintf(stderr, "usage: framespace-view FILE [--fit METRES] [--seconds S] [--socket NAME] | FILE --info\n"), 2;
     setvbuf(stdout, NULL, _IOLBF, 0);
     char err[300];
     fts_asset *a = fts_asset_load(file, err, sizeof err);
-    if (!a) return fprintf(stderr, "ft-space-view: %s\n", err), 1;
+    if (!a) return fprintf(stderr, "framespace-view: %s\n", err), 1;
     struct fts_asset_info in;
     fts_asset_info(a, &in);
     float side = 0;
@@ -62,8 +62,8 @@ int main(int argc, char **argv) {
     if (info) return fts_asset_free(a), 0;
 
     const char *slash = strrchr(file, '/');
-    fts_conn *c = fts_connect("ft-space-view", sock, err, sizeof err);
-    if (!c) return fprintf(stderr, "ft-space-view: %s\n", err), fts_asset_free(a), 1;
+    fts_conn *c = fts_connect("framespace-view", sock, err, sizeof err);
+    if (!c) return fprintf(stderr, "framespace-view: %s\n", err), fts_asset_free(a), 1;
     float size[3];
     for (int k = 0; k < 3; ++k) size[k] = fmaxf((in.hi[k] - in.lo[k]) * s, 0.01f) + 0.02f;
     struct fts_ids ids = {HOLDER + 1, 1, 1, 1};
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
     const float half[3] = {(in.hi[0] - in.lo[0]) / 2, (in.hi[1] - in.lo[1]) / 2, (in.hi[2] - in.lo[2]) / 2};
     if (fts_scene(c, SCENE, FT_VOLUME, size, slash ? slash + 1 : file) || fts_entity(c, HOLDER, SCENE, 0, "holder") || hold(c, &in, s, 0) ||
         !fts_asset_send(c, a, SCENE, HOLDER, &ids) || fts_input(c, HOLDER, FT_IN_TARGET | FT_IN_COLLISION, centre, half) || fts_commit(c)) {
-        fprintf(stderr, "ft-space-view: the space hung up while the model was being sent\n");
+        fprintf(stderr, "framespace-view: the space hung up while the model was being sent\n");
         fts_disconnect(c), fts_asset_free(a);
         return 1;
     }
@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
         struct fts_message msg;
         const int got = fts_next(c, &msg, 100);
         if (got < 0) {
-            fprintf(stderr, "ft-space-view: the space hung up\n");
+            fprintf(stderr, "framespace-view: the space hung up\n");
             status = 1;
             break;
         }
@@ -96,7 +96,7 @@ int main(int argc, char **argv) {
             printf("closed\n");
             break;
         } else if (msg.type == FT_EV_ERROR) {
-            fprintf(stderr, "ft-space-view: %s\n", msg.u.error.text);
+            fprintf(stderr, "framespace-view: %s\n", msg.u.error.text);
             status = 1;
             break;
         } else if (msg.type == FT_EV_EVENT) {
@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
                 if (e->kind == FT_DRAG_BEGIN) yawFrom = yaw;
                 yaw = yawFrom + e->translation[0] * 6.0f;   /* a hand's width turns it about half way */
                 if (hold(c, &in, s, yaw) || fts_commit(c)) {
-                    fprintf(stderr, "ft-space-view: the space hung up\n");
+                    fprintf(stderr, "framespace-view: the space hung up\n");
                     status = 1;
                     break;
                 }

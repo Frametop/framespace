@@ -78,7 +78,7 @@ fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size) {
     c->fd = fd;
     struct ft_hello h = {FT_PROTO_VERSION, {0}};
     snprintf(h.app, sizeof h.app, "%s", app && *app ? app : "App");
-    if (send_msg(c, FT_HELLO, &h, sizeof h, -1) != 0) return fts_disconnect(c), say(err, err_size, "ft-space hung up"), NULL;
+    if (send_msg(c, FT_HELLO, &h, sizeof h, -1) != 0) return fts_disconnect(c), say(err, err_size, "framespace hung up"), NULL;
     struct timespec t0;
     clock_gettime(CLOCK_MONOTONIC, &t0);
     for (;;) {
@@ -87,10 +87,10 @@ fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size) {
         const int left = 2000 - (int)((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000);
         struct fts_message m;
         const int r = left > 0 ? read_msg(c, &m, left) : 0;
-        if (r <= 0) return fts_disconnect(c), say(err, err_size, r == 0 ? "ft-space didn't answer" : "ft-space hung up"), NULL;
+        if (r <= 0) return fts_disconnect(c), say(err, err_size, r == 0 ? "framespace didn't answer" : "framespace hung up"), NULL;
         if (m.type == FT_EV_WELCOME) return c;
         if (m.type == FT_EV_ERROR) {
-            if (err && err_size) snprintf(err, err_size, "ft-space: %.*s", (int)sizeof m.u.error.text, m.u.error.text);
+            if (err && err_size) snprintf(err, err_size, "framespace: %.*s", (int)sizeof m.u.error.text, m.u.error.text);
             return fts_disconnect(c), NULL;
         }
         if (c->nearly < 8) c->early[c->nearly++] = m;
@@ -98,8 +98,8 @@ fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size) {
 }
 
 fts_conn *fts_connect(const char *app, const char *socket_name, char *err, size_t err_size) {
-    if (!socket_name) socket_name = getenv("FT_SPACE_SOCKET");
-    if (!socket_name || !*socket_name) socket_name = FT_SPACE_SOCKET;
+    if (!socket_name) socket_name = getenv("FRAMESPACE_SOCKET");
+    if (!socket_name || !*socket_name) socket_name = FRAMESPACE_SOCKET;
     struct sockaddr_un a;
     memset(&a, 0, sizeof a);
     a.sun_family = AF_UNIX;
@@ -110,7 +110,7 @@ fts_conn *fts_connect(const char *app, const char *socket_name, char *err, size_
     if (fd < 0) return say(err, err_size, "no socket"), NULL;
     if (connect(fd, (struct sockaddr *)&a, (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + len)) != 0) {
         close(fd);
-        if (err && err_size) snprintf(err, err_size, "ft-space isn't running (nothing at @%s)", socket_name);
+        if (err && err_size) snprintf(err, err_size, "framespace isn't running (nothing at @%s)", socket_name);
         return NULL;
     }
     return fts_adopt(fd, app, err, err_size);

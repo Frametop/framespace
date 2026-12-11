@@ -1,7 +1,7 @@
 // SteamVR's laser in the shared space (DESIGN.md, "Input"). Its laser mouse lands on the panes
 // standing where the scenes do (panes.h), the way it lands on Frametop's panels, so every
 // pointer Frametop has reaches the shared space by one road: a controller's laser, the 3D
-// mouse, the gaze pointer and a hand's ray all drive that laser (docs/design-input.md). A laser
+// mouse, the gaze pointer and a hand's ray all drive that laser (Frametop's docs/design-input.md). A laser
 // point on a pane and the pose of the device it came from make a ray into the room, and the
 // left button is the press.
 #pragma once

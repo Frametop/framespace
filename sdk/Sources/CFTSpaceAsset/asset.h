@@ -1,4 +1,4 @@
-// A model read from a file, before it goes to ft-space (include/ftspace_asset.h): what the USD
+// A model read from a file, before it goes to framespace (include/ftspace_asset.h): what the USD
 // and glTF readers fill, and what the protocol needs. Materials name textures by their index
 // here plus one (0: none); the send gives them the app's ids.
 #pragma once

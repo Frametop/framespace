@@ -1,4 +1,4 @@
-// Components: what an entity has. The ones ft-space acts on are ModelComponent (what it shows),
+// Components: what an entity has. The ones framespace acts on are ModelComponent (what it shows),
 // CollisionComponent and InputTargetComponent (taps and drags), HoverEffectComponent (the
 // highlight) and OpacityComponent; those for anchors and physics have files of their own
 // (Anchors.swift, PhysicsComponents.swift). The rest are kept so apps build, and do nothing yet:

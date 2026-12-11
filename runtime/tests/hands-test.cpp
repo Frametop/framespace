@@ -1,5 +1,5 @@
-// The wearer's hands as the shared space has them: held steady (space/steady.h), and when they
-// pinch (space/pinching.h). No SteamVR or GPU.
+// The wearer's hands as the shared space has them: held steady (runtime/steady.h), and when they
+// pinch (runtime/pinching.h). No SteamVR or GPU.
 #include "../pinching.h"
 #include "../steady.h"
 

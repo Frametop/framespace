@@ -1,4 +1,4 @@
-// What an app sends ft-space (world.h): its messages checked, held until its COMMIT and applied
+// What an app sends framespace (world.h): its messages checked, held until its COMMIT and applied
 // there to its scene graph, and what it is sent back. world.cpp has the world they all share.
 #include "world.h"
 
@@ -20,7 +20,7 @@ namespace {
 constexpr size_t kMaxPending = size_t(FT_MAX_ENTITIES) * 8;
 constexpr int kMaxDepth = 128;            // entities under entities: the walks over them recurse
 
-// A name from an app, as one line of plain text: it goes in ft-space's replies and logs, a line each.
+// A name from an app, as one line of plain text: it goes in framespace's replies and logs, a line each.
 std::string Text(const char *s, size_t cap) {
     std::string t(s, strnlen(s, cap));
     for (char &c : t)
@@ -36,7 +36,7 @@ bool FiniteAll(const float *v, int n) {
 
 // The bytes of a memfd: at least `want` of them, mapped read-only, then the fd closed. Only a
 // memfd sealed against shrinking and writing: an app that cut its file short while it's read
-// would kill ft-space with SIGBUS, and one that wrote to it could change what was checked.
+// would kill framespace with SIGBUS, and one that wrote to it could change what was checked.
 constexpr int kSeals = F_SEAL_SHRINK | F_SEAL_WRITE;
 
 class Mapped {

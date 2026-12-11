@@ -1,5 +1,5 @@
 // Collision shapes. A ShapeResource is hit by taps as the box round it, or the ball or capsule
-// that fits it, which ft-space knows (Sync.swift); physics has what it really is, where it
+// that fits it, which framespace knows (Sync.swift); physics has what it really is, where it
 // really is (Physics.swift).
 import ARKit
 import simd

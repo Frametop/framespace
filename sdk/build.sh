@@ -3,13 +3,13 @@
 # (Containerfile), which it starts when run outside it:
 #   libftspace.a        the protocol (Sources/CFTSpace: ftspace.h, its shapes), C
 #   libftspace_asset.a  models from files (Sources/CFTSpaceAsset: ftspace_asset.h), C++ inside, C outside
-#   ft-space-view       a model file in a volume (../demo/ft-space-view.c), on both
+#   framespace-view       a model file in a volume (../demo/framespace-view.c), on both
 #   libftspace_ui.a     2D layers for windows, drawn with Cairo and Pango (Sources/CFTSpaceUI:
-#                       ftspace_ui.h), and ft-space-window (../demo/ft-space-window.c), a window
+#                       ftspace_ui.h), and framespace-window (../demo/framespace-window.c), a window
 #                       through it
 # and Jolt (build/jolt-build), which the Swift package's RealityKit links for collisions and physics.
 # An app links libftspace.a, and libftspace_asset.a with lightusd's libraries and libstdc++
-# when it loads models (the link line below). ft-space (../runtime/build.sh) is the server, and
+# when it loads models (the link line below). framespace (../runtime/build.sh) is the server, and
 # these are what apps build against.
 #
 # Models are read with lightusd (Apache-2.0; USD, USDA, USDC and USDZ, and its Tydra converter
@@ -80,17 +80,17 @@ objs_done
 rm -f build/libftspace.a build/libftspace_asset.a
 ar rcs build/libftspace.a build/c-ftspace.o build/c-shapes.o
 ar rcs build/libftspace_asset.a build/asset-asset.o build/asset-images.o build/asset-gltf.o build/asset-usd.o
-gcc -std=c11 -O2 -Wall -Wextra -ISources/CFTSpace/include -c -o build/ft-space-view.o ../demo/ft-space-view.c
-g++ -o build/ft-space-view build/ft-space-view.o build/libftspace_asset.a build/libftspace.a -Wl,--start-group $usd_libs -Wl,--end-group -ldl -lpthread -lm
+gcc -std=c11 -O2 -Wall -Wextra -ISources/CFTSpace/include -c -o build/framespace-view.o ../demo/framespace-view.c
+g++ -o build/framespace-view build/framespace-view.o build/libftspace_asset.a build/libftspace.a -Wl,--start-group $usd_libs -Wl,--end-group -ldl -lpthread -lm
 if pkg-config --exists pangocairo; then
   ui="gcc -std=c11 -O2 -Wall -Wextra -ISources/CFTSpace/include -ISources/CFTSpaceUI/include $(pkg-config --cflags pangocairo)"
   $ui -c -o build/ui-layer.o Sources/CFTSpaceUI/layer.c
   rm -f build/libftspace_ui.a
   ar rcs build/libftspace_ui.a build/ui-layer.o
-  $ui -o build/ft-space-window ../demo/ft-space-window.c build/libftspace_ui.a build/libftspace.a $(pkg-config --libs pangocairo) -lm
-  echo "built build/libftspace_ui.a build/ft-space-window"
+  $ui -o build/framespace-window ../demo/framespace-window.c build/libftspace_ui.a build/libftspace.a $(pkg-config --libs pangocairo) -lm
+  echo "built build/libftspace_ui.a build/framespace-window"
 else
-  echo "libftspace_ui and ft-space-window not built: no Pango headers here (the SDK container has them: Containerfile)"
+  echo "libftspace_ui and framespace-window not built: no Pango headers here (the SDK container has them: Containerfile)"
 fi
-strip --strip-unneeded build/ft-space-view
-echo "built build/libftspace.a build/libftspace_asset.a build/ft-space-view"
+strip --strip-unneeded build/framespace-view
+echo "built build/libftspace.a build/libftspace_asset.a build/framespace-view"

@@ -1,4 +1,4 @@
-// When ft-space begins a picture: just soon enough to be up for the display's next refresh, and one
+// When framespace begins a picture: just soon enough to be up for the display's next refresh, and one
 // for each refresh. Begun at any old time (until 2026-12-11), one refresh in seven had no new one up in
 // time and showed the last again, from where the eyes no longer were. Header only, no SteamVR or GPU (the tests use it).
 #pragma once

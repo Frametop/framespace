@@ -1,5 +1,5 @@
 // Reading a file ft-hands rewrites in place under a sequence lock (fh_hands.h, fh_gestures.h): the
-// one reader for ft-screens (screens/handcut.cpp) and the pointer helper (pointer/helper/handsin.h).
+// one reader for ft-screens (hands/frametop/handcut.cpp) and the pointer helper (pointer/helper/handsin.h).
 // C++, header-only, no OpenVR.
 //
 // The file is mapped read-only. At most once a `recheck` (a second) it's looked up again: a file

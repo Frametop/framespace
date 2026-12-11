@@ -1,7 +1,7 @@
 /* libftspace's models from files: USD (.usd, .usda, .usdc, .usdz) and glTF (.gltf, .glb), the way
  * RealityKit's Entity(named:) and ModelEntity(contentsOf:) load them. A model loads in the app's
- * process, into meshes, materials, textures and a tree of entities, and goes to ft-space through
- * the protocol like anything else the app makes (ftspace.h): ft-space never reads a file of an
+ * process, into meshes, materials, textures and a tree of entities, and goes to framespace through
+ * the protocol like anything else the app makes (ftspace.h): framespace never reads a file of an
  * app's.
  *
  * What a model keeps: its node tree and transforms (less the nodes with nothing to draw at or

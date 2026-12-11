@@ -16,7 +16,7 @@ struct ftui_layer {
     float w, h;                 /* points */
     int pw, ph;                 /* pixels */
     cairo_surface_t *surface;
-    uint8_t *rgba;              /* what goes to ft-space: straight alpha, top row first */
+    uint8_t *rgba;              /* what goes to framespace: straight alpha, top row first */
     int shown;                  /* the picture up: 0 (N), 1 (N | FTUI_ALT), -1 none */
     uint64_t shownAt;           /* fts_commits when it was sent */
 };
@@ -128,7 +128,7 @@ int ftui_layer_show(ftui_layer *l, cairo_t *cr) {
         return -1;
     }
     cairo_surface_flush(l->surface);
-    /* Cairo's ARGB32 is premultiplied, in native-endian 32-bit words; ft-space takes straight RGBA bytes */
+    /* Cairo's ARGB32 is premultiplied, in native-endian 32-bit words; framespace takes straight RGBA bytes */
     const uint8_t *src = cairo_image_surface_get_data(l->surface);
     const int stride = cairo_image_surface_get_stride(l->surface);
     for (int y = 0; y < l->ph; ++y) {

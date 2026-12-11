@@ -1,9 +1,9 @@
-// Gestures. ft-space recognises taps and drags itself (a press let go near where it was taps,
+// Gestures. framespace recognises taps and drags itself (a press let go near where it was taps,
 // past that it drags: input.cpp's kDragStart and kDragTurn) and sends the app only those; a gesture here turns them into its value.
 // Two-handed gestures (magnify, rotate) and long presses don't come yet: their types are here so
 // apps build, and they never fire.
 
-/// A tap or a drag from ft-space, in the local space of the view it landed on: points, x
+/// A tap or a drag from framespace, in the local space of the view it landed on: points, x
 /// right, y down, z towards the viewer from the view's back.
 public struct _GestureEvent {
     package enum Kind { case tap, began, changed, ended }
@@ -27,7 +27,7 @@ public struct _GestureEvent {
     package var translation3D: Vector3D { location3D - startLocation3D }
 }
 
-/// What a gesture does with ft-space's events: which it takes, its value from one, and what to
+/// What a gesture does with framespace's events: which it takes, its value from one, and what to
 /// run with that value.
 public struct _Recognizer<Value> {
     package var taps: Bool
@@ -204,7 +204,7 @@ public struct DragGesture: Gesture {
         public static let automatic = HandActivationBehavior(kind: 0), pinch = HandActivationBehavior(kind: 1)
     }
     public func _recognizer() -> _Recognizer<Value> {
-        // ft-space starts a drag a centimetre out; one that may start sooner takes taps too
+        // framespace starts a drag a centimetre out; one that may start sooner takes taps too
         let pinches = behavior == .pinch
         return _Recognizer<Value>(taps: minimumDistance < 1, drags: true) { e in
             if pinches && e.source == .touch { return nil }

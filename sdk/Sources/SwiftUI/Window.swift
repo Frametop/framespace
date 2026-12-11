@@ -1,5 +1,5 @@
-// A window or a volume on the shared space: one ft-space scene, its views built, laid out and
-// drawn on 2D layers (libftspace_ui) before each commit, its 3D content placed, and ft-space's
+// A window or a volume on the shared space: one framespace scene, its views built, laid out and
+// drawn on 2D layers (libftspace_ui) before each commit, its 3D content placed, and framespace's
 // taps and drags turned into its gestures. AppRuntime opens and closes them; LiveLayer is one of
 // its 2D layers.
 import CFTSpace
@@ -13,7 +13,7 @@ import Glibc
 
 /// The depth a window has for what stands out of it, metres.
 package let windowDepth = 0.4
-/// A window's corners, points (ft-space draws its glass with the same: chrome.cpp).
+/// A window's corners, points (framespace draws its glass with the same: chrome.cpp).
 let windowCorner = 40.0
 /// How far a window's first layer stands in front of the back of its box (its glass), metres.
 let glassGap = 0.002
@@ -53,7 +53,7 @@ let glassGap = 0.002
         /// Where a later event is, nil once what it was on has gone (the drag ends there, with
         /// nothing more told). None for a layer's: it follows `start` by how far the event's `local`
         /// moved from the press's, since a view that grows while dragged makes its layer again
-        /// under the drag. ft-space reads `local` in the entity as it stood at the press, so this
+        /// under the drag. framespace reads `local` in the entity as it stood at the press, so this
         /// holds for an attachment's layer turned or scaled too, as the layer's own mapping does.
         let point: ((ft_ev_event) -> Point3D?)?
         let local: [Float]
@@ -164,7 +164,7 @@ let glassGap = 0.002
         Space.shared.call(fts_scene_size(conn, scene, &s))
     }
 
-    /// The layers on ft-space made to match what this build draws.
+    /// The layers on framespace made to match what this build draws.
     private func sync(_ specs: [LayerSpec]) {
         guard let conn = Space.shared.conn else { return }
         var live: [String: LiveLayer] = [:]

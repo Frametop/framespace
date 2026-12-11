@@ -129,7 +129,7 @@ int Run(const Ask &ask) {
         apps::Listener listener(world);
         if (status == 0 && !listener.Open(ask.apps)) status = 1;
         if (status == 0) {
-            std::printf("ft-space: the shared space, %dx%d an eye, %s; commands on @%s, apps on @%s\n", side, side, ask.backend.c_str(), ask.own.c_str(),
+            std::printf("framespace: the shared space, %dx%d an eye, %s; commands on @%s, apps on @%s\n", side, side, ask.backend.c_str(), ask.own.c_str(),
                         ask.apps.c_str());
         }
         backend::Head head;

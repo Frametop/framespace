@@ -1,4 +1,4 @@
-// ft-space's grab bar, close button and windows' glass (chrome.h).
+// framespace's grab bar, close button and windows' glass (chrome.h).
 #include "chrome.h"
 
 extern "C" {

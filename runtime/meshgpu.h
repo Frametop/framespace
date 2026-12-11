@@ -1,4 +1,4 @@
-// ft-space's renderer (DESIGN.md): apps' meshes and textures on the GPU, and every scene drawn
+// framespace's renderer (DESIGN.md): apps' meshes and textures on the GPU, and every scene drawn
 // in one pass with one depth buffer, physically based lite (base colour and texture, metallic
 // and roughness, emissive, a normal map, opacity, cut-out, unlit). GLES 2 with 32-bit indices.
 // The context is the caller's, and so is the framebuffer it draws into.

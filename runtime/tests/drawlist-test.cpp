@@ -1,4 +1,4 @@
-// What an eye's picture is drawn from (space/drawlist.h): what's out of sight or out of its scene
+// What an eye's picture is drawn from (runtime/drawlist.h): what's out of sight or out of its scene
 // is left out, what's solid comes first and nearest first, what's see-through farthest first, and
 // only what may be cut is drawn the slower way. No GPU.
 #include "../drawlist.h"

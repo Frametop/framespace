@@ -1,4 +1,4 @@
-// What the SDK sends ft-space, read off the fake's end of the socket: a RealityKit tree becomes
+// What the SDK sends framespace, read off the fake's end of the socket: a RealityKit tree becomes
 // entities, meshes, materials and models in one commit; then only what changed goes; what's
 // taken away goes, with what only it used. And a hang-up reaches the app.
 import CFTSpace

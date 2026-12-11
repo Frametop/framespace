@@ -4,10 +4,10 @@ Apple's [Hello World](https://developer.apple.com/documentation/visionos/world),
 
 ## Opening it
 
-On the Frame, with SteamVR on: **Hello World (Vision Pro)** in the Frametop menu's *Recorders and tools*, or
+On the Frame, with SteamVR on: **Hello World (Vision Pro)** in the menu (the desktop's, the SteamVR dashboard's list of programs, or the Frametop menu's *Recorders and tools*) once `run.sh HelloWorld menu` has put it there, or
 
 ```
-space/samples/run.sh HelloWorld
+samples/run.sh HelloWorld
 ```
 
 It opens in front of you. Point at something and pull the trigger to press it (a controller, the gaze pointer or a hand's ray), or press it with a fingertip. The bar under a window moves it, and the dot beside the bar closes it. Closing the main window ends the app.
@@ -15,12 +15,12 @@ It opens in front of you. Point at something and pull the trigger to press it (a
 Building it, once and after a change to the SDK:
 
 ```
-space/samples/HelloWorld/fetch.sh
-frame-job --local -- space/samples/bundle.sh space/samples/HelloWorld
-space/samples/run.sh HelloWorld menu        # the menu entry; menu-remove takes it out
+samples/HelloWorld/fetch.sh
+samples/bundle.sh samples/HelloWorld
+samples/run.sh HelloWorld menu        # the menu entry; menu-remove takes it out
 ```
 
-ft-space has to be built too (`screens/build.sh`).
+framespace has to be built too (`runtime/build.sh`).
 
 ## What there is to try
 
@@ -36,7 +36,7 @@ ft-space has to be built too (`screens/build.sh`).
 
 ## What's different from a Vision Pro
 
-- Every immersive space is a mixed one: the room stays in view. Solar System asks for a full one, so its sky of stars doesn't show, and neither does the Sun, which is 700 m off (ft-space draws 20 m).
+- Every immersive space is a mixed one: the room stays in view. Solar System asks for a full one, so its sky of stars doesn't show, and neither does the Sun, which is 700 m off (framespace draws 20 m).
 - Solar System's controls keep the window's glass behind them.
 - Nothing is animated between two states: a window's content changes at once.
 - Pinching with two hands to make the globe bigger does nothing.

@@ -2,12 +2,12 @@
 """Models from files in the shared space (sdk/Sources/CFTSpaceAsset, ftspace_asset.h): the
 same small model written as USDA, USDZ and GLB, a cube with three red faces and three blue ones
 (USD GeomSubsets, glTF primitives) beside a card with a picture on it (green on top, yellow and
-black stripes below). ft-space-view --info must read each the same way; and through ft-space
+black stripes below). framespace-view --info must read each the same way; and through framespace
 --headless the picture must show the red, the blue and the card in both eyes, its green above its
 stripes (so the texture isn't upside down), and the cube from outside (its winding kept).
 Files that reach outside their folder, or aren't models, are refused with a reason.
 
-It runs the built programs (sdk/build.sh, and runtime/build.sh for ft-space) and is
+It runs the built programs (sdk/build.sh, and runtime/build.sh for framespace) and is
 skipped where they aren't built or are older than their sources; the pictures also need a GPU.
 Run: python3 tests/test_space_assets.py"""
 import json
@@ -27,10 +27,10 @@ sys.path.insert(0, str(REPO / 'tests/support'))
 from pngread import read_png  # noqa: E402
 from test_space_apps import Lines, stop  # noqa: E402
 
-SPACE = REPO / 'runtime/build/ft-space'
-VIEW = REPO / 'sdk/build/ft-space-view'
+SPACE = REPO / 'runtime/build/framespace'
+VIEW = REPO / 'sdk/build/framespace-view'
 SDK = REPO / 'sdk'
-VIEW_SOURCES = [*(SDK / 'Sources').rglob('*.[ch]*'), SDK / 'build.sh', REPO / 'demo/ft-space-view.c']
+VIEW_SOURCES = [*(SDK / 'Sources').rglob('*.[ch]*'), SDK / 'build.sh', REPO / 'demo/framespace-view.c']
 SPACE_SOURCES = [*(REPO / 'runtime').glob('*.*'), *(SDK / 'Sources/CFTSpace').rglob('*.[ch]')]
 
 
@@ -260,7 +260,7 @@ class AssetInfoTest(unittest.TestCase):
 
     def setUp(self):
         fresh(VIEW, VIEW_SOURCES, 'sdk/build.sh')
-        made = tempfile.TemporaryDirectory(prefix='ft-space-assets-')
+        made = tempfile.TemporaryDirectory(prefix='framespace-assets-')
         self.addCleanup(made.cleanup)
         self.dir = Path(made.name)
 
@@ -313,7 +313,7 @@ class AssetPictureTest(unittest.TestCase):
         fresh(SPACE, SPACE_SOURCES, 'runtime/build.sh')
         if not Path('/dev/dri/renderD128').exists():
             raise unittest.SkipTest('no GPU to draw on')
-        made = tempfile.TemporaryDirectory(prefix='ft-space-assets-')
+        made = tempfile.TemporaryDirectory(prefix='framespace-assets-')
         self.addCleanup(made.cleanup)
         self.dir = Path(made.name)
         self.models = write_models(self.dir)
@@ -322,12 +322,12 @@ class AssetPictureTest(unittest.TestCase):
         """The picture while `model` is up, from a space of its own."""
         tag = f'{os.getpid()}_{id(self)}_{model.suffix[1:]}'
         picture = self.dir / f'{model.suffix[1:]}.png'
-        space = subprocess.Popen([str(SPACE), '--headless', str(picture), '--size', '200', '--seconds', '60', '--socket', f'ft_space_test_{tag}',
-                                  '--apps', f'ft_space_app_test_{tag}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        space = subprocess.Popen([str(SPACE), '--headless', str(picture), '--size', '200', '--seconds', '60', '--socket', f'framespace_test_{tag}',
+                                  '--apps', f'framespace_app_test_{tag}'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(stop, space)
         drawn = Lines(space)
-        drawn.wait(lambda line: line.startswith('ft-space: headless'))
-        view = subprocess.Popen([str(VIEW), str(model), '--socket', f'ft_space_app_test_{tag}', '--seconds', '30'], stdout=subprocess.PIPE, text=True)
+        drawn.wait(lambda line: line.startswith('framespace: headless'))
+        view = subprocess.Popen([str(VIEW), str(model), '--socket', f'framespace_app_test_{tag}', '--seconds', '30'], stdout=subprocess.PIPE, text=True)
         self.addCleanup(stop, view)
         Lines(view).wait(lambda line: line == 'placed', seconds=30)
         drawn.wait(lambda line: line.startswith('drew '))

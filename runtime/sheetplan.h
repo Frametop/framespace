@@ -1,4 +1,4 @@
-// Where ft-space's sheet goes (backend.h): a plane facing the head through the middle of what's
+// Where framespace's sheet goes (backend.h): a plane facing the head through the middle of what's
 // in sight, as big as what the eyes see of every scene, and how many pixels that takes. It's left
 // standing there for as long as it'll do (standing.h). Header only, no SteamVR or GPU (the tests
 // use it).

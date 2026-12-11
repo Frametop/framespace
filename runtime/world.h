@@ -1,4 +1,4 @@
-// What ft-space holds of its apps (DESIGN.md): each app's scenes, entities, meshes, textures and
+// What framespace holds of its apps (DESIGN.md): each app's scenes, entities, meshes, textures and
 // materials, taken from protocol messages (ftspace_proto.h), checked, and applied together on a
 // commit. It works out what is to be drawn and what can be hit, in the room. No GPU, SteamVR or
 // sockets here: meshes and textures go to the GPU through a Gpu the caller gives it, and the
@@ -67,7 +67,7 @@ struct Draw {
     float opacity = 1;
     float lo[3], hi[3];                    // the mesh's box, its own space
     // What lights up with it: an app's entity with a hover effect (it, or one it's under; 0:
-    // none), or a part of ft-space's own (chrome::Part, 0: none).
+    // none), or a part of framespace's own (chrome::Part, 0: none).
     uint64_t app = 0;
     uint32_t scene = 0, lights = 0, part = 0;
     // How lit up it is (glow.h): pointed at, and pressed, 0 to 1 each, brightest round `spot` (in
@@ -80,7 +80,7 @@ struct Draw {
     // Stamps `origin` and `facing` from a scene's pose.
     void InScene(const M &pose);
     // What of it is drawn: the part inside `clipLo` to `clipHi` in the space `sceneInverse` takes
-    // the room to (none given, as for ft-space's own bars: all of it).
+    // the room to (none given, as for framespace's own bars: all of it).
     M sceneInverse;
     float clipLo[3] = {-1e30f, -1e30f, -1e30f}, clipHi[3] = {1e30f, 1e30f, 1e30f};
     // Cut to an app's scene: its Bounds, from its pose, kind and box.
@@ -114,7 +114,7 @@ struct Target {
     uint32_t lights = 0;     // the entity that lights up when it's hit (it, or one it's under), 0 for none
 };
 
-// A scene as placed, for the bars ft-space draws under it.
+// A scene as placed, for the bars framespace draws under it.
 struct Placed {
     uint64_t app = 0;
     uint32_t scene = 0;
@@ -234,7 +234,7 @@ public:
     // Where new scenes go (none: 1.2 m ahead of the room's middle, at eye height).
     void PlaceWith(Placer p, void *ctx) { placer_ = p, placerCtx_ = ctx; }
 
-    // A scene made by ft-space itself (an admin command): a mesh with its materials, in the
+    // A scene made by framespace itself (an admin command): a mesh with its materials, in the
     // scene's own space, the scene's box `lo` to `hi`. Owned by the app `owner` (Join it first).
     // False with `why`.
     bool Make(App &owner, uint32_t scene, const std::string &title, const MeshData &mesh, const std::vector<ft_material> &mats,

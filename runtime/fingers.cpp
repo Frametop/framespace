@@ -1,4 +1,4 @@
-// The hands as ft-space touches with them (fingers.h).
+// The hands as framespace touches with them (fingers.h).
 #include "fingers.h"
 
 #include "../hands/frametop/typinggate.h"

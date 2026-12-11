@@ -1,4 +1,4 @@
-// ft-space's apps on their sockets (apps.h).
+// framespace's apps on their sockets (apps.h).
 #include "apps.h"
 
 #include "../lib/sys/ftsock.h"

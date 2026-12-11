@@ -1,4 +1,4 @@
-// ft-space with no headset (headless.h).
+// framespace with no headset (headless.h).
 #include "headless.h"
 
 #include "../lib/draw/canvas.h"
@@ -23,7 +23,7 @@ namespace headless {
 
 namespace {
 
-constexpr int kBenchSide = 2048;   // the live picture's, as samples/run.sh opens it
+constexpr int kBenchSide = 2048;   // the live picture's, as ../samples/run.sh opens it
 constexpr auto kDrawEvery = std::chrono::milliseconds(50);
 
 volatile sig_atomic_t g_stop = 0;
@@ -57,7 +57,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         if (!own.Open(ask.own) || !listener.Open(ask.apps)) status = 1;
         const backend::Head head = sheetplan::HeadAt(looking.between, looking.ahead);
         if (status == 0) {
-            std::printf("ft-space: headless, %dx%d an eye, to %s; commands on @%s, apps on @%s\n", side, side, out.c_str(), ask.own.c_str(), ask.apps.c_str());
+            std::printf("framespace: headless, %dx%d an eye, to %s; commands on @%s, apps on @%s\n", side, side, out.c_str(), ask.own.c_str(), ask.apps.c_str());
             if (ask.demo) own.Demo(looking);
         }
         // hands from files as ft-hands', seen by the still head

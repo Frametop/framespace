@@ -1,4 +1,4 @@
-// ft-space's world (world.h): apps joining and leaving, their scenes placed, moved and closed,
+// framespace's world (world.h): apps joining and leaving, their scenes placed, moved and closed,
 // and what's drawn and hit, walked from each app's scenes. intake.cpp has each app's own side.
 #include "world.h"
 

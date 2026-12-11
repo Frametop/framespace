@@ -18,14 +18,14 @@
 namespace handcut {
 namespace {
 
-// The hands file ft-hands publishes (hands/include/fh_hands.h).
+// The hands file ft-hands publishes (hands/frametop/fh_hands.h).
 constexpr uint32_t kMaxHands = FH_HANDS_MAX_HANDS, kMaxCapsules = FH_HANDS_MAX_CAPSULES;
 constexpr int64_t kStaleNs = 300'000'000;      // hands older than this are gone
 constexpr int64_t kHistoryNs = 1'000'000'000;
 constexpr double kNear = 0.12;   // metres: nothing closer to an eye than this is cut
 constexpr double kMaxSpeed = 2.5;     // m/s: faster is a tracking jump, not a hand
 // How far ahead a hand is moved, and how its velocity is believed: the prediction every reader of
-// the hands file shares (hands/include/fh_predict.h), as it comes.
+// the hands file shares (hands/frametop/fh_predict.h), as it comes.
 const fhpredict::Params kPredict;
 constexpr double kPalmLen = 0.0815;   // wrist to middle knuckle of the skeleton's average hand
 
@@ -94,7 +94,7 @@ void Hand::Palm(double out[3]) const {
 
 // ---------------------------------------------------------------------------- settings
 
-// By the conf's grammar (conf/ft_conf.h, docs/config.md), as every other reader: an indented
+// By the conf's grammar (lib/sys/ft_conf.h, docs/config.md), as every other reader: an indented
 // line counts, "NAME = value" doesn't (bash can't read it either), and the last line wins. This
 // read only lines starting "NAME=" before, so HANDS_NEAR could be off for the relay and Input
 // Settings and on here.

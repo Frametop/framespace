@@ -1,4 +1,4 @@
-// What ft-space does with pointing and touching (DESIGN.md, "Input"): rays from controllers, the
+// What framespace does with pointing and touching (DESIGN.md, "Input"): rays from controllers, the
 // 3D mouse, the gaze or a hand's ray, each pressing or not, and hands (touch.h). It finds what
 // each ray is on (pick.h: an app's input target, or a scene's grab bar or close button), lights
 // it up (glow.h), and turns presses into what apps get (hold.h). A press on a grab bar moves its

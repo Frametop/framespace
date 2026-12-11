@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """A window in the shared space (DESIGN.md, "Windows"), from an app's Cairo and Pango
-drawing to the pixels and back: ft-space --headless runs the space, and ft-space-window puts up
+drawing to the pixels and back: framespace --headless runs the space, and framespace-window puts up
 a window through libftspace_ui. Both eyes must show its glass, its white text, its blue button
 standing out of the glass and its orange ball. A press on the button taps it where it was
 pressed, in the button's points, and the app's new text shows; the glass beside the button
 stops a ray and taps nothing.
 
-ft-space-window is built in the SDK container (sdk/build.sh there), ft-space by
+framespace-window is built in the SDK container (sdk/build.sh there), framespace by
 runtime/build.sh. It's skipped where either isn't built or is older than its sources, or there
 is no GPU to draw on.
 Run: python3 tests/test_space_windows.py"""
@@ -19,10 +19,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_space_apps as apps  # noqa: E402  (as modules: their own tests aren't run twice)
 import test_space_input as pointing  # noqa: E402
 
-WINDOW = apps.REPO / 'sdk/build/ft-space-window'
-UI_SOURCES = [*(apps.REPO / 'sdk/Sources').rglob('*.[ch]'), apps.REPO / 'demo/ft-space-window.c']
+WINDOW = apps.REPO / 'sdk/build/framespace-window'
+UI_SOURCES = [*(apps.REPO / 'sdk/Sources').rglob('*.[ch]'), apps.REPO / 'demo/framespace-window.c']
 
-# where ft-space-window puts things, in its scene's space (metres): the button's middle, 12 mm
+# where framespace-window puts things, in its scene's space (metres): the button's middle, 12 mm
 # out of the glass at the back of a window 0.12 m deep, and a bare part of the glass
 BUTTON = (-0.148, -0.11, -0.046)
 BARE = (0.15, -0.1, -0.06)
@@ -30,9 +30,9 @@ BARE = (0.15, -0.1, -0.06)
 
 def window_built():
     if not WINDOW.exists():
-        raise unittest.SkipTest('sdk/build/ft-space-window is not built (sdk/build.sh in the SDK container)')
+        raise unittest.SkipTest('sdk/build/framespace-window is not built (sdk/build.sh in the SDK container)')
     if any(src.stat().st_mtime > WINDOW.stat().st_mtime for src in UI_SOURCES):
-        raise unittest.SkipTest('sdk/build/ft-space-window is older than its sources (sdk/build.sh in the SDK container)')
+        raise unittest.SkipTest('sdk/build/framespace-window is older than its sources (sdk/build.sh in the SDK container)')
 
 
 def counts(picture, half):

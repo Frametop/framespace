@@ -1,4 +1,4 @@
-// Scenes ft-space makes itself (admin commands, README.md): a model file's body as one mesh with
+// Scenes framespace makes itself (admin commands, README.md): a model file's body as one mesh with
 // its materials and textures, drawn rigid in its rest pose; and the demo, a cube, a ball and a
 // cone of three materials. No GPU here (the tests use it).
 #pragma once

@@ -1,4 +1,4 @@
-// Where ft-space's panes go (panes.h): the invisible surfaces SteamVR's laser lands on, one for
+// Where framespace's panes go (panes.h): the invisible surfaces SteamVR's laser lands on, one for
 // each window, each volume, and each thing an immersive space lets you point at. A pane only has
 // to be in the way of any ray aimed at what it's for; what the ray meets past it is Cast's to
 // find (input.h). So a pane stands where its scene does, rather than on the sheet everything is

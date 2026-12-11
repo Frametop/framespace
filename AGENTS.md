@@ -1,0 +1,31 @@
+# Working on FrameSpace
+
+Rules for people and coding agents changing this repo. [README.md](README.md) says what FrameSpace is, [DESIGN.md](DESIGN.md) how it's built and why, and [runtime/README.md](runtime/README.md) how to run the server.
+
+## What goes where
+
+- **What an app gets comes from the server or the SDK**, never from code in a sample. A sample is a test case. If Blocks needs something another app would need too, it goes in `runtime/` or `sdk/`.
+- **A sample's sources stay a visionOS app's**: Apple's public SwiftUI, RealityKit and ARKit API only, no `#if os(Linux)`, nothing of FrameSpace's own. The same files should go in an Xcode target.
+- **The SDK is written from Apple's public documentation.** Never copy from Apple's SDK, headers or sample code into `sdk/`.
+- **FrameSpace draws no hands.** A hand's look and its tracking are its tracker's. The server says what's round each hand (`hands/solids/`), and takes hands in (`hands/`).
+- **No dependence on Frametop.** It has to run on a Steam Frame as it comes. Working with Frametop is through what's in `hands/` and SteamVR, and a change to `hands/solids/` or `hands/frametop/` needs the matching change in Frametop.
+
+## Building and testing
+
+- Build in the SDK container (`sdk/Containerfile`). The build scripts start it themselves (`scripts/in-sdk.sh`). Output goes in `build/` next to the sources, and `.build/` for Swift.
+- Pin every input: the base image by digest, fetched sources by commit and sha256 (`scripts/openvr.sh`, `scripts/stb.sh`, `scripts/modeldeps.sh`, `sdk/build.sh`).
+- Before calling a change done: `runtime/test.sh`, `python3 -m unittest discover -s tests -p 'test_*.py'`, and `sdk/test.sh` when the SDK changed. A new test that needs no headset goes in one of those.
+- Docs name files that exist (`tests/test_doc_links.py`).
+
+## The headset may be in use
+
+A Steam Frame is someone's personal headset, and they may be wearing it.
+
+- Don't kill or restart `steam`, `vrserver`, `vrcompositor` or the gamescope session without asking.
+- No host `sudo`, `steamos-readonly disable`, pacman installs or reboots without approval.
+- Builds are heavy for a headset: keep them to a few cores (`FT_BUILD_JOBS`), fewer while it's worn.
+- Write only inside the repo and `/tmp`. `samples/run.sh NAME menu` puts a menu entry in `~/.local/share/applications`, and `menu-remove` takes it out.
+
+## Names
+
+The project is FrameSpace. Its server is `framespace`, and its sockets `@framespace` and `@framespace_app`. The C libraries and the Swift package still carry their first names (`libftspace`, `ft_`, `FTSpace`).

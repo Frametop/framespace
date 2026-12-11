@@ -1,8 +1,8 @@
 // Whether the viewer lets this app know where their hands are, as visionOS has an app ask before
 // ARKit tells it. A window of the app's asks, the first time, and the answer is kept for every
-// app's next start in ~/.config/frametop/space-permissions.json ($FT_SPACE_PERMISSIONS: another
+// app's next start in ~/.config/framespace/permissions.json ($FRAMESPACE_PERMISSIONS: another
 // file), which the viewer can edit. It's a courtesy between the viewer and an app that keeps to
-// the SDK: ft-space itself tells the hands to any app that asks it.
+// the SDK: framespace itself tells the hands to any app that asks it.
 import Foundation
 import FTSpaceRuntime
 
@@ -18,8 +18,8 @@ import FTSpaceRuntime
     private init() {}
 
     private var file: URL {
-        if let path = ProcessInfo.processInfo.environment["FT_SPACE_PERMISSIONS"], !path.isEmpty { return URL(fileURLWithPath: path) }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/frametop/space-permissions.json")
+        if let path = ProcessInfo.processInfo.environment["FRAMESPACE_PERMISSIONS"], !path.isEmpty { return URL(fileURLWithPath: path) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/framespace/permissions.json")
     }
     private func saved() -> [String: [String: Bool]] {
         guard let data = try? Data(contentsOf: file) else { return [:] }

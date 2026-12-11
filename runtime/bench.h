@@ -1,4 +1,4 @@
-// How long the GPU and CPU take over a picture of what's in the shared space now (ft-space
+// How long the GPU and CPU take over a picture of what's in the shared space now (framespace
 // --headless OUT --bench N): drawn as the live sheet draws it, the same size and with its edges
 // smoothed the same way, N times over.
 #pragma once

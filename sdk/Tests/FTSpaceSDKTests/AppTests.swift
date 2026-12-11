@@ -1,5 +1,5 @@
 // A visionOS-style scene through the whole SDK: a volumetric WindowGroup with a RealityView opens
-// as a volume, its entities go out once it's laid out, and a tap ft-space sends on an entity
+// as a volume, its entities go out once it's laid out, and a tap framespace sends on an entity
 // reaches the view's SpatialTapGesture with that entity.
 import CFTSpace
 import XCTest

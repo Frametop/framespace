@@ -1,4 +1,4 @@
-# Sourced by avatar/build.sh and the tests: the libraries ft-model-import reads models with, each
+# Sourced by sdk/build.sh: the libraries models are read with, each
 # file at one pinned commit and checked by its sha256 (hashed from that commit's files):
 #   cgltf          glTF, GLB and VRM (MIT, one header)                       v1.15
 #   ufbx           FBX (MIT or public domain, one source file)               v0.23.1

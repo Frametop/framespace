@@ -2,7 +2,7 @@
 // room (Room View) through the screen instead of the screen drawn over the hand.
 //
 // ft-hands (hands/) publishes the hands it sees with the headset's cameras to
-// /run/user/UID/frametop-hands/hands (hands/include/fh_hands.h), in the head frame at capture
+// /run/user/UID/frametop-hands/hands (hands/frametop/fh_hands.h), in the head frame at capture
 // time: version 1 has 21 points and capsules per hand, version 2 adds the fitted skeleton
 // (joints with radii, bone lengths, an elbow, the pinch point). Hands turns them into the room
 // with the head pose at that time, and reads the gestures file next to it (pinches, grips) for
@@ -19,7 +19,7 @@
 //
 // The hands arrive some 30-60 ms after the cameras saw them, and show up on the displays
 // later still, so Hands moves each hand ahead along its velocity in the room to where it
-// will be when the frame reaches the eyes (how far: hands/include/fh_predict.h).
+// will be when the frame reaches the eyes (how far: hands/frametop/fh_predict.h).
 //
 // This file and handcut.cpp have no GPU or SteamVR calls (tests use them); the Renderer and
 // EyePositions are in handrender.cpp.
@@ -151,7 +151,7 @@ struct Hand {
     void Palm(double out[3]) const;   // the palm's centre: wrist and knuckles
 };
 
-// One gesture slot of the gestures file (hands/include/fh_gestures.h), in the room.
+// One gesture slot of the gestures file (hands/frametop/fh_gestures.h), in the room.
 struct Gesture {
     bool tracked = false, down = false, lost = false;
     uint32_t handId = 0, begins = 0, ends = 0;

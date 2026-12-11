@@ -1,4 +1,4 @@
-// ft-space: the shared space (README.md, DESIGN.md). With a headset on it draws every app's
+// framespace: the shared space (README.md, DESIGN.md). With a headset on it draws every app's
 // windows and volumes together, with depth of their own (space.h). With none it makes a
 // picture of a model standing as a volume (picture.h).
 #include "commands.h"
@@ -14,9 +14,9 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE]\n"
-                 "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
-                 "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
+                 "usage: framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE]\n"
+                 "       framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
+                 "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
 

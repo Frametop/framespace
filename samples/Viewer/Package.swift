@@ -1,6 +1,6 @@
 // swift-tools-version:6.0
 // Viewer: a model from the app's bundle, as a Model3D in a window and as entities in a volume.
-// Its sources are a visionOS app's, unchanged (space/samples/README.md). make-model.py writes
+// Its sources are a visionOS app's, unchanged (samples/README.md). make-model.py writes
 // the model, Sources/Lantern.usdz.
 import PackageDescription
 

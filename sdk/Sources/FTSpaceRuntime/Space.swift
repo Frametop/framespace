@@ -1,6 +1,6 @@
-// The app's one connection to ft-space, shared by the SDK's SwiftUI and RealityKit (not for
+// The app's one connection to framespace, shared by the SDK's SwiftUI and RealityKit (not for
 // apps: everything here is `package`). It runs on the main dispatch queue, which is the main
-// actor's: ft-space's messages arrive through a read source on it, and changes go out together
+// actor's: framespace's messages arrive through a read source on it, and changes go out together
 // in one commit at the end of each turn of the queue, so a picture never shows half an update.
 import CFTSpace
 import Dispatch
@@ -35,7 +35,7 @@ import Glibc
     private var flushing = false
     /// Something went out since the last commit.
     private var sent = false
-    /// Called with ft-space's reason when it hangs up; the default prints it and exits.
+    /// Called with framespace's reason when it hangs up; the default prints it and exits.
     package var onHangUp: @MainActor (String) -> Void = { why in
         fputs("\(Space.shared.appName): \(why)\n", stderr)
         exit(1)
@@ -45,7 +45,7 @@ import Glibc
 
     private init() {}
 
-    /// Connects as `app` to ft-space ($FT_SPACE_SOCKET, or its usual socket).
+    /// Connects as `app` to framespace ($FRAMESPACE_SOCKET, or its usual socket).
     package func connect(app: String) {
         guard conn == nil else { return }
         appName = app
@@ -57,7 +57,7 @@ import Glibc
         start(c)
     }
 
-    /// The same over a socket already connected (the tests' socket pair). False when ft-space's
+    /// The same over a socket already connected (the tests' socket pair). False when framespace's
     /// welcome didn't come.
     @discardableResult package func adopt(fd: Int32, app: String) -> Bool {
         appName = app
@@ -112,7 +112,7 @@ import Glibc
 
     // MARK: sending
 
-    /// Checks what an fts_ call returned. ft-space closed the connection when it's not 0.
+    /// Checks what an fts_ call returned. framespace closed the connection when it's not 0.
     package func call(_ result: Int32) {
         if result != 0 {
             hungUp()

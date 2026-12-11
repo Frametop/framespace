@@ -1,4 +1,4 @@
-// How ft-space shows its one shared pass in SteamVR (DESIGN.md, "How ft-space draws"):
+// How framespace shows its one shared pass in SteamVR (DESIGN.md, "How framespace draws"):
 //
 //  - Sheet (the default): one overlay, stood through the middle of things facing the head, as big
 //    as what the eyes see of every scene and some to spare, each eye's half drawn as a view

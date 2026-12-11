@@ -1,4 +1,4 @@
-// ft-space's pointing and touching (input.h, chrome.h, paneplan.h): an app over a socket pair
+// framespace's pointing and touching (input.h, chrome.h, paneplan.h): an app over a socket pair
 // with one input target, rays and fingertips given to Input, and what the app hears back.
 // Covers the nearest hit, tap against drag, drag ends when let go and when the ray goes, a grab
 // bar moving and turning its scene (and keeping its size), a close button closing only when let

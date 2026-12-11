@@ -1,4 +1,4 @@
-// ft-space's hands (touch.h, reach.h, fingers.h): a window with a row of flat buttons and a ball in
+// framespace's hands (touch.h, reach.h, fingers.h): a window with a row of flat buttons and a ball in
 // front of it, and hands that poke, push, slide, rest, type and pinch. Every fingertip presses what
 // it goes into, one press a poke however quick, only through a button's front, and never a thing it
 // only passes behind or already was in; a palm presses with no finger; a hand out of sight or

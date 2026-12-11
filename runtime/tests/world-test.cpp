@@ -1,4 +1,4 @@
-// ft-space's apps, from libftspace's calls to what the server draws and can hit (world.h,
+// framespace's apps, from libftspace's calls to what the server draws and can hit (world.h,
 // apps.h, ftspace.h): a client and the server's core over a socket pair, a GPU that only counts.
 // Covers commits applied together, the scene graph's transforms, opacity and enabling,
 // re-parenting, input targets, every refusal an app can earn (an unsealed memfd and a file that
@@ -333,7 +333,7 @@ static void TestRefusals() {
     }, "no sealed memfd");
     Refused("a file that can't be sealed", [](fts_conn *c) {
         // a file on disk has no seals at all (F_GET_SEALS fails): no better than an unsealed memfd
-        char name[] = "ft-space-unsealed-XXXXXX";
+        char name[] = "framespace-unsealed-XXXXXX";
         const int fd = mkstemp(name);
         unlink(name);
         if (fd < 0 || ftruncate(fd, 64) != 0) std::printf("FAIL a file in the working folder\n"), ++failures;
@@ -581,7 +581,7 @@ static void TestAppCap() {
     CountingGpu gpu;
     world::World w{gpu};
     apps::Listener l{w};
-    const std::string name = "ft_space_test_" + std::to_string(getpid());
+    const std::string name = "framespace_test_" + std::to_string(getpid());
     CHECK(l.Open(name));
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
@@ -648,7 +648,7 @@ static void TestBacklog() {
     close(sv[0]), close(sv[1]);
 }
 
-// Names from an app are one line each in ft-space's replies and logs.
+// Names from an app are one line each in framespace's replies and logs.
 static void TestNamesOneLine() {
     int sv[2];
     socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);

@@ -5,7 +5,7 @@
 // smaller by as much: each eye's picture of the hand is drawn for where its square is, so the hand
 // is seen where it was. What of it the space's things hide, handsolids.h says.
 //
-// No GPU or SteamVR calls (screens/tests/handfront-test.cpp).
+// No GPU or SteamVR calls (tested in Frametop: screens/tests/handfront-test.cpp).
 #pragma once
 
 #include "../frametop/handmesh.h"

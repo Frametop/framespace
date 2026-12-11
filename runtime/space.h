@@ -1,9 +1,9 @@
-// ft-space with a headset on: the shared space (DESIGN.md). Apps connect on @ft_space_app and
-// describe their windows' and volumes' content (apps.h, world.h); ft-space draws every scene in
+// framespace with a headset on: the shared space (DESIGN.md). Apps connect on @framespace_app and
+// describe their windows' and volumes' content (apps.h, world.h); framespace draws every scene in
 // one pass with one depth buffer (meshgpu.h) and shows it over SteamVR's home, under Frametop's
 // panels (backend.h).
 //
-// Its own commands (commands.h), one datagram each on @ft_space, answered to the asker ("ok
+// Its own commands (commands.h), one datagram each on @framespace, answered to the asker ("ok
 // ..." or "error WHY"), put model files up as volumes of its own. It draws again only when what's
 // shown changed or the head moved, so a still head costs nothing.
 #pragma once

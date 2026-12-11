@@ -1,4 +1,4 @@
-// Sending entities to ft-space. Before each commit (after SwiftUI has laid its windows out),
+// Sending entities to framespace. Before each commit (after SwiftUI has laid its windows out),
 // the sync walks the trees under each RealityView that shows and sends what differs from what it
 // sent last: new and moved entities, transforms, models, input, enabled and opacity, and the
 // gone ones. Meshes, materials and textures go the first time something shown uses them, and
@@ -114,7 +114,7 @@ package struct Wire {
 
     private func visit(_ e: Entity, scene: UInt32, parent: UInt32, _ c: OpaquePointer, _ seen: inout Set<ObjectIdentifier>) {
         let space = Space.shared
-        guard space.conn == c else { return }   // ft-space hung up on the way
+        guard space.conn == c else { return }   // framespace hung up on the way
         if immersive { Anchors.shared.visit(e) }
         var w: Wire
         if let old = e.wire {
@@ -123,7 +123,7 @@ package struct Wire {
             w = Wire(id: space.newId())
             space.register(w.id, e)
         }
-        // new, or into a scene it wasn't in: ft-space has nothing of it, so everything goes
+        // new, or into a scene it wasn't in: framespace has nothing of it, so everything goes
         let fresh = w.scene != scene
         if fresh || w.parent != parent || w.name != e.name {
             space.call(fts_entity(c, w.id, scene, parent, String(e.name.utf8.prefix(Int(FT_NAME) - 1)) ?? ""))

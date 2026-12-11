@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Hands in the shared space (DESIGN.md), from the files ft-hands publishes to what an app
-hears and what's drawn: ft-space --headless reads the hands the testbench's fake tracker writes
+hears and what's drawn: framespace --headless reads the hands the testbench's fake tracker writes
 in a folder of the test's own. A fingertip that goes into the ball taps it, a pinch at the cone
 drags it, both hands at once, and what's round a hand is told as ft-handview is told it.
 
@@ -32,14 +32,14 @@ class SpaceHandsTest(apps.SpaceAppsTest):
     test_refused_commands_draw_nothing = None
 
     def options(self):
-        made = tempfile.TemporaryDirectory(prefix='ft-space-hands-')
+        made = tempfile.TemporaryDirectory(prefix='framespace-hands-')
         self.addCleanup(made.cleanup)
         self.hands_dir = made.name
         self.heard = None
         self.handview = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.addCleanup(self.handview.close)
         self.addCleanup(self.handview.shutdown, socket.SHUT_RD)
-        self.handview.bind('\0ft_space_hands_test_' + made.name.rsplit('-', 1)[1])
+        self.handview.bind('\0framespace_hands_test_' + made.name.rsplit('-', 1)[1])
         threading.Thread(target=self.listen, daemon=True).start()
         return ['--hands', made.name, '--solids', self.handview.getsockname()[1:].decode()]
 

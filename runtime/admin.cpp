@@ -1,4 +1,4 @@
-// ft-space's own commands (admin.h).
+// framespace's own commands (admin.h).
 #include "admin.h"
 
 #include "../lib/sys/ftsock.h"

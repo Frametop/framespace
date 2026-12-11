@@ -1,4 +1,4 @@
-// ft-space's apps on their sockets (DESIGN.md): it listens on @ft_space_app, takes each app's
+// framespace's apps on their sockets (DESIGN.md): it listens on @framespace_app, takes each app's
 // packets (and the memfd one may carry) to its world::App, and sends what the app is told. An
 // app that breaks the protocol gets an FT_EV_ERROR saying why and is hung up on.
 #pragma once

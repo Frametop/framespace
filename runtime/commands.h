@@ -1,4 +1,4 @@
-// ft-space's commands (README.md), one datagram each on @ft_space: what a line asks for, read
+// framespace's commands (README.md), one datagram each on @framespace: what a line asks for, read
 // and checked before anything is done with it. No GPU, SteamVR or files here (the tests use it).
 //
 //   add NAME PATH                     the model file at PATH as a volume called NAME, in front of you
@@ -38,7 +38,7 @@ struct Command {
     std::string why;     // kBad: what is wrong with the line
 };
 
-// A whole token that is a finite number (a command's or ft-space's options').
+// A whole token that is a finite number (a command's or framespace's options').
 bool Number(const std::string &token, double &out);
 
 // One line, without its trailing newline and spaces. A number is a whole token that is a

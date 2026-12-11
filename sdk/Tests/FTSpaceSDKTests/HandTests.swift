@@ -1,4 +1,4 @@
-// The hands, from what ft-space tells to what an app sees: visionOS's joints and their axes, an
+// The hands, from what framespace tells to what an app sees: visionOS's joints and their axes, an
 // entity anchored to a fingertip, ARKit's anchors, and the viewer's permission.
 import CFTSpace
 import XCTest
@@ -8,7 +8,7 @@ import XCTest
 @testable import SwiftUI
 import simd
 
-/// A right hand at `wrist`, flat, palm down, its fingers pointing ahead (-z): its joints turned as ft-space has them.
+/// A right hand at `wrist`, flat, palm down, its fingers pointing ahead (-z): its joints turned as framespace has them.
 private func flat(_ wrist: SIMD3<Float>, spread: Float = 0.02) -> ft_hand {
     var h = ft_hand()
     h.tracked = 1
@@ -40,11 +40,11 @@ private struct TipView: View {
 }
 
 final class HandTests: XCTestCase {
-    private let file = FileManager.default.temporaryDirectory.appendingPathComponent("ft-space-permissions-\(getpid()).json")
+    private let file = FileManager.default.temporaryDirectory.appendingPathComponent("framespace-permissions-\(getpid()).json")
 
     private var held: FakeSpace?   // (an async test's: dropped, it hangs up)
 
-    override func setUp() { setenv("FT_SPACE_PERMISSIONS", file.path, 1) }
+    override func setUp() { setenv("FRAMESPACE_PERMISSIONS", file.path, 1) }
     override func tearDown() {
         MainActor.assumeIsolated {
             AppRuntime.shared = nil
@@ -130,7 +130,7 @@ final class HandTests: XCTestCase {
             XCTAssertTrue(Tip.anchor.isAnchored)
             near(Tip.anchor.position(relativeTo: nil), [0.18, 1, -0.47], "at the index fingertip")
             let m = floats(sent.filter { $0.is(FT_TRANSFORM) }.map { $0.read(ft_transform.self) }.last { $0.id == tip() }!.m)
-            near([m[3], m[7], m[11]], [0.18, 1, -0.47], "and ft-space is told")
+            near([m[3], m[7], m[11]], [0.18, 1, -0.47], "and framespace is told")
 
             fake.send(FT_EV_TRACKED, tracked(2_000_000, left: flat(SIMD3(-0.2, 1, -0.3))))
             spin {

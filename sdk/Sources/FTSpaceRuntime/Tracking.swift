@@ -1,6 +1,6 @@
-// Where the viewer's head and hands are, as ft-space tells an app that asks (FT_TRACK), in its
+// Where the viewer's head and hands are, as framespace tells an app that asks (FT_TRACK), in its
 // immersive space. ARKit's providers and RealityKit's anchors each ask for what they need; it's
-// asked for while any of them does. ft-space tells nothing while no immersive space is open.
+// asked for while any of them does. framespace tells nothing while no immersive space is open.
 import CFTSpace
 import simd
 
@@ -46,7 +46,7 @@ package struct TrackedHands: Sendable {
     private init() {}
 
     /// `who` wants `wants` from now on (nothing: it's done). `heard` runs after each time
-    /// ft-space tells something, or stops telling, until `who` goes.
+    /// framespace tells something, or stops telling, until `who` goes.
     package func ask(_ who: AnyObject, _ wants: TrackingWants, heard: (@MainActor () -> Void)? = nil) {
         asks[ObjectIdentifier(who)] = wants.isEmpty ? nil : (Weak(it: who), wants)
         listeners.removeAll { $0.who == nil || $0.who === who }
@@ -64,7 +64,7 @@ package struct TrackedHands: Sendable {
         if !wants.contains(.head) { head = nil }
     }
 
-    /// From ft-space.
+    /// From framespace.
     func heard(_ e: ft_ev_tracked) {
         var e = e
         if e.flags & FT_TRACK_HEAD.rawValue != 0 {

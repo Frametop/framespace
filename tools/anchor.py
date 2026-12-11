@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How far off the shared space's things looked, from a trace (trace.h; ft-space --trace FILE).
+"""How far off the shared space's things looked, from a trace (trace.h; framespace --trace FILE).
 
 Usage: anchor.py [FILE]    (the last run of a sample's when none is given)
 

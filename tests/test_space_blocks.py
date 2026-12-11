@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """An app that plays with hands in the shared space, from the hands' files to what its physics
-does: the Blocks sample (samples/Blocks), built with the SDK, on ft-space --headless. A
+does: the Blocks sample (samples/Blocks), built with the SDK, on framespace --headless. A
 ray at its window brings out a table of blocks; the testbench's fake fingers push one,
 and a pinch picks one up, carries it and throws it.
 
@@ -40,7 +40,7 @@ class SpaceBlocksTest(hands.SpaceHandsTest):
         allowed = self.dir / 'permissions.json'
         allowed.write_text(json.dumps({'hands': {'Blocks': True}}))
         proc = apps.subprocess.Popen(['stdbuf', '-oL', str(APP)], stdout=apps.subprocess.PIPE, text=True,
-                                     env={**os.environ, 'FT_SPACE_SOCKET': self.apps, 'FT_SPACE_PERMISSIONS': str(allowed)})
+                                     env={**os.environ, 'FRAMESPACE_SOCKET': self.apps, 'FRAMESPACE_PERMISSIONS': str(allowed)})
         self.addCleanup(apps.stop, proc)
         self.said = apps.Lines(proc)
         self.bring_out()

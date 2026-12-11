@@ -1,5 +1,5 @@
 // Meshes. A MeshResource keeps its triangles in the app; the sync sends it
-// to ft-space the first time an entity in a scene shows it, and frees it there when none does.
+// to framespace the first time an entity in a scene shows it, and frees it there when none does.
 import CFTSpace
 import Foundation
 import simd
@@ -16,7 +16,7 @@ public final class MeshResource: @unchecked Sendable {
     public var expectedMaterialCount: Int { Int((parts.map(\.slot).max() ?? 0) + 1) }
 
     package init(positions given: [Float], normals: [Float], uvs: [Float], indices: [UInt32], parts: [ft_part]? = nil) {
-        // A vertex that isn't a number (a normalized zero, usually) shows nothing: ft-space refuses
+        // A vertex that isn't a number (a normalized zero, usually) shows nothing: framespace refuses
         // one, so it goes to the origin and its triangles close up to nothing.
         let lost = MeshResource.lost(given)
         let positions = lost.isEmpty ? given : MeshResource.closed(given, lost)

@@ -1,4 +1,4 @@
-// ft-space's commands, read (commands.h).
+// framespace's commands, read (commands.h).
 #include "commands.h"
 
 #include "../lib/model/modelfile.h"

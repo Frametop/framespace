@@ -50,7 +50,7 @@ void Panes::Place(const Shown &s) {
     const avatar::Vec col[4] = {s.at.right, s.at.up, s.at.out, s.at.centre};
     for (int c = 0; c < 4; ++c) m.m[0][c] = float(col[c].x), m.m[1][c] = float(col[c].y), m.m[2][c] = float(col[c].z);
     // the mouse scale is the shape SteamVR hits, whatever the texture's, and what its points are
-    // in: metres (docs/design.md)
+    // in: metres (Frametop's docs/design.md)
     const vr::HmdVector2_t scale = {{float(s.at.w), float(s.at.h)}};
     vr::VROverlay()->SetOverlayMouseScale(s.overlay, &scale);
     vr::VROverlay()->SetOverlayWidthInMeters(s.overlay, float(s.at.w));
@@ -87,7 +87,7 @@ void Panes::Update(const std::vector<paneplan::Pane> &want, int64_t nowNs) {
         Shown s;
         s.at = p;
         if (!Make(s.overlay)) continue;
-        // off a window SteamVR's dot is at the pane's depth, not the content's: ft-space draws one
+        // off a window SteamVR's dot is at the pane's depth, not the content's: framespace draws one
         // where the ray lands (chrome.h's Dot)
         vr::VROverlay()->SetOverlayFlag(s.overlay, vr::VROverlayFlags_HideLaserIntersection, !p.window);
         Place(s);

@@ -1,4 +1,4 @@
-// ft-space's renderer (meshgpu.h).
+// framespace's renderer (meshgpu.h).
 #include "meshgpu.h"
 
 #include <GLES2/gl2ext.h>

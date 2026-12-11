@@ -1,4 +1,4 @@
-// One 2D layer of a window on ft-space (libftspace_ui): placed, drawn and given input flags as its
+// One 2D layer of a window on framespace (libftspace_ui): placed, drawn and given input flags as its
 // view changes, and where a point on it is for taps and drags.
 import CFTSpace
 import CFTSpaceUI
@@ -7,7 +7,7 @@ import FTSpaceRuntime
 import Glibc
 #endif
 
-/// One 2D layer on ft-space, kept while its view draws on it.
+/// One 2D layer on framespace, kept while its view draws on it.
 @MainActor final class LiveLayer {
     let id: UInt32
     /// Nil once it's gone: libftspace_ui freed it, and an event or drag still on its way finds nothing.

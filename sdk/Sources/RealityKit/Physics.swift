@@ -1,4 +1,4 @@
-// Physics and collisions, run in the app on Jolt (CFTSpacePhysics): ft-space knows nothing of
+// Physics and collisions, run in the app on Jolt (CFTSpacePhysics): framespace knows nothing of
 // them, and sees entities move. They run on the ticker (Events.swift) while something moves, from
 // the first time the app gives an entity a PhysicsBodyComponent, asks for CollisionEvents or casts
 // a ray: an app that does none of these pays nothing.

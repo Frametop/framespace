@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build the shared space's server and a small app to try it with, in the SDK container
 # (sdk/Containerfile), which it starts when run outside it:
-#   runtime/build/ft-space        the server (README.md)
-#   runtime/build/ft-space-demo   an app in C (../demo/ft-space-demo.c)
+#   runtime/build/framespace        the server (README.md)
+#   runtime/build/framespace-demo   an app in C (../demo/framespace-demo.c)
 #
 # It draws with EGL and OpenGL ES on a GBM device, and shows its pictures on SteamVR's overlays
 # through OpenVR: the public header at a pinned commit, and SteamVR's own library on the headset
@@ -38,7 +38,7 @@ for f in ftspace shapes; do   # the apps' library (../sdk), for its own shapes a
   obj gcc -std=c11 -O2 -Wall -Wextra -c -o build/c-$f.o ../sdk/Sources/CFTSpace/$f.c
 done
 objs_done
-g++ -o build/ft-space $objs build/c-ftspace.o build/c-shapes.o $(pkg-config --libs egl glesv2 gbm) $OPENVR_LIBS -lm
-gcc -std=c11 -O2 -Wall -Wextra -o build/ft-space-demo ../demo/ft-space-demo.c build/c-ftspace.o build/c-shapes.o -lm
-strip --strip-unneeded build/ft-space build/ft-space-demo
-echo "built runtime/build/ft-space runtime/build/ft-space-demo"
+g++ -o build/framespace $objs build/c-ftspace.o build/c-shapes.o $(pkg-config --libs egl glesv2 gbm) $OPENVR_LIBS -lm
+gcc -std=c11 -O2 -Wall -Wextra -o build/framespace-demo ../demo/framespace-demo.c build/c-ftspace.o build/c-shapes.o -lm
+strip --strip-unneeded build/framespace build/framespace-demo
+echo "built runtime/build/framespace runtime/build/framespace-demo"

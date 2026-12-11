@@ -119,5 +119,5 @@ final class Locked<T>: @unchecked Sendable {
     }
 }
 
-/// Nanoseconds on the clock ft-space tells times on, in ARKit's seconds.
+/// Nanoseconds on the clock framespace tells times on, in ARKit's seconds.
 func seconds(_ ns: UInt64) -> TimeInterval { Double(ns) / 1e9 }

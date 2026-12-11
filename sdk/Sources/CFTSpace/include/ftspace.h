@@ -1,5 +1,5 @@
-/* libftspace: an app's side of ft-space's protocol (ftspace_proto.h). One connection is one app.
- * Every call sends one message and returns 0, or -1 with errno set (EPIPE: ft-space hung up;
+/* libftspace: an app's side of framespace's protocol (ftspace_proto.h). One connection is one app.
+ * Every call sends one message and returns 0, or -1 with errno set (EPIPE: framespace hung up;
  * read the reason with ft_next). Nothing shows until ft_commit. Not thread-safe: one thread
  * talks on a connection at a time. */
 #ifndef FTSPACE_H
@@ -16,8 +16,8 @@ extern "C" {
 
 typedef struct fts_conn fts_conn;
 
-/* Connects as the app called `app` to ft-space at the abstract socket `socket_name` (NULL:
- * FT_SPACE_SOCKET, or $FT_SPACE_SOCKET when it's set), and waits up to 2 s for the welcome.
+/* Connects as the app called `app` to framespace at the abstract socket `socket_name` (NULL:
+ * FRAMESPACE_SOCKET, or $FRAMESPACE_SOCKET when it's set), and waits up to 2 s for the welcome.
  * NULL with a reason in `err` when it can't. */
 fts_conn *fts_connect(const char *app, const char *socket_name, char *err, size_t err_size);
 /* The same over a socket already connected (the tests' socket pair). */

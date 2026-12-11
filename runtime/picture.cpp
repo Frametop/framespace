@@ -1,4 +1,4 @@
-// A picture of a volume (picture.h): drawn the way ft-space draws it live, with its renderer
+// A picture of a volume (picture.h): drawn the way framespace draws it live, with its renderer
 // (meshgpu.h) on its sheet (sheetplan.h, backend.h), offscreen.
 #include "picture.h"
 

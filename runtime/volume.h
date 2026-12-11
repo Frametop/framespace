@@ -1,7 +1,7 @@
-// A model file put up as a volume by ft-space's own commands (README.md). The sums: where it
+// A model file put up as a volume by framespace's own commands (README.md). The sums: where it
 // stands, the skinning matrices that stand it there, and when a still head needs no new picture.
 //
-// A volume's model is a model file's body (../avatar/bodyfile.h), drawn rigid: it never moves
+// A volume's model is a model file's body (../lib/model/bodyfile.h), drawn rigid: it never moves
 // its bones, so every bone takes its rest pose to the room the same way.
 //
 // Header only, no GPU or SteamVR calls (the tests use it); Load reads a file.

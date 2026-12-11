@@ -1,4 +1,4 @@
-// What ft-space draws of its own for every scene (DESIGN.md, "Input" and "Windows"), as visionOS
+// What framespace draws of its own for every scene (DESIGN.md, "Input" and "Windows"), as visionOS
 // does: a grab bar under the scene's front, to move it by, a close button to its left, and behind
 // a window, its glass. Where they stand in the scene's own space, the boxes they're hit in, and
 // their draws.

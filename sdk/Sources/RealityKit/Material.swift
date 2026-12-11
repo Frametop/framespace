@@ -1,4 +1,4 @@
-// Materials and textures. Each material comes down to ft-space's one material (ftspace_proto.h,
+// Materials and textures. Each material comes down to framespace's one material (ftspace_proto.h,
 // ft_material): a base colour, metallic and roughness, emission, a normal map, see-through or
 // cut out, one or two sided, lit or not. Colours are given in sRGB, as UIColor has them, and go
 // out linear.
@@ -8,7 +8,7 @@ import Foundation
 import SwiftUI
 import simd
 
-/// What a material sends: ft-space's material, and the textures it names.
+/// What a material sends: framespace's material, and the textures it names.
 public struct _MaterialWire: Hashable {
     package var m: ft_material
     package var base: TextureResource?
@@ -52,7 +52,7 @@ public protocol Material {
 }
 extension Material {
     public typealias Color = UIColor
-    /// A material of the app's own, which ft-space doesn't know: grey.
+    /// A material of the app's own, which framespace doesn't know: grey.
     public func _wire() -> _MaterialWire { _MaterialWire() }
 }
 
@@ -274,7 +274,7 @@ public struct PhysicallyBasedMaterial: Material {
     }
 }
 
-/// Hides what's behind it on visionOS; ft-space can't, so it shows nothing.
+/// Hides what's behind it on visionOS; framespace can't, so it shows nothing.
 public struct OcclusionMaterial: Material {
     public init() {}
     public init(receivesDynamicLighting: Bool) {}
@@ -309,7 +309,7 @@ extension MaterialParameters {
     }
 }
 
-/// A material read from a model file: ft-space's material as the file gave it.
+/// A material read from a model file: framespace's material as the file gave it.
 package struct AssetMaterial: Material {
     package var wire: _MaterialWire
     package func _wire() -> _MaterialWire { wire }

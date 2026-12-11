@@ -1,4 +1,4 @@
-// Where ft-space opens an app's new scene (space/place.h): straight ahead when nothing is there,
+// Where framespace opens an app's new scene (runtime/place.h): straight ahead when nothing is there,
 // beside what is, the nearer side first, and not pushed by what stands above or below. No GPU.
 #include "../place.h"
 

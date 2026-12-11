@@ -1,8 +1,8 @@
-/* ft-space-demo: an app in the shared space, written against the apps' C library (space/sdk),
+/* framespace-demo: an app in the shared space, written against the apps' C library (sdk),
  * the way a small RealityKit app would be. One volume, 0.6 m wide, holding a textured base, a
  * cube that turns, a ball that changes colour when tapped, and a cone that follows a drag.
  *
- *   ft-space-demo [--still] [--seconds S] [--socket NAME]
+ *   framespace-demo [--still] [--seconds S] [--socket NAME]
  *
  * --still: the cube doesn't turn (one commit, for pictures and tests). It prints what it is
  * told: "placed", "tap ENTITY", "drag ENTITY begin|change|end", "closed". */
@@ -93,13 +93,13 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--still")) still = 1;
         else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atof(argv[++i]);
         else if (!strcmp(argv[i], "--socket") && i + 1 < argc) sock = argv[++i];
-        else return fprintf(stderr, "usage: ft-space-demo [--still] [--seconds S] [--socket NAME]\n"), 2;
+        else return fprintf(stderr, "usage: framespace-demo [--still] [--seconds S] [--socket NAME]\n"), 2;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
     char err[200];
-    fts_conn *c = fts_connect("ft-space-demo", sock, err, sizeof err);
-    if (!c) return fprintf(stderr, "ft-space-demo: %s\n", err), 1;
-    if (build(c)) return fprintf(stderr, "ft-space-demo: the space hung up while it was being built\n"), fts_disconnect(c), 1;
+    fts_conn *c = fts_connect("framespace-demo", sock, err, sizeof err);
+    if (!c) return fprintf(stderr, "framespace-demo: %s\n", err), 1;
+    if (build(c)) return fprintf(stderr, "framespace-demo: the space hung up while it was being built\n"), fts_disconnect(c), 1;
     printf("built\n");
     const double start = now();
     int tapped = 0, status = 0;
@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
         struct fts_message msg;
         const int got = fts_next(c, &msg, still ? 100 : 33);
         if (got < 0) {
-            fprintf(stderr, "ft-space-demo: the space hung up\n");
+            fprintf(stderr, "framespace-demo: the space hung up\n");
             status = 1;
             break;
         }
@@ -121,7 +121,7 @@ int main(int argc, char **argv) {
             printf("closed\n");
             break;
         } else if (got > 0 && msg.type == FT_EV_ERROR) {
-            fprintf(stderr, "ft-space-demo: %s\n", msg.u.error.text);
+            fprintf(stderr, "framespace-demo: %s\n", msg.u.error.text);
             status = 1;
             break;
         } else if (got > 0 && msg.type == FT_EV_EVENT) {
@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
             changed = !fts_transform(c, CUBE, m) || changed;
         }
         if (changed && fts_commit(c)) {
-            fprintf(stderr, "ft-space-demo: the space hung up\n");
+            fprintf(stderr, "framespace-demo: the space hung up\n");
             status = 1;
             break;
         }

@@ -1,4 +1,4 @@
-// ft-space's sheet as it stands in the room (sheetplan.h says where one would go). It's put
+// framespace's sheet as it stands in the room (sheetplan.h says where one would go). It's put
 // where it's wanted once and left there while the head and the scenes move, so that all a new
 // picture changes is the picture: SteamVR doesn't always take an overlay's place, size and
 // picture in the same frame, and one that changed all of them with each picture jumped and

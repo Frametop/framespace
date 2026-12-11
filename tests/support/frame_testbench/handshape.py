@@ -1,6 +1,6 @@
 """Scripted hands for the fake hand tracker: a hand in one of a few shapes, posed in the head frame.
 
-Everything is what ft-hands publishes (hands/include/fh_hands.h): metres in OpenVR's HMD frame
+Everything is what ft-hands publishes (hands/frametop/fh_hands.h): metres in OpenVR's HMD frame
 (+X right, +Y up, -Z forward), MediaPipe's 21 landmarks, and joint frames in OpenXR's hand-joint
 axes (-Z along the bone toward the fingertip, +Y out of the back of the hand, +X = Y x Z).
 

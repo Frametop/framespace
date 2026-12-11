@@ -1,19 +1,19 @@
-// The shared space's things round a hand, from ft-space to ft-handview, so that the drawn hand and
-// what's drawn round it hide each other as real ones would (space/DESIGN.md, "Hands and depth"):
+// The shared space's things round a hand, from framespace to ft-handview, so that the drawn hand and
+// what's drawn round it hide each other as real ones would (DESIGN.md, "Hands and depth"):
 // ft-handview draws a hand's picture over the space's, so where a thing is nearer the eyes than the
 // hand it leaves the hand out, pixel by pixel, and the space's own picture of the thing shows.
 //
 // Two ways at once. A thing's mesh is written once, as a file in Dir() (`<session>-<mesh>`,
 // EncodeMesh), the first time it's near a hand. Where things are is a datagram on @ft_handview as
 // often as the hands are seen, and as they move: kWord, then a Head and its Things. It's good for
-// kFreshNs: with ft-space gone, the hands are drawn as with nothing there. The Head says where the
+// kFreshNs: with framespace gone, the hands are drawn as with nothing there. The Head says where the
 // space's picture stands too, so that the hands are drawn in front of that (handfront.h).
 //
 // It holds for any hand ft-handview draws. With Room View on a camera hand is drawn over the space
 // and the panels (handbacking.h) and nowhere else, so a thing that only backs a hand (a window's
 // glass: not kSolid) is in the list too.
 //
-// No GPU or SteamVR calls (screens/tests/handsolids-test.cpp).
+// No GPU or SteamVR calls (tested here in runtime/tests/solids-test.cpp, and in Frametop: screens/tests/handsolids-test.cpp).
 #pragma once
 
 #include "handfront.h"
@@ -41,7 +41,7 @@ enum Flags : uint32_t {
 };
 
 struct Head {
-    uint64_t session = 0;   // ft-space's: its meshes' numbers are its own
+    uint64_t session = 0;   // framespace's: its meshes' numbers are its own
     uint32_t count = 0, size = 0;   // things, and the bytes each takes
     uint32_t planes = 0, spare = 0;   // `sheet` is one (1), or there's none (0)
     handfront::Plane sheet;

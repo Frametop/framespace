@@ -1,5 +1,5 @@
 // Controls: Button, Toggle, Slider, Stepper and ProgressView. Each control that takes a tap is a
-// layer of its own, so ft-space lights it up on its own when it's looked or pointed at, as
+// layer of its own, so framespace lights it up on its own when it's looked or pointed at, as
 // visionOS's hover effect does.
 
 public enum ButtonRole: Hashable, Sendable { case destructive, cancel }

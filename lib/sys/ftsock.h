@@ -30,8 +30,8 @@
 #define FT_SOCK_HANDPANEL "ft_handpanel"       /* the hand recorder's panel (hands/rec/panel/) */
 #define FT_SOCK_AVATARS "ft_avatars"           /* ft-avatars' mirror (avatar/view/live.cpp) */
 #define FT_SOCK_AVATARS_ROOM "ft_avatars_room" /* ft-avatars' people of a shared room (avatar/room/room.cpp) */
-#define FT_SOCK_SPACE "ft_space"             /* ft-space's volumes (space/space.cpp) */
-#define FT_SOCK_SPACE_APP "ft_space_app"     /* ft-space's apps, SOCK_SEQPACKET (space/sdk/Sources/CFTSpace/include/ftspace_proto.h) */
+#define FT_SOCK_SPACE "framespace"             /* framespace's volumes (runtime/space.cpp) */
+#define FT_SOCK_SPACE_APP "framespace_app"     /* framespace's apps, SOCK_SEQPACKET (sdk/Sources/CFTSpace/include/ftspace_proto.h) */
 #define FT_SOCK_TOGETHER "ft_together"         /* ft-together (together/ft-together.cpp) */
 #define FT_SOCK_TOGETHER_MEDIA FT_SOCK_TOGETHER "_media" /* ...and its media programs', a stream socket (together/local/media.h) */
 #define FT_SOCK_ROOMVOICE "ft_roomvoice"       /* ft-roomvoice (together/ft-roomvoice.cpp) */

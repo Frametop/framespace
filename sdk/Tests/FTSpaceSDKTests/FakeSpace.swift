@@ -1,4 +1,4 @@
-// A stand-in for ft-space: the other end of a socket pair the SDK adopts. It welcomes the app,
+// A stand-in for framespace: the other end of a socket pair the SDK adopts. It welcomes the app,
 // reads what the app sends (the struct after each ft_head, ftspace_proto.h), and sends it events.
 import CFTSpace
 import Foundation
@@ -43,7 +43,7 @@ func floats<T>(_ tuple: T) -> [Float] {
 
     deinit { close(fd) }
 
-    /// Hangs up, as ft-space does when it ends.
+    /// Hangs up, as framespace does when it ends.
     func hangUp() { shutdown(fd, Int32(SHUT_RDWR)) }
 
     func send<T>(_ type: ft_type, _ body: T) {

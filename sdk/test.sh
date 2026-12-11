@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The SDK's own tests (Tests/FTSpaceSDKTests: the Swift modules against a fake ft-space over a
+# The SDK's own tests (Tests/FTSpaceSDKTests: the Swift modules against a fake framespace over a
 # socket pair), in the SDK container (Containerfile), which it starts when run outside it. The C
 # libraries the Swift package links are built first (build.sh).
 #

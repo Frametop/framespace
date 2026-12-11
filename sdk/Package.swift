@@ -1,5 +1,5 @@
 // swift-tools-version:6.0
-// The shared space's Swift SDK (space/DESIGN.md, "The split"): modules named SwiftUI, RealityKit,
+// The shared space's Swift SDK (DESIGN.md, "The split"): modules named SwiftUI, RealityKit,
 // ARKit and simd with the part of each that a visionOS app in the Shared Space uses, written from
 // Apple's public documentation, over the C libraries beside them. An app's sources that import
 // SwiftUI and RealityKit build against these unchanged, on Linux, in the SDK container
@@ -51,7 +51,7 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "\(here)/build/jolt-build/libJolt.a"]), .linkedLibrary("pthread")]),
         // vectors, matrices and quaternions, as Apple's simd module names them
         .target(name: "simd"),
-        // the connection to ft-space, ids, commits and events: shared by SwiftUI and RealityKit, not for apps
+        // the connection to framespace, ids, commits and events: shared by SwiftUI and RealityKit, not for apps
         .target(name: "FTSpaceRuntime", dependencies: ["CFTSpace", "simd"]),
         .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpaceUI", "CPangoCairo", "simd"]),
         // the hands and the headset, for apps that ask (RealityKit's hand anchors name its joints)

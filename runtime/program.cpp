@@ -1,4 +1,4 @@
-// ft-space's shaders (program.h).
+// framespace's shaders (program.h).
 #include "program.h"
 
 #include <cstdio>

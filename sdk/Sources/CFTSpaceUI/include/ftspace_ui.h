@@ -1,7 +1,7 @@
-/* libftspace_ui: 2D layers for windows (space/DESIGN.md, "Windows"). A layer is a flat picture
- * the app draws with Cairo and Pango, which ft-space shows as a texture on a quad in a scene, at
+/* libftspace_ui: 2D layers for windows (DESIGN.md, "Windows"). A layer is a flat picture
+ * the app draws with Cairo and Pango, which framespace shows as a texture on a quad in a scene, at
  * whatever depth the app puts it: the way a visionOS window's SwiftUI views sit on its glass, and
- * stand out of it with .offset(z:). ft-space draws each window's glass behind its layers.
+ * stand out of it with .offset(z:). framespace draws each window's glass behind its layers.
  *
  * Sizes are in points, and a point is a millimetre in the room, about as visionOS has it at a
  * window's usual distance. Drawing is in points from the layer's top left, y down, as SwiftUI
@@ -44,7 +44,7 @@ int ftui_layer_input(ftui_layer *l, uint32_t flags);
 
 /* A Cairo context on a clear picture of the layer, in points from its top left, y down. */
 cairo_t *ftui_layer_draw(ftui_layer *l);
-/* The picture drawn on `cr` goes to ft-space (and `cr` is destroyed), showing at the next commit
+/* The picture drawn on `cr` goes to framespace (and `cr` is destroyed), showing at the next commit
  * in place of the one before. -1 with EBUSY when no commit came since the last one: commit
  * between two pictures of one layer. */
 int ftui_layer_show(ftui_layer *l, cairo_t *cr);

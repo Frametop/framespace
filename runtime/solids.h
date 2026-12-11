@@ -1,5 +1,5 @@
 // The shared space's things round the wearer's hands, for ft-handview to hide the drawn hands
-// behind (DESIGN.md, "Hands and depth"; ../screens/handsolids.h has what's sent): which things
+// behind (DESIGN.md, "Hands and depth"; ../hands/solids/handsolids.h has what's sent): which things
 // those are, their meshes' files, and telling it. No GPU or SteamVR calls (tests/solids-test.cpp).
 #pragma once
 

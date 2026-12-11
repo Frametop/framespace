@@ -1,4 +1,4 @@
-// ft-space's shaders (meshgpu.h): one program for each kind of thing drawn, so that what's plain
+// framespace's shaders (meshgpu.h): one program for each kind of thing drawn, so that what's plain
 // isn't drawn with what only some need. The context is the caller's.
 #pragma once
 
