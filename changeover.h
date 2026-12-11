@@ -1,0 +1,68 @@
+// How ft-space's sheet changes places (twosheets.h): the bookkeeping, with no SteamVR or GPU.
+// It has two faces, each an overlay. One is seen. When it's wanted elsewhere, pictures for there
+// go up on the other, too small to see, while the first goes on being drawn afresh where it is.
+// Once SteamVR has surely taken the new one it takes over, and the first goes a frame later: a
+// frame with both is hardly seen, and one with neither is a flash. A picture left standing
+// meanwhile is as bad: it's only right from where the eyes were, and by the time another took
+// its place a turning head saw everything leap, up to 4 degrees (2026-12-11).
+#pragma once
+
+#include <algorithm>
+
+namespace changeover {
+
+// What the two faces show, drew before (SteamVR may still be reading it) and are drawing.
+constexpr int kBuffers = 6;
+constexpr double kTaken = 0.040;   // seconds till SteamVR has surely taken what it was told: four frames
+constexpr double kBoth = 0.014;    // how long both faces are seen: one frame at least
+
+struct Face {
+    int shown = -1, before = -1, drawing = -1;   // buffers
+    bool has(int b) const { return b == shown || b == before || b == drawing; }
+    bool any() const { return shown >= 0 || before >= 0 || drawing >= 0; }
+};
+
+class Changeover {
+public:
+    int seen() const { return seen_; }           // the face that's seen
+    int other() const { return 1 - seen_; }
+    const Face &face(int f) const { return face_[f]; }
+    bool changing() const { return face_[other()].any(); }
+    bool drawing() const { return face_[0].drawing >= 0 || face_[1].drawing >= 0; }
+
+    // The buffer for a face's next picture, when it isn't drawing one.
+    int Next(int f) {
+        int pick = 0;
+        while (face_[0].has(pick) || face_[1].has(pick)) ++pick;
+        return face_[f].drawing = pick;
+    }
+    // A face's picture is finished, and goes up.
+    void Up(int f, double now) {
+        Face &face = face_[f];
+        if (f != seen_ && face.shown < 0) upAt_ = now;
+        face.before = face.shown, face.shown = face.drawing, face.drawing = -1;
+    }
+    // The other face takes over now? True once, as it does.
+    bool TakesOver(double now) {
+        if (leaving_ || face_[other()].shown < 0 || now - upAt_ < kTaken) return false;
+        face_[seen_].before = face_[seen_].drawing = -1;   // it's had its last picture
+        seen_ = other(), leaving_ = true, leftAt_ = now;
+        return true;
+    }
+    // The face it took over from goes now? True once, as it does.
+    bool Goes(double now) {
+        if (!leaving_ || now - leftAt_ < kBoth) return false;
+        face_[other()] = Face(), leaving_ = false;
+        return true;
+    }
+    // Neither is seen any more.
+    void Hidden() { face_[other()] = Face(), leaving_ = false; }
+
+private:
+    Face face_[2];
+    int seen_ = 0;
+    bool leaving_ = false;   // the other face is the one that was seen till now
+    double upAt_ = 0, leftAt_ = 0;
+};
+
+}  // namespace changeover

@@ -65,11 +65,16 @@ public:
         if (plan_.any) {
             const Need n = Needed(plan_, h, draws);
             if (!n.some) return false;
-            if (n.fits && Serves(n.rect, h, seconds)) return true;
+            if (n.fits && Serves(n.rect, h)) {
+                if (!Roomy(n.rect, seconds)) return true;
+                // (it may well be as big again: what makes it so is past the edge of sight)
+                const Plan less = Wanted(h, draws);
+                if (!less.any || less.width * less.height * 2 > plan_.width * plan_.height) return roomySince_ = seconds, true;
+            }
         }
         const double since = seconds - stoodAt_;
         if (plan_.any) grow_ = since < kSoon ? std::min(grow_ * 2, kGrowMost) : since > kCalm ? kGrow : grow_;
-        Plan p = sheetplan::Place(h, draws, {kLens, grow_});
+        Plan p = Wanted(h, draws);
         if (!p.any) return false;
         px_ = sheetplan::Fit(p, h.sharp, most);
         plan_ = p, stoodAt_ = seconds, roomySince_ = -1;
@@ -82,17 +87,25 @@ public:
     int times() const { return times_; }   // it has been stood afresh
 
 private:
-    bool Serves(const Rect &need, const Head &h, double seconds) {
-        const double hw = plan_.width / 2, hh = plan_.height / 2;
-        if (need.some() && (need.x0 < -hw || need.x1 > hw || need.y0 < -hh || need.y1 > hh)) return false;
+    Plan Wanted(const Head &h, const std::vector<world::Draw> &draws) const {
+        return sheetplan::Place(h, draws, {kLens, grow_});
+    }
+    static bool Within(const Rect &need, const Plan &p) {
+        const double hw = p.width / 2, hh = p.height / 2;
+        return !need.some() || (need.x0 >= -hw && need.x1 <= hw && need.y0 >= -hh && need.y1 <= hh);
+    }
+    bool Serves(const Rect &need, const Head &h) const {
+        if (!Within(need, plan_)) return false;
         const Vec now = sheetplan::Look(h).between - plan_.centre;
         const double ratio = now.norm() / from_.norm();
-        if (ratio < kCloser || ratio > kFarther) return false;
-        if (now.unit().dot(from_.unit()) < std::cos(kRound)) return false;
+        return ratio >= kCloser && ratio <= kFarther && now.unit().dot(from_.unit()) >= std::cos(kRound);
+    }
+    // It's been far bigger than need be for long.
+    bool Roomy(const Rect &need, double seconds) {
         const bool roomy = px_.w * px_.h > kRoomyPx && need.some() && (need.x1 - need.x0) * (need.y1 - need.y0) * kRoomy < plan_.width * plan_.height;
-        if (!roomy) return roomySince_ = -1, true;
+        if (!roomy) return roomySince_ = -1, false;
         if (roomySince_ < 0) roomySince_ = seconds;
-        return seconds - roomySince_ < kRoomyFor;
+        return seconds - roomySince_ >= kRoomyFor;
     }
 
     Plan plan_;

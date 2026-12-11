@@ -2,12 +2,13 @@
 //
 //  - Sheet (the default): one overlay, stood through the nearest scene facing the head, as big
 //    as what the eyes see of every scene and some to spare, each eye's half drawn as a view
-//    through it from that eye. It's left standing while it'll do (standing.h).
+//    through it from that eye. It's left standing while it'll do (standing.h), and changes places
+//    without a jump (twosheets.h).
 //  - Projection: two projection overlays, one per eye, each showing its half of the picture at
 //    that eye's own pose and lens.
 //
-// Both draw every scene into one picture with one depth buffer, through three buffers SteamVR
-// reads with no copy, and put a picture up only once the GPU has finished it.
+// Both draw every scene into one picture with one depth buffer, through buffers SteamVR reads
+// with no copy, and put a picture up only once the GPU has finished it.
 #pragma once
 
 #include "../avatar/view/mirror.h"
@@ -44,6 +45,7 @@ public:
     virtual sheetplan::Pixels size() const = 0;   // each eye's picture now
     virtual bool drawing() const = 0;             // Draw waits for Show
     virtual int stood() const { return 0; }       // times it has been stood somewhere
+    virtual double Longest() { return 0; }       // milliseconds a picture was seen for at most as it was, since the last call
     virtual bool visible() const = 0;
     virtual const sheetplan::Plan *plan() const { return nullptr; }   // the sheet, where it's one
 };

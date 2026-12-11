@@ -231,9 +231,9 @@ int Run(const Ask &ask) {
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
                 tracking.Late(HandsLate());   // (the hands' look can be changed)
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
-                char text[240];
-                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times; %zu things round the hands", listener.count(), world.Scenes().size(),
-                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), teller.told());
+                char text[280];
+                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; %zu things round the hands", listener.count(), world.Scenes().size(),
+                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), teller.told());
                 line = text;
                 if (ask.status > 0) std::printf("%s\n", text);
                 draws = 0, lastStatus = now, cpu0 = cpu1;

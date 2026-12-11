@@ -3,8 +3,8 @@
 
 #include "../avatar/room/billboard.h"
 #include "../avatar/view/mirror.h"
-#include "../avatar/view/sheet.h"
 #include "standing.h"
+#include "twosheets.h"
 
 #include <GLES2/gl2ext.h>
 
@@ -69,10 +69,7 @@ mirror::Glass GlassOf(const sheetplan::Plan &p) {
     return g;
 }
 
-}  // namespace
-
-bool Through(const Head &head, const sheetplan::Plan &p, sheetplan::Pixels px, meshgpu::Eye eyes[2]) {
-    const mirror::Glass g = GlassOf(p);
+bool Through(const Head &head, const mirror::Glass &g, sheetplan::Pixels px, meshgpu::Eye eyes[2]) {
     for (int e = 0; e < 2; ++e) {
         const Pose at = sheetplan::EyePose(head, e);
         eyes[e] = EyeAt(at, viewmath::Mat4(), e * px.w, px.w, px.h);
@@ -80,6 +77,10 @@ bool Through(const Head &head, const sheetplan::Plan &p, sheetplan::Pixels px, m
     }
     return eyes[0].sees || eyes[1].sees;
 }
+
+}  // namespace
+
+bool Through(const Head &head, const sheetplan::Plan &p, sheetplan::Pixels px, meshgpu::Eye eyes[2]) { return Through(head, GlassOf(p), px, eyes); }
 
 bool SheetView(const Head &head, const std::vector<world::Draw> &draws, int side, sheetplan::Plan &p, meshgpu::Eye eyes[2]) {
     p = sheetplan::Place(head, draws);
@@ -103,9 +104,9 @@ class SheetBackend : public Backend {
 public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
-        if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side, kSamples, true)) return false;
+        if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, kSamples)) return false;
         std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
-        for (const vr::VROverlayHandle_t o : {sheet_.handle(), sheet_.spare()}) {
+        for (const vr::VROverlayHandle_t o : {sheet_.handle(0), sheet_.handle(1)}) {
             // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
             vr::VROverlay()->SetOverlayFlag(o, vr::VROverlayFlags_IsPremultiplied, true);
             // It takes no laser (panes.h do), but the 3D mouse tests its ray against every overlay,
@@ -118,15 +119,11 @@ public:
     void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
 
     bool Draw(const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
-        if (!standing_.Stand(p.head, p.draws, side_, p.seconds)) return Hide(), false;
-        meshgpu::Eye eyes[2];
-        if (!Through(p.head, standing_.plan(), standing_.px(), eyes)) return Hide(), false;
-        const mirror::Glass g = GlassOf(standing_.plan());
-        float light[3];
-        Light(light);
-        vroutput::Buffer &into = sheet_.Next(&g, standing_.px().w, standing_.px().h);
-        r.Draw(p.draws, eyes, 2, light);
-        Done(maker, into);
+        if (!sheet_.changing() && !standing_.Stand(p.head, p.draws, side_, p.seconds)) return Hide(), false;
+        const twosheets::Place to{GlassOf(standing_.plan()), standing_.px().w, standing_.px().h};
+        const twosheets::Place *still = sheet_.Still(to);
+        if (!One(to, p, r, maker)) return Hide(), false;
+        if (still) One(*still, p, r, maker);   // on its way there, it goes on being seen where it is
         return true;
     }
     bool Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
@@ -135,16 +132,25 @@ public:
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
     int stood() const override { return standing_.times(); }
+    double Longest() override { return sheet_.Longest(); }
     const sheetplan::Plan *plan() const override { return standing_.plan().any ? &standing_.plan() : nullptr; }
 
 private:
-    void Done(const vroutput::Maker &maker, vroutput::Buffer &into) {
+    // A picture for a place. False when nothing's seen through it from here.
+    bool One(const twosheets::Place &at, const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) {
+        meshgpu::Eye eyes[2];
+        if (!Through(p.head, at.at, {at.w, at.h}, eyes)) return false;
+        float light[3];
+        Light(light);
+        vroutput::Buffer &into = sheet_.Next(at);
+        r.Draw(p.draws, eyes, 2, light);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
         vroutput::Fence(maker, into);
+        return true;
     }
 
-    sheet::Sheet sheet_;
+    twosheets::Sheet sheet_;
     standing::Standing standing_;
     int side_ = 0;
     PFNGLDISCARDFRAMEBUFFEREXTPROC discard_ = reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT"));

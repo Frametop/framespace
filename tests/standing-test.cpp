@@ -92,6 +92,13 @@ int main() {
         s.Stand(head(0, 1.6, 0, 0), draws, 2048, 5);
         check("...and for long, it's made smaller", s.plan().width < wide);
     }
+    {
+        // something just past the edge of sight makes it big, and would again
+        standing::Standing s;
+        const std::vector<world::Draw> apart = {box(0, 1.6, -1, 0.1f), box(1.3, 1.6, -0.95, 0.1f)};
+        for (int i = 0; i < 40; ++i) s.Stand(head(0, 1.6, 0, 0), apart, 2048, i);
+        check("as big again if it were stood afresh, it stays", s.plan().width > 1 && s.times() == 1);
+    }
     std::printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }
