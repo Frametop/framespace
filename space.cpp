@@ -223,7 +223,9 @@ int Run(const Ask &ask) {
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list;
                 if (valid && show->visible()) list = world.Draws(), in.AddDraws(list);
-                teller.Tell(shapes.session(), solids::Around(teller.hands(), list, head, shapes), now);
+                const sheetplan::Plan *sheet = show->plan();
+                const handfront::Plane at = sheet ? solids::PlaneOf(*sheet) : handfront::Plane{};
+                teller.Tell(shapes.session(), solids::Around(teller.hands(), list, head, shapes), sheet ? &at : nullptr, now);
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {

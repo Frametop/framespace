@@ -135,6 +135,7 @@ public:
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
     int stood() const override { return standing_.times(); }
+    const sheetplan::Plan *plan() const override { return standing_.plan().any ? &standing_.plan() : nullptr; }
 
 private:
     void Done(const vroutput::Maker &maker, vroutput::Buffer &into) {

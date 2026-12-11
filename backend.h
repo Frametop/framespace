@@ -45,6 +45,7 @@ public:
     virtual bool drawing() const = 0;             // Draw waits for Show
     virtual int stood() const { return 0; }       // times it has been stood somewhere
     virtual bool visible() const = 0;
+    virtual const sheetplan::Plan *plan() const { return nullptr; }   // the sheet, where it's one
 };
 
 // Each eye's view through a sheet, `px` big, side by side. False when neither sees through it.

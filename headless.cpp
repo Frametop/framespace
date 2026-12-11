@@ -91,7 +91,7 @@ int Run(const space::Ask &ask, const std::string &out) {
             if (teller.Due(MonoNs())) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
-                teller.Tell(shapes.session(), solids::Around(teller.hands(), draws, head, shapes), MonoNs());
+                teller.Tell(shapes.session(), solids::Around(teller.hands(), draws, head, shapes), nullptr, MonoNs());
             }
             if ((world.version() != drawn || in.version() != drawnInput) && now - drawnAt >= kDrawEvery) {
                 std::vector<world::Draw> draws = world.Draws();

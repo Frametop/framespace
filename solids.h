@@ -65,6 +65,9 @@ constexpr double kRound = 0.25;   // how far round a hand, in tangents from an e
 // there's no room for all, those that hide a hand, and the nearest one.
 std::vector<handsolids::Thing> Around(const std::vector<handcut::Hand> &hands, const std::vector<world::Draw> &draws, const sheetplan::Head &head, Shapes &shapes);
 
+// The plane a sheet stands in.
+handfront::Plane PlaneOf(const sheetplan::Plan &p);
+
 // Tells ft-handview, and knows the hands for a moment after they're lost: it draws them on.
 class Teller {
 public:
@@ -79,7 +82,8 @@ public:
     const std::vector<handcut::Hand> &hands() const { return hands_; }
     // Something's to be told: there are hands, or just were.
     bool Due(int64_t nowNs) const { return !socket_.empty() && (!hands_.empty() || !told_.empty()) && nowNs - askedNs_ >= kEveryNs; }
-    void Tell(uint64_t session, const std::vector<handsolids::Thing> &list, int64_t nowNs);
+    // (`sheet`: where the space's picture stands, or null)
+    void Tell(uint64_t session, const std::vector<handsolids::Thing> &list, const handfront::Plane *sheet, int64_t nowNs);
     size_t told() const { return told_.size(); }   // things, last
 
 private:
