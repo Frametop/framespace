@@ -1,19 +1,20 @@
+import FrameSpaceHands
 import RealityKit
 import SwiftUI
 
-/// The table, the blocks and the hands that play with them.
+/// The table, the blocks and the hands that play with them (the kit's: FrameSpaceHands).
 struct TableView: View {
     @Environment(Score.self) private var score
     @State private var root = Entity()
-    @State private var hands = Hands()
+    @State private var hands = PlayHands(group: .fingers, meets: .blocks)
     @State private var session = SpatialTrackingSession()
 
     var body: some View {
         RealityView { content in
             Table.furnish(root)
             hands.add(to: root)
-            hands.picked = { print("picked up a block") }
-            hands.dropped = {
+            hands.picked = { _ in print("picked up a block") }
+            hands.dropped = { _ in
                 score.thrown += 1
                 print("let go of a block")
             }
@@ -33,7 +34,7 @@ struct TableView: View {
     }
 
     /// A pinch, or a laser's pull, carries a block; fingers that only touch it push it, as the
-    /// physics has it, or close on it (Hands.swift).
+    /// physics has it, or close on it (the kit's PlayHands).
     private var pickUp: some Gesture {
         DragGesture()
             .handActivationBehavior(.pinch)
@@ -76,7 +77,7 @@ struct TableView: View {
     }
 
     private func met(_ event: CollisionEvents.Began) {
-        let finger = event.entityA.name == "finger" || event.entityB.name == "finger"
+        let finger = event.entityA.components.has(HandPartComponent.self) || event.entityB.components.has(HandPartComponent.self)
         let blocks = event.entityA.name == "block" && event.entityB.name == "block"
         if finger {
             score.pushed += 1

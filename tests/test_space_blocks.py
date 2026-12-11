@@ -20,7 +20,7 @@ from test_space_hands import apps  # noqa: E402
 
 SAMPLE = apps.REPO / 'samples/Blocks'
 APP = SAMPLE / '.build/bundle/Blocks'
-SOURCES = [*(SAMPLE / 'Sources').glob('*'), *(p for p in (apps.REPO / 'sdk/Sources').rglob('*') if p.is_file())]
+SOURCES = [*(SAMPLE / 'Sources').glob('*'), *(p for d in ('sdk/Sources', 'kit/Sources') for p in (apps.REPO / d).rglob('*') if p.is_file())]
 SIDE, HEIGHT, AWAY = 0.045, 0.85, 0.55   # the blocks and the table (Table.swift)
 
 

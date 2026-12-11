@@ -17,6 +17,7 @@ It works on a Steam Frame as it comes. It works with [Frametop](https://github.c
 - Apple's own Hello World sample, built from its unchanged sources ([samples/HelloWorld](samples/HelloWorld/README.md)), and five samples of ours ([samples/README.md](samples/README.md)).
 - Pointing with SteamVR's laser from a controller or a hand; touching, pressing and pinching with tracked hands.
 - Physics and collisions (Jolt), hand anchors, models from USD, USDZ and glTF files.
+- Hands that push things, hold them up and pick them up, for any app to use ([kit/README.md](kit/README.md)).
 
 What the SDK has of Apple's API, and what it leaves out, is in [DESIGN.md](DESIGN.md#the-swift-sdk). Full immersive apps and apps that draw with Metal are out of scope for now: on the Frame those are SteamVR games.
 
@@ -53,6 +54,7 @@ Copy a sample's `Package.swift`, change the names, and put your visionOS app's S
 |---|---|
 | `runtime/` | The server, and its tests ([runtime/README.md](runtime/README.md)) |
 | `sdk/` | The Swift package apps depend on, its C libraries, and the SDK container |
+| `kit/` | What apps that play with hands would each write again: hands that push things and pick them up ([kit/README.md](kit/README.md)). It builds for Vision Pro too |
 | `samples/` | Six apps, and the scripts that bundle one and open it |
 | `install/` | What a pack installs with (`pack.sh` makes the pack) |
 | `demo/` | Three small apps in C, on the C libraries alone |
@@ -68,6 +70,7 @@ Copy a sample's `Package.swift`, change the names, and put your visionOS app's S
 ```
 runtime/test.sh                                      # the server's unit tests, under the sanitizers
 sdk/test.sh                                          # the Swift SDK against a stand-in server
+kit/test.sh                                          # the kit's rules of holding
 python3 -m unittest discover -s tests -p 'test_*.py' # the built programs, on the machine's own GPU
 ```
 

@@ -1,3 +1,4 @@
+import FrameSpaceHands
 import RealityKit
 import SwiftUI
 
@@ -64,6 +65,7 @@ struct BlockComponent: Component {
         e.components.set(InputTargetComponent())
         e.components.set(HoverEffectComponent())
         e.components.set(BlockComponent(home: home))
+        e.components.set(HoldableComponent(size: SIMD3<Float>(repeating: side)))   // hands pick it up
         return e
     }
 

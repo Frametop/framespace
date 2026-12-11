@@ -168,7 +168,7 @@ Open: `TapGesture(count:)` takes every tap as one, and `simultaneousGesture` and
 
 ## A project of its own
 
-FrameSpace began as a folder of [Frametop](https://github.com/Frametop/frametop), the VR desktop for the Steam Frame, and became this repository on 2026-12-11. It's an SDK and a runtime that work without Frametop, with Frametop, and with any hand tracker for the Frame. What an app gets has to come from the server or the SDK, never from code in a sample. Where that stands:
+FrameSpace began as a folder of [Frametop](https://github.com/Frametop/frametop), the VR desktop for the Steam Frame, and became this repository on 2026-12-11. It's an SDK and a runtime that work without Frametop, with Frametop, and with any hand tracker for the Frame. What an app gets has to come from the server, the SDK or the kit, never from code in a sample. Where that stands:
 
 | What an app gets | Where it is |
 |---|---|
@@ -176,10 +176,10 @@ FrameSpace began as a folder of [Frametop](https://github.com/Frametop/frametop)
 | Presses, pinches, drags, lasers, grab bars, hand permission | the server and the SDK |
 | Physics, hand anchors, throwing, hands that jump | the SDK (`RealityKit` over Jolt) |
 | Hands hiding things and hidden by them | the server tells the hand tracker what's round each hand, and a tracker that draws hands leaves them out behind those. Frametop's ft-handview does. An app has no code for it |
-| A hand that things bump into and rest on | **the app**: `samples/Blocks/Sources/PlayHand.swift` puts a ball on each joint and a box on the palm |
-| Picking a thing up between a thumb and a finger | **the app**: `samples/Blocks/Sources/Hands.swift` |
+| A hand that things bump into and rest on | the kit: `FrameSpaceHands`' `PlayHand` puts a ball on each joint and a box on the palm (`kit/Sources/FrameSpaceHands/PlayHand.swift`) |
+| Picking a thing up between a thumb and a finger | the kit: `PlayHands` (`kit/Sources/FrameSpaceHands/PlayHands.swift`) |
 
-The last two are the app's on visionOS as well, and Blocks does them with Apple's API alone. Every app that plays with hands would write them again, so they're the first things to offer in a module of our own (not one of Apple's names), beside the API that matches Apple's.
+The last two are the app's on visionOS, and Blocks first did them itself, with Apple's API alone. Every app that plays with hands would write them again, so they were the first things to go in a module of our own name (not one of Apple's), beside the API that matches Apple's: the kit ([kit/README.md](kit/README.md)). The kit calls Apple's public API and nothing else, as Blocks did, so it builds for Vision Pro as well, and an app that uses it still runs on both.
 
 What was decided for it (2026-12-11):
 

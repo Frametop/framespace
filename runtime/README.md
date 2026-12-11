@@ -133,7 +133,7 @@ Limits that stay with SteamVR's overlays:
 - `tests/place-test.cpp`, `tests/drawlist-test.cpp`, `tests/tracking-test.cpp`: where a new scene opens, what each eye's picture is drawn from and in what order, and which apps are told the head and hands.
 - `../tests/test_space_anchor.py`: what `anchor.py` makes of a trace.
 - `../tests/test_space_hands.py`: `framespace --headless` with the testbench's fake hands: a fingertip taps, a pinch drags, both hands at once, and what's round a hand is told.
-- `../tests/test_space_blocks.py`: the Blocks sample with the same fake hands: a finger pushes a block, a thumb and a finger take one by its sides, and a pinch picks one up and throws it. Skipped where the sample isn't bundled.
+- `../tests/test_space_blocks.py`: the Blocks sample, whose hands are the kit's (`../kit/README.md`), with the same fake hands: a finger pushes a block, a thumb and a finger take one by its sides, and a pinch picks one up and throws it. Skipped where the sample isn't bundled.
 - `../tests/test_space_stacking.py`: the same sample: a block put on a palm, or the back of a hand, stays there as the hand moves.
 - `../tests/bench_touch.py` isn't a test: it measures how many pokes an app is told of, and how soon.
 - `../tests/test_space_input.py`: `framespace --headless` with `framespace-demo` and the `point` command: a press on the ball taps it, one that moves drags the cone, and the close button closes the scene. Skipped where the programs aren't built or there's no GPU.
