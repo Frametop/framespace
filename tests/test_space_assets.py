@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Models from files in the shared space (space/sdk/Sources/CFTSpaceAsset, ftspace_asset.h): the
+"""Models from files in the shared space (sdk/Sources/CFTSpaceAsset, ftspace_asset.h): the
 same small model written as USDA, USDZ and GLB, a cube with three red faces and three blue ones
 (USD GeomSubsets, glTF primitives) beside a card with a picture on it (green on top, yellow and
 black stripes below). ft-space-view --info must read each the same way; and through ft-space
@@ -7,9 +7,9 @@ black stripes below). ft-space-view --info must read each the same way; and thro
 stripes (so the texture isn't upside down), and the cube from outside (its winding kept).
 Files that reach outside their folder, or aren't models, are refused with a reason.
 
-It runs the built programs (space/sdk/build.sh, and screens/build.sh for ft-space) and is
+It runs the built programs (sdk/build.sh, and runtime/build.sh for ft-space) and is
 skipped where they aren't built or are older than their sources; the pictures also need a GPU.
-Run: python3 space/tests/test_space_assets.py"""
+Run: python3 tests/test_space_assets.py"""
 import json
 import os
 import struct
@@ -21,17 +21,17 @@ import zipfile
 import zlib
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(REPO / 'avatar/tests'))
+sys.path.insert(0, str(REPO / 'tests/support'))
 from pngread import read_png  # noqa: E402
 from test_space_apps import Lines, stop  # noqa: E402
 
-SPACE = REPO / 'screens/build/ft-space'
-VIEW = REPO / 'space/sdk/build/ft-space-view'
-SDK = REPO / 'space/sdk'
-VIEW_SOURCES = [*(SDK / 'Sources').rglob('*.[ch]*'), SDK / 'build.sh', REPO / 'space/demo/ft-space-view.c']
-SPACE_SOURCES = [*(REPO / 'space').glob('*.*'), *(SDK / 'Sources/CFTSpace').rglob('*.[ch]')]
+SPACE = REPO / 'runtime/build/ft-space'
+VIEW = REPO / 'sdk/build/ft-space-view'
+SDK = REPO / 'sdk'
+VIEW_SOURCES = [*(SDK / 'Sources').rglob('*.[ch]*'), SDK / 'build.sh', REPO / 'demo/ft-space-view.c']
+SPACE_SOURCES = [*(REPO / 'runtime').glob('*.*'), *(SDK / 'Sources/CFTSpace').rglob('*.[ch]')]
 
 
 def fresh(tool, sources, how):
@@ -259,7 +259,7 @@ class AssetInfoTest(unittest.TestCase):
     """What each file reads as, with no space to show it in."""
 
     def setUp(self):
-        fresh(VIEW, VIEW_SOURCES, 'space/sdk/build.sh')
+        fresh(VIEW, VIEW_SOURCES, 'sdk/build.sh')
         made = tempfile.TemporaryDirectory(prefix='ft-space-assets-')
         self.addCleanup(made.cleanup)
         self.dir = Path(made.name)
@@ -309,8 +309,8 @@ class AssetPictureTest(unittest.TestCase):
     """Each file shown in a volume of its own, in both eyes."""
 
     def setUp(self):
-        fresh(VIEW, VIEW_SOURCES, 'space/sdk/build.sh')
-        fresh(SPACE, SPACE_SOURCES, 'screens/build.sh')
+        fresh(VIEW, VIEW_SOURCES, 'sdk/build.sh')
+        fresh(SPACE, SPACE_SOURCES, 'runtime/build.sh')
         if not Path('/dev/dri/renderD128').exists():
             raise unittest.SkipTest('no GPU to draw on')
         made = tempfile.TemporaryDirectory(prefix='ft-space-assets-')

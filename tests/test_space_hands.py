@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Hands in the shared space (space/DESIGN.md), from the files ft-hands publishes to what an app
+"""Hands in the shared space (DESIGN.md), from the files ft-hands publishes to what an app
 hears and what's drawn: ft-space --headless reads the hands the testbench's fake tracker writes
 in a folder of the test's own. A fingertip that goes into the ball taps it, a pinch at the cone
 drags it, both hands at once, and what's round a hand is told as ft-handview is told it.
 
-It runs the built programs (screens/build.sh) and is skipped where they aren't built, are older
+It runs the built programs (runtime/build.sh) and is skipped where they aren't built, are older
 than their sources, or there is no GPU to draw on.
-Run: python3 space/tests/test_space_hands.py"""
+Run: python3 tests/test_space_hands.py"""
 import socket
 import struct
 import sys
@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_space_apps as apps  # noqa: E402  (as a module: its own test isn't run twice)
 
-sys.path.insert(0, str(apps.REPO / 'testbench'))
+sys.path.insert(0, str(apps.REPO / 'tests/support'))
 from frame_testbench import fakes, handshape  # noqa: E402
 
 HEAD = (0, 1.6, 0)   # the headless head: level, looking along -z

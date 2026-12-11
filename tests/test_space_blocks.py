@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """An app that plays with hands in the shared space, from the hands' files to what its physics
-does: the Blocks sample (space/samples/Blocks), built with the SDK, on ft-space --headless. A
+does: the Blocks sample (samples/Blocks), built with the SDK, on ft-space --headless. A
 ray at its window brings out a table of blocks; the testbench's fake fingers push one,
 and a pinch picks one up, carries it and throws it.
 
-It runs the built programs (screens/build.sh, space/samples/bundle.sh space/samples/Blocks) and
+It runs the built programs (runtime/build.sh, samples/bundle.sh samples/Blocks) and
 is skipped where they aren't built, are older than their sources, or there is no GPU to draw on.
-Run: python3 space/tests/test_space_blocks.py"""
+Run: python3 tests/test_space_blocks.py"""
 import json
 import os
 import sys
@@ -18,9 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_space_hands as hands  # noqa: E402  (as a module: its own tests aren't run twice)
 from test_space_hands import apps  # noqa: E402
 
-SAMPLE = apps.REPO / 'space/samples/Blocks'
+SAMPLE = apps.REPO / 'samples/Blocks'
 APP = SAMPLE / '.build/bundle/Blocks'
-SOURCES = [*(SAMPLE / 'Sources').glob('*'), *(p for p in (apps.REPO / 'space/sdk/Sources').rglob('*') if p.is_file())]
+SOURCES = [*(SAMPLE / 'Sources').glob('*'), *(p for p in (apps.REPO / 'sdk/Sources').rglob('*') if p.is_file())]
 SIDE, HEIGHT, AWAY = 0.045, 0.85, 0.55   # the blocks and the table (Table.swift)
 
 
@@ -32,7 +32,7 @@ class SpaceBlocksTest(hands.SpaceHandsTest):
     def setUp(self):
         apps.built()
         if not APP.exists() or any(src.stat().st_mtime > APP.stat().st_mtime for src in SOURCES):
-            raise unittest.SkipTest(f'{APP.relative_to(apps.REPO)} is not built, or older than its sources (space/samples/bundle.sh space/samples/Blocks)')
+            raise unittest.SkipTest(f'{APP.relative_to(apps.REPO)} is not built, or older than its sources (samples/bundle.sh samples/Blocks)')
         apps.SpaceAppsTest.setUp(self)
         self.hands = hands.fakes.Hands(fake_dir=self.hands_dir + '/fake', hands_dir=self.hands_dir)
         self.hands.started -= 10   # (nobody else writes these)

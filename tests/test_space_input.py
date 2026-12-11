@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Pointing at an app in the shared space (space/DESIGN.md, "Input"), from a ray to what the app
+"""Pointing at an app in the shared space (DESIGN.md, "Input"), from a ray to what the app
 hears: ft-space --headless runs the space with no headset, ft-space-demo builds its volume, and
 ft-space's `point` command stands in for a controller's laser. A press let go on the ball taps it,
 one on the cone that moves drags it, the `input` command says what the ray is on, and a press
 let go on the scene's close button closes it.
 
-It runs the built programs (screens/build.sh) and is skipped where they aren't built, are older
+It runs the built programs (runtime/build.sh) and is skipped where they aren't built, are older
 than their sources, or there is no GPU to draw on.
-Run: python3 space/tests/test_space_input.py"""
+Run: python3 tests/test_space_input.py"""
 import math
 import subprocess
 import sys

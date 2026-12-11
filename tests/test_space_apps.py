@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""ft-space's apps (space/DESIGN.md), from an app's process to the pixels: ft-space --headless
+"""ft-space's apps (DESIGN.md), from an app's process to the pixels: ft-space --headless
 runs the shared space with no headset, ft-space-demo connects through the apps' C library and
 builds its volume, and the picture ft-space draws must show it in both eyes: the blue cube, the
 green cone and the checkered base. ft-space's own commands see the app, and when the app goes
 its volume goes with it.
 
-It runs the built programs (screens/build.sh) and is skipped where they aren't built, are older
+It runs the built programs (runtime/build.sh) and is skipped where they aren't built, are older
 than their sources, or there is no GPU to draw on.
-Run: python3 space/tests/test_space_apps.py"""
+Run: python3 tests/test_space_apps.py"""
 import os
 import queue
 import socket
@@ -19,21 +19,21 @@ import time
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / 'avatar/tests'))
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'tests/support'))
 from pngread import read_png  # noqa: E402
 
-SPACE = REPO / 'screens/build/ft-space'
-DEMO = REPO / 'screens/build/ft-space-demo'
-SOURCES = [*(REPO / 'space').glob('*.*'), *(REPO / 'space/sdk/Sources/CFTSpace').rglob('*.[ch]'), *(REPO / 'space/demo').glob('*')]
+SPACE = REPO / 'runtime/build/ft-space'
+DEMO = REPO / 'runtime/build/ft-space-demo'
+SOURCES = [*(REPO / 'runtime').glob('*.*'), *(REPO / 'sdk/Sources/CFTSpace').rglob('*.[ch]'), *(REPO / 'demo').glob('*')]
 
 
 def built():
     for tool in (SPACE, DEMO):
         if not tool.exists():
-            raise unittest.SkipTest(f'{tool.relative_to(REPO)} is not built (screens/build.sh)')
+            raise unittest.SkipTest(f'{tool.relative_to(REPO)} is not built (runtime/build.sh)')
         if any(src.stat().st_mtime > tool.stat().st_mtime for src in SOURCES):
-            raise unittest.SkipTest(f'{tool.relative_to(REPO)} is older than its sources (screens/build.sh)')
+            raise unittest.SkipTest(f'{tool.relative_to(REPO)} is older than its sources (runtime/build.sh)')
     if not Path('/dev/dri/renderD128').exists():
         raise unittest.SkipTest('no GPU to draw on')
 

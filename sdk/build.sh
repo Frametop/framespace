@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Build the apps' side of the shared space (space/DESIGN.md) in the build container, into
-# space/sdk/build:
+# Build the apps' side of the shared space (../DESIGN.md) into sdk/build, in the SDK container
+# (Containerfile), which it starts when run outside it:
 #   libftspace.a        the protocol (Sources/CFTSpace: ftspace.h, its shapes), C
 #   libftspace_asset.a  models from files (Sources/CFTSpaceAsset: ftspace_asset.h), C++ inside, C outside
-#   ft-space-view       a model file in a volume (space/demo/ft-space-view.c), on both
+#   ft-space-view       a model file in a volume (../demo/ft-space-view.c), on both
 #   libftspace_ui.a     2D layers for windows, drawn with Cairo and Pango (Sources/CFTSpaceUI:
-#                       ftspace_ui.h), and ft-space-window (space/demo/ft-space-window.c), a window
-#                       through it. Only where Pango's headers are: the SDK container (Containerfile)
+#                       ftspace_ui.h), and ft-space-window (../demo/ft-space-window.c), a window
+#                       through it
 # and Jolt (build/jolt-build), which the Swift package's RealityKit links for collisions and physics.
 # An app links libftspace.a, and libftspace_asset.a with lightusd's libraries and libstdc++
-# when it loads models (the link line below). These aren't part of a Frametop release: ft-space
-# (screens/build.sh) is the server, and these are what apps build against.
+# when it loads models (the link line below). ft-space (../runtime/build.sh) is the server, and
+# these are what apps build against.
 #
 # Models are read with lightusd (Apache-2.0; USD, USDA, USDC and USDZ, and its Tydra converter
 # to triangle meshes and preview-surface materials) at a pinned commit, built once into
@@ -18,12 +18,13 @@
 # (PNG and JPEG, scripts/stb.sh) are pinned by sha256. The first build fetches and builds lightusd
 # and Jolt (MIT) (a few minutes on four cores); later ones only what changed.
 set -euo pipefail
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-"$root/scripts/sync.sh" >/dev/null
-exec "$root/scripts/frame.sh" -C space/sdk 'set -e; mkdir -p build/deps
-. ../../scripts/stb.sh
-. ../../scripts/modeldeps.sh
-. ../../scripts/objs.sh
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+[ -n "${FRAMESPACE_IN_SDK:-}" ] || { cd "$here/.." && exec scripts/in-sdk.sh sdk/build.sh "$@"; }
+cd "$here"
+mkdir -p build/deps
+. ../scripts/stb.sh
+. ../scripts/modeldeps.sh
+. ../scripts/objs.sh
 stb_fetch build/deps stb_image.h
 modeldeps_fetch build/deps
 lu=a596dad9366a079892de8b003a7793188b34551a   # lightusd v1.0.0 (github.com/lighttransport/tinyusdz)
@@ -89,7 +90,7 @@ if pkg-config --exists pangocairo; then
   $ui -o build/ft-space-window ../demo/ft-space-window.c build/libftspace_ui.a build/libftspace.a $(pkg-config --libs pangocairo) -lm
   echo "built build/libftspace_ui.a build/ft-space-window"
 else
-  echo "libftspace_ui and ft-space-window not built: no Pango headers here (build in the SDK container: space/sdk/Containerfile)"
+  echo "libftspace_ui and ft-space-window not built: no Pango headers here (the SDK container has them: Containerfile)"
 fi
 strip --strip-unneeded build/ft-space-view
-echo "built build/libftspace.a build/libftspace_asset.a build/ft-space-view"'
+echo "built build/libftspace.a build/libftspace_asset.a build/ft-space-view"

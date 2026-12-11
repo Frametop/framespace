@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Build the shared space's server and a small app to try it with, in the SDK container
+# (sdk/Containerfile), which it starts when run outside it:
+#   runtime/build/ft-space        the server (README.md)
+#   runtime/build/ft-space-demo   an app in C (../demo/ft-space-demo.c)
+#
+# It draws with EGL and OpenGL ES on a GBM device, and shows its pictures on SteamVR's overlays
+# through OpenVR: the public header at a pinned commit, and SteamVR's own library on the headset
+# (../scripts/openvr.sh). Only what changed is compiled (../scripts/objs.sh).
+#
+#   FT_BUILD_JOBS   how many compiles at once (every CPU the build may use)
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+[ -n "${FRAMESPACE_IN_SDK:-}" ] || { cd "$here/.." && exec scripts/in-sdk.sh runtime/build.sh "$@"; }
+cd "$here"
+mkdir -p build/include
+. ../scripts/openvr.sh
+. ../scripts/stb.sh
+stb_fetch build/include stb_image_write.h
+. ../scripts/objs.sh
+cxx="g++ -std=c++17 -O2 -Wall -Wno-missing-field-initializers -Ibuild/include $(pkg-config --cflags egl glesv2 gbm libdrm)"
+objs=""
+for f in commands intake world apps meshgpu program drawlist twosheets backend bench modelscene admin chrome glow shape \
+         pick reach hold touch fingers steady pinching solids handsin tracking input panes laser space headless picture main; do
+  obj $cxx -Wextra -c -o build/$f.o $f.cpp
+  objs="$objs build/$f.o"
+done
+# what it shows its pictures with, the model files its own volumes are, and Frametop's hands
+for f in draw/sheet draw/canvas draw/rendernode draw/vroutput model/bodyfile model/modelfile; do
+  obj $cxx -c -o build/lib-${f#*/}.o ../lib/$f.cpp
+  objs="$objs build/lib-${f#*/}.o"
+done
+for f in handcut handrender; do
+  obj $cxx -c -o build/hands-$f.o ../hands/frametop/$f.cpp
+  objs="$objs build/hands-$f.o"
+done
+for f in ftspace shapes; do   # the apps' library (../sdk), for its own shapes and the demo
+  obj gcc -std=c11 -O2 -Wall -Wextra -c -o build/c-$f.o ../sdk/Sources/CFTSpace/$f.c
+done
+objs_done
+g++ -o build/ft-space $objs build/c-ftspace.o build/c-shapes.o $(pkg-config --libs egl glesv2 gbm) $OPENVR_LIBS -lm
+gcc -std=c11 -O2 -Wall -Wextra -o build/ft-space-demo ../demo/ft-space-demo.c build/c-ftspace.o build/c-shapes.o -lm
+strip --strip-unneeded build/ft-space build/ft-space-demo
+echo "built runtime/build/ft-space runtime/build/ft-space-demo"

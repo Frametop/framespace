@@ -3,17 +3,11 @@
 # socket pair), in the SDK container (Containerfile), which it starts when run outside it. The C
 # libraries the Swift package links are built first (build.sh).
 #
-#   space/sdk/test.sh       FT_BUILD_JOBS: how many compiles at once (4)
-#
-# .github/workflows/check.yml runs it, and bundles the samples (space/samples/bundle.sh).
+#   sdk/test.sh       FT_BUILD_JOBS: how many compiles at once (4)
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=$(cd "$here/../.." && pwd)
-if ! command -v swift >/dev/null; then
-  # SwiftPM leaves a .swiftpm folder where it starts: start it in the package's own folder
-  exec podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp -e FT_BUILD_JOBS \
-    -v "$root":/src -w /src/space/sdk localhost/ftspace-sdk /src/space/sdk/test.sh
-fi
+# SwiftPM leaves a .swiftpm folder where it starts: it starts in the package's own folder
+[ -n "${FRAMESPACE_IN_SDK:-}" ] || { cd "$here" && exec ../scripts/in-sdk.sh ./test.sh "$@"; }
 cd "$here"
-FRAME_IN_BOX=1 ./build.sh
+./build.sh
 swift test -j "${FT_BUILD_JOBS:-4}"

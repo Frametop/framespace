@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What space/anchor.py makes of a trace (space/trace.h). No headset."""
+"""What tools/anchor.py makes of a trace (runtime/trace.h). No headset."""
 import contextlib
 import io
 import math
@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
 import anchor  # noqa: E402
 
 

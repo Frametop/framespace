@@ -5,7 +5,7 @@ is from the sighting that has the finger well clear of the ball to the app sayin
 so it's the shared space's own: the cameras and the hand model come before it
 (hands/quest/README.md has theirs).
 
-It isn't a test: nothing runs it but you. Run: python3 space/tests/bench_touch.py [POKES]"""
+It isn't a test: nothing runs it but you. Run: python3 tests/bench_touch.py [POKES]"""
 import statistics
 import sys
 import time

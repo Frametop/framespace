@@ -1,31 +1,30 @@
 #!/usr/bin/env bash
-# Build an app (a Swift package of the shared space's SDK, such as a sample here) for release
-# and put it in a folder that runs inside Frametop's image (README.md):
+# Build an app (a Swift package on the SDK, such as a sample here) for release and put it in a
+# folder that runs on the headset (README.md):
 #   OUT/NAME              the program, which finds lib/ beside it (-rpath $ORIGIN/lib in its Package.swift)
 #   OUT/lib/              the Swift runtime it links: Foundation, Dispatch and the rest that
-#                         Fedora's swift-lang-runtime package installs. Frametop's image starts
-#                         from the same Fedora as the SDK container, so Cairo, Pango and the
-#                         C and C++ libraries are there already and don't go in.
+#                         Fedora's swift-lang-runtime package installs. Cairo, Pango and the C and
+#                         C++ libraries are SteamOS's own (and Frametop's image's), and don't go in.
 #   OUT/NAME_NAME.resources  its bundled files (Package.swift's resources), if it has any
 #
-#   space/samples/bundle.sh space/samples/Viewer [OUT]     OUT defaults to PACKAGE/.build/bundle
+#   samples/bundle.sh samples/Viewer [OUT]     OUT defaults to PACKAGE/.build/bundle
 #
-# It runs in the SDK container (space/sdk/Containerfile), and starts one when run outside it, in
+# It runs in the SDK container (../sdk/Containerfile), and starts it when run outside it, in
 # the package's folder: SwiftPM leaves a .swiftpm folder where it starts, as well as in each package.
 set -euo pipefail
 pkg=${1:?usage: bundle.sh PACKAGE_DIR [OUT]}
 pkg=$(cd "$pkg" && pwd)
 out=${2:-$pkg/.build/bundle}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-root=$(cd "$here/../.." && pwd)
+root=$(cd "$here/.." && pwd)
 
-if ! command -v swift >/dev/null; then
+if [ -z "${FRAMESPACE_IN_SDK:-}" ]; then
   case "$pkg/" in "$root"/*) ;; *) echo "bundle.sh: outside the SDK container, PACKAGE_DIR has to be inside $root" >&2; exit 2 ;; esac
   mkdir -p "$out"
   out=$(cd "$out" && pwd)
   case "$out/" in "$root"/*) ;; *) echo "bundle.sh: outside the SDK container, OUT has to be inside $root" >&2; exit 2 ;; esac
-  exec podman run --rm --userns=keep-id --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$root":/src \
-    -w "/src/${pkg#"$root"/}" localhost/ftspace-sdk /src/space/samples/bundle.sh "/src/${pkg#"$root"/}" "/src/${out#"$root"/}"
+  cd "$pkg"
+  exec "$root/scripts/in-sdk.sh" /src/samples/bundle.sh "/src/${pkg#"$root"/}" "/src/${out#"$root"/}"
 fi
 
 cd "$pkg"
