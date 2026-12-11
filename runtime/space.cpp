@@ -230,6 +230,8 @@ int Run(const Ask &ask) {
                 trace.Head(double(now) / 1e9, head);
                 display.Write(trace);
             }
+            const bool screensChanged = valid && !show->drawing() && !show->changing() && show->ScreensChanged(double(now) / 1e9);
+            if (screensChanged) drawnVersion = ~0ull;
             const bool moved = world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
             if (valid && !show->drawing() && moved && pace.Due(double(MonoNs()) / 1e9, gpu.usual() <= kCheapMs ? 1 : 2)) {
                 // for where the head will be when it's seen

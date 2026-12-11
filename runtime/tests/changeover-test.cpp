@@ -57,6 +57,17 @@ int main() {
     check("on its way again", c.changing());
     c.Hidden();
     check("hidden on the way, it's called off", !c.changing() && !c.TakesOver(2) && !c.Goes(2));
+    // The new picture finished first. The old overlay is still drawing for the
+    // same pose when the timer expires. Don't cancel it or reuse its buffers.
+    c.Next(c.seen()), c.Up(c.seen(), 3);
+    c.Next(c.other()), c.Up(c.other(), 3);
+    const int pending = c.Next(c.seen());
+    check("the timer waits for both pictures", !c.TakesOver(3.05) && c.face(c.seen()).drawing == pending);
+    const int previous = c.face(c.seen()).shown;
+    c.Up(c.seen(), 3.06);
+    check("the outgoing overlay keeps both buffers through the overlap",
+          c.TakesOver(3.06) && c.face(c.other()).has(previous) && c.face(c.other()).has(pending));
+    check("the next draw leaves both alone", !c.face(c.other()).has(c.Next(c.seen())));
     std::printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }

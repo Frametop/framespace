@@ -98,7 +98,27 @@ namespace {
 
 // ---- the sheet ----
 
-constexpr int kSamples = 4;   // a pixel, for smooth edges
+// Only flat, world-fixed screens. Frametop numbers its desktop displays from
+// one, without gaps. No matching overlay is normal on a stock Frame.
+std::vector<screenfit::Screen> Screens() {
+    std::vector<screenfit::Screen> found;
+    auto *o = vr::VROverlay();
+    for (int i = 1; i <= 24; ++i) {
+        const std::string key = "frametop.screen." + std::to_string(i);
+        vr::VROverlayHandle_t id;
+        if (o->FindOverlay(key.c_str(), &id) != vr::VROverlayError_None) break;
+        vr::ETrackingUniverseOrigin origin;
+        vr::HmdMatrix34_t m;
+        vr::HmdVector2_t scale;
+        float width, curve;
+        if (!o->IsOverlayVisible(id) || o->GetOverlayTransformAbsolute(id, &origin, &m) || origin != vr::TrackingUniverseStanding ||
+            o->GetOverlayCurvature(id, &curve) || curve != 0 || o->GetOverlayWidthInMeters(id, &width) || !(width > 0) ||
+            o->GetOverlayMouseScale(id, &scale) || !(scale.v[0] > 0 && scale.v[1] > 0)) continue;
+        auto col = [&](int c) { return Vec{m.m[0][c], m.m[1][c], m.m[2][c]}; };
+        found.push_back({col(3), col(0), col(1), col(2), width, width * scale.v[1] / scale.v[0]});
+    }
+    return found;
+}
 
 class SheetBackend : public Backend {
 public:
@@ -118,8 +138,21 @@ public:
     }
     void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
 
+    bool ScreensChanged(double now) override {
+        if (now < checkAt_) return false;
+        checkAt_ = now + 0.1;
+        auto next = Screens();
+        auto same = [](const screenfit::Screen &a, const screenfit::Screen &b) {
+            return (a.centre - b.centre).norm() < 0.001 && (a.right - b.right).norm() < 0.001 &&
+                   (a.up - b.up).norm() < 0.001 && a.width == b.width && a.height == b.height;
+        };
+        if (std::equal(next.begin(), next.end(), screens_.begin(), screens_.end(), same)) return false;
+        screens_.swap(next);
+        return true;
+    }
+
     bool Draw(const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
-        if (!sheet_.changing() && !standing_.Stand(p.head, p.draws, side_, p.seconds)) return Hide(), false;
+        if (!sheet_.changing() && !standing_.Stand(p.head, p.draws, side_, p.seconds, screens_)) return Hide(), false;
         const twosheets::Place to{GlassOf(standing_.plan()), standing_.px().w, standing_.px().h};
         const twosheets::Place *still = sheet_.Still(to);
         if (!One(to, p, r, maker)) return Hide(), false;
@@ -154,6 +187,8 @@ private:
 
     twosheets::Sheet sheet_;
     standing::Standing standing_;
+    std::vector<screenfit::Screen> screens_;
+    double checkAt_ = 0;
     int side_ = 0;
     PFNGLDISCARDFRAMEBUFFEREXTPROC discard_ = reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT"));
 };

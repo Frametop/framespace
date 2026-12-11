@@ -22,6 +22,7 @@
 namespace backend {
 
 using sheetplan::Head;
+constexpr int kSamples = 2;   // edge smoothing, shared with the benchmark
 
 // What a picture is drawn from.
 struct Picture {
@@ -37,6 +38,8 @@ public:
     // square at most. False with a line on stderr.
     virtual bool Make(const vroutput::Maker &maker, int side, int order) = 0;
     virtual void Free(const vroutput::Maker &maker) = 0;
+    // A desktop screen has moved since the last picture, even if the viewer hasn't.
+    virtual bool ScreensChanged(double) { return false; }
     // Draws a picture into the next buffer. False when nothing was drawn (then it hides).
     virtual bool Draw(const Picture &picture, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;
     // A finished picture goes up. True when one did. Call it often.

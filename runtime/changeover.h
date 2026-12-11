@@ -44,8 +44,8 @@ public:
     }
     // The other face takes over now? True once, as it does.
     bool TakesOver(double now) {
-        if (leaving_ || face_[other()].shown < 0 || now - upAt_ < kTaken) return false;
-        face_[seen_].before = face_[seen_].drawing = -1;   // it's had its last picture
+        if (leaving_ || drawing() || face_[other()].shown < 0 || now - upAt_ < kTaken) return false;
+        // Keep both buffers of the outgoing overlay reserved until it is hidden.
         seen_ = other(), leaving_ = true, leftAt_ = now;
         return true;
     }

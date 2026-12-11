@@ -14,7 +14,7 @@ namespace bench {
 
 namespace {
 
-constexpr int kSamples = 4;        // a pixel, as the live sheet (backend.cpp)
+using backend::kSamples;
 constexpr double kWarm = 1.0;      // seconds drawn first, for the GPU to come up to speed
 
 using Clock = std::chrono::steady_clock;

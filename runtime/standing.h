@@ -4,11 +4,12 @@
 // picture in the same frame, and one that changed all of them with each picture jumped and
 // flashed (user, 2026-12-10). It's stood afresh only when it no longer does. Where what's seen has
 // outgrown it, it's made bigger in the plane it's in, and nothing's seen to move; another plane
-// is for when the viewer has gone nearer, farther or round it. Header only, no SteamVR or GPU
+// is for a change of viewpoint or a screen cutting through the picture. No SteamVR or GPU
 // (the tests use it).
 #pragma once
 
 #include "sheetplan.h"
+#include "screenfit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -85,14 +86,15 @@ class Standing {
 public:
     // Where the sheet stands for this head and these things, at `seconds` (a clock's): as it
     // was, or afresh. False when there's nothing in sight to draw.
-    bool Stand(const Head &h, const std::vector<world::Draw> &draws, int most, double seconds) {
+    bool Stand(const Head &h, const std::vector<world::Draw> &draws, int most, double seconds,
+               const std::vector<screenfit::Screen> &screens = {}) {
         bool plane = false;   // what it stands in does still
         Need need;
         if (plan_.any) {
             need = Needed(plan_, h, draws);
             if (!need.some) return false;
             plane = need.fits && Faces(h);
-            if (plane && Within(need.rect, plan_)) {
+            if (plane && Within(need.rect, plan_) && !screenfit::Slide(plan_, h, draws, screens)) {
                 if (!Roomy(need.rect, seconds)) return true;
                 // (it may well be as big again: what makes it so is past the edge of sight)
                 const Plan less = Along(plan_, need, h, draws, grow_, kLeast);
@@ -106,6 +108,10 @@ public:
         if (plane) p = Along(plan_, need, h, draws, grow_, kLeast);
         if (!p.any) plane = false, p = sheetplan::Place(h, draws, {true, grow_, kLeast});
         if (!p.any) return false;
+        // Keep this plane after the overlap ends so moving back and forth
+        // across a screen edge doesn't keep changing overlays.
+        const double slide = screenfit::Slide(p, h, draws, screens);
+        if (slide > 0) screenfit::Bring(p, h, slide), plane = false;
         px_ = sheetplan::Fit(p, h.sharp, most);
         plan_ = p, stoodAt_ = seconds, roomySince_ = -1;
         if (!plane) from_ = sheetplan::Look(h).between - p.centre, at_ = p.centre, ++planes_;

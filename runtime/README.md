@@ -117,7 +117,7 @@ Pointing with the projection backend hasn't been tried: use the sheet (the defau
 
 Limits that stay with SteamVR's overlays:
 
-- The compositor knows an overlay only as the flat thing it is. It shows the nearer of two, pixel by pixel, whatever their sort order, so between the shared space and a panel it goes by where the sheet stands, not by where the things in it are.
+- The compositor knows an overlay only as the flat thing it is. It shows the nearer of two, pixel by pixel, whatever their sort order, so between the shared space and a panel it goes by where the sheet stands, even when the objects are closer. For flat, world-fixed Frametop screens, `screenfit.h` brings the sheet forward when a screen would hide foreground objects. This moves the whole picture, so a farther object can also appear in front.
 - SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late or your head isn't quite where it was expected. The projection backend, once a person has tried it, avoids that. `--trace FILE` writes down what was drawn and from where, and `anchor.py FILE` says how far off it looked. A sample's `run.sh` keeps one in `/run/user/UID/frametop-space/trace`, for you alone.
 - A VR game is exclusive. The shared space doesn't show inside one, the same as visionOS's Full Space.
 

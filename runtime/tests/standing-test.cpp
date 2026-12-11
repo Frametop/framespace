@@ -124,6 +124,40 @@ int main() {
         for (int i = 0; i < 40; ++i) s.Stand(head(0, 1.6, 0, 0), apart, 2048, i);
         check("as big again if it were stood afresh, it stays", s.plan().width > 1 && s.times() == 1);
     }
+    {
+        const auto h = head(0, 1.6, 0, 0);
+        const screenfit::Screen screen{{0, 1.6, -1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 1, 0.6};
+        const auto far = box(0, 1.6, -2, 0.4f);
+        const auto near = box(0, 1.6, -0.6, 0.05f);
+        standing::Standing s;
+        s.Stand(h, {far}, 2048, 0, {screen});
+        check("content behind the screen stays there", s.plan().centre.z < -1);
+        check("a foreground box outside the screen leaves the plane alone",
+              screenfit::Slide(s.plan(), h, {box(0.5, 1.6, -0.6, 0.05f)}, {screen}) == 0);
+        const std::vector<world::Draw> both{near, far};
+        s.Stand(h, both, 2048, 0.01, {screen});
+        check("a block entering the screen moves the sheet ahead on the first draw",
+              s.plan().centre.z > -1 && s.times() == 2 && shows(s, h, both));
+        for (int i = 0; i < 100; ++i) s.Stand(h, both, 2048, 0.02 + i * 0.01, {screen});
+        check("the sheet then stays still", s.times() == 2);
+        standing::Standing first;
+        first.Stand(h, both, 2048, 0, {screen});
+        check("also in front on opening", first.plan().centre.z > -1 && shows(first, h, both));
+        auto close = screen;
+        close.centre.z = -0.4;
+        const std::vector<world::Draw> closeUp{box(0, 1.6, -0.3, 0.05f)};
+        standing::Standing limited;
+        for (int i = 0; i < 40; ++i) limited.Stand(head(0, 1.6, i * 0.001, 0), closeUp, 2048, i * 0.01, {close});
+        check("at the near limit, a small step back doesn't keep moving the plane", limited.times() == 1);
+        auto slant = screen;
+        slant.centre.z = -1.1;
+        slant.out = {0.6, 0, 0.8}, slant.right = {0.8, 0, -0.6};
+        sheetplan::Plan flat = s.plan();
+        flat.centre = {0, 1.6, -1}, flat.out = {0, 0, 1};
+        check("only the near edge of a slanted screen crosses the sheet",
+              screenfit::Slide(flat, h, {box(-0.18, 1.6, -0.6, 0.05f)}, {slant}) > 0 &&
+              screenfit::Slide(flat, h, {box(0.12, 1.6, -0.6, 0.05f)}, {slant}) == 0);
+    }
     std::printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }
