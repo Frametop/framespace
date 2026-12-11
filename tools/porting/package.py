@@ -78,7 +78,7 @@ def make(project, target, out, resources=True):
                 other_code=[short(p) for p in target.other_code], gone=[short(p) for p in target.gone],
                 fetched=[(p.name, p.url, p.wants) for _, p in target.products if p and p.url])
     imported, declared = {}, {}
-    implicit = {'Observation'}   # @Observable: Apple's Foundation passes it on, Linux's doesn't
+    implicit = {'Observation', 'Combine'}   # @Observable and ObservableObject: Apple's Foundation passes them on, Linux's doesn't
 
     with_resources = resources
 

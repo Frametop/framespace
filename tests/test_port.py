@@ -206,7 +206,7 @@ class PortTest(unittest.TestCase):
         project = self.listed()
         out = self.tmp / 'out'
         made = package.make(project, project.app(), out)
-        self.assertEqual(made.stand_ins, {'AVKit': 1, 'Combine': 1}, 'the SDK has SwiftUI and RealityKit, and Stuff is beside it')
+        self.assertEqual(made.stand_ins, {'AVKit': 1}, 'the SDK has SwiftUI, RealityKit and Combine, and Stuff is beside it')
         self.assertEqual((made.previews, made.asked_vision), (2, 1))
         self.assertEqual(made.fetched, [('Confetti', 'https://example.com/someone/Confetti.git', 'kind upToNextMajorVersion minimumVersion 1.2.0')])
         self.assertEqual(made.other_code, ['Thing/Shader.metal'])
@@ -216,10 +216,11 @@ class PortTest(unittest.TestCase):
         self.assertFalse((out / 'Sources/My_Thing/Preview Content').exists())
         self.assertIn('stands in', (out / 'Stubs/AVKit/AVKit.swift').read_text())
         manifest = (out / 'Package.swift').read_text()
+        self.assertNotIn('Stubs/Combine', manifest)
         for line in ('.target(name: "AVKit", path: "Stubs/AVKit"),',
                      'name: "Stuff", dependencies: [] + sdk + standIns, path: "Sources/Stuff",',
                      'resources: [.copy("Stuff.rkassets")],',
-                     'let asFoundation: [SwiftSetting] = [.unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "Observation"])]',
+                     'let asFoundation: [SwiftSetting] = [.unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "Combine", "-Xfrontend", "-import-module", "-Xfrontend", "Observation"])]',
                      'swiftSettings: asFoundation),',
                      'name: "My_Thing", dependencies: ["Stuff"] + sdk + standIns, path: "Sources/My_Thing",',
                      'resources: [.copy("Assets.xcassets")],',
@@ -301,7 +302,7 @@ class PortTest(unittest.TestCase):
         text = '\n'.join(report.before_building(made, t))
         for part in ('My Thing: 2 Swift files (visionOS)', 'package beside it: Stuff', 'package it fetches: Confetti from https://example.com/someone/Confetti.git',
                      "1 files the project names aren't there: Thing/Lost.swift", "1 files Xcode compiles that aren't Swift, left out: Thing/Shader.metal",
-                     'AVKit (1 files), Combine (1 files)', '2 #Preview blocks taken out', '1 places ask os(visionOS)'):
+                     'AVKit (1 files)', '2 #Preview blocks taken out', '1 places ask os(visionOS)'):
             self.assertIn(part, text)
         json.dumps(report.as_json(made, [], True))
 

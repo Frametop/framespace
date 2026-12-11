@@ -148,7 +148,7 @@ Not there: joints, `inertia` and `centerOfMass` (kept and not used), and turning
 
 ## The Swift SDK
 
-`sdk` builds as a Swift package of the modules an app imports, `SwiftUI`, `RealityKit`, `ARKit`, `QuartzCore` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: framespace's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
+`sdk` builds as a Swift package of the modules an app imports, `SwiftUI`, `RealityKit`, `ARKit`, `QuartzCore`, `Combine` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: framespace's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
 
 What it has, from Apple's public documentation:
 
@@ -159,6 +159,7 @@ What it has, from Apple's public documentation:
 - **Input.** `SpatialTapGesture`, `TapGesture` and `DragGesture` on views, and on entities with `targetedToAnyEntity` and `targetedToEntity`, with `InputTargetComponent`, `CollisionComponent` (and `generateCollisionShapes`) and `HoverEffectComponent`. `DragGesture.handActivationBehavior(.pinch)` leaves pokes alone, `InputTargetComponent`'s `allowedInputTypes` tells a hand at something from a laser, and a drag has a `velocity`. A drag on a view goes from where it began by how far it has moved, so a view that changes size while dragged (and is drawn again) keeps its drag.
 - **Hands and physics.** As the two sections above say.
 - **Frames.** Custom components and systems (`registerComponent`, `registerSystem`, `EntityQuery`), `SceneEvents.Update`, `move(to:)`, and `FromToByAnimation` and `OrbitAnimation`, stepped at 90 Hz while something wants frames.
+- **Model objects.** Both ways of keeping one: `@Observable` classes with `@State`, `@Bindable` and `@Environment(Type.self)`, and the older `ObservableObject` with `@Published`, `@StateObject`, `@ObservedObject` and `@EnvironmentObject`. The older way's types are Combine's at Apple's, so there's a small `Combine` module with them, the publisher an object tells through (`objectWillChange`, with `send` and `sink`), a `@Published` property's own `sink`, and `AnyCancellable`. Combine's publishers and operators aren't there (`Timer.publish`, `onReceive`, `map`, `debounce`). Either way, a change builds the object's window again.
 
 What builds and does nothing yet, so apps compile: lights and shadows, anchors to planes and images, physics joints, spatial audio, particles, text meshes, a model file's own animations, two-handed gestures and long presses, toolbars, ornaments, sheets, SwiftUI animations, scrolling (a ScrollView lays its content out at full length), tabs (the first one), and `MagnifyGesture`. An immersive space's style is taken and shown as `.mixed`. A call that isn't there at all fails to build, which says which.
 
@@ -213,7 +214,7 @@ What's Frametop's still, as copies here:
 | 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), and Apple's Hello World, visionOS sources unchanged; `samples/run.sh` opens one in the headset and `samples/bundle.sh` makes a folder that runs there | Each run on `framespace --headless` and pressed on with `point`, live captures |
 | 9. Hands and physics | Depth between hands and scenes, hands for apps (`ARKit`, `AnchorEntity`), collisions and physics | `tracking-test`, `test_space_hands.py`, `test_space_blocks.py` (an app played with by fake hands), `swift test` |
 
-What comes next is by count: `tools/port.py` builds real apps' Xcode projects against the SDK and lists what each lacks, and [tools/COUNT.md](tools/COUNT.md) adds that up over 126 open-source projects (16 build as they are; the model objects that come with Combine, `ObservableObject` and `@Published`, are what the most apps stop at).
+What comes next is by count: `tools/port.py` builds real apps' Xcode projects against the SDK and lists what each lacks, and [tools/COUNT.md](tools/COUNT.md) adds that up over 126 open-source projects (20 build as they are; toolbars, window placement, ornaments and text fields are what the most apps stop at now).
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
 **Tier B** (partly here): transform animations, custom systems, `RealityView` attachments, hands and physics are in; particles, spatial audio, a model file's animations, ornaments and text meshes are later.

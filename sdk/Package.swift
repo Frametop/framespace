@@ -1,6 +1,6 @@
 // swift-tools-version:6.0
 // The shared space's Swift SDK (DESIGN.md, "The split"): modules named SwiftUI, RealityKit,
-// ARKit and simd with the part of each that a visionOS app in the Shared Space uses, written from
+// ARKit, Combine and simd with the part of each that a visionOS app in the Shared Space uses, written from
 // Apple's public documentation, over the C libraries beside them. An app's sources that import
 // SwiftUI and RealityKit build against these unchanged, on Linux, in the SDK container
 // (Containerfile).
@@ -23,6 +23,7 @@ let package = Package(
         .library(name: "RealityKit", targets: ["RealityKit"]),
         .library(name: "ARKit", targets: ["ARKit", "QuartzCore"]),
         .library(name: "simd", targets: ["simd"]),
+        .library(name: "Combine", targets: ["Combine"]),
     ],
     targets: [
         // the protocol (ftspace.h) and its generated shapes
@@ -53,12 +54,14 @@ let package = Package(
         .target(name: "simd"),
         // the connection to framespace, ids, commits and events: shared by SwiftUI and RealityKit, not for apps
         .target(name: "FTSpaceRuntime", dependencies: ["CFTSpace", "simd"]),
-        .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpaceUI", "CPangoCairo", "simd"]),
+        // model objects that say when they change (ObservableObject, @Published): that part of Combine
+        .target(name: "Combine"),
+        .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpaceUI", "CPangoCairo", "simd", "Combine"]),
         // the hands and the headset, for apps that ask (RealityKit's hand anchors name its joints)
-        .target(name: "ARKit", dependencies: ["SwiftUI", "FTSpaceRuntime", "simd"]),
+        .target(name: "ARKit", dependencies: ["SwiftUI", "FTSpaceRuntime", "simd", "Combine"]),
         .target(name: "QuartzCore"),
-        .target(name: "RealityKit", dependencies: ["SwiftUI", "ARKit", "FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpacePhysics", "simd"]),
-        .testTarget(name: "FTSpaceSDKTests", dependencies: ["SwiftUI", "RealityKit", "ARKit", "QuartzCore", "simd", "FTSpaceRuntime", "CFTSpace"]),
+        .target(name: "RealityKit", dependencies: ["SwiftUI", "ARKit", "FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpacePhysics", "simd", "Combine"]),
+        .testTarget(name: "FTSpaceSDKTests", dependencies: ["SwiftUI", "RealityKit", "ARKit", "QuartzCore", "simd", "Combine", "FTSpaceRuntime", "CFTSpace"]),
     ],
     swiftLanguageModes: [.v5],
     cxxLanguageStandard: .cxx17
