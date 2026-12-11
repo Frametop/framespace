@@ -158,17 +158,17 @@ static void told() {
     check("with no hands nothing's told", !t.Due(0));
     t.See({hand(0, 1, 0)}, 0);
     check("with one it is", t.Due(0));
-    t.Tell(1, {thing}, 0);
+    t.Tell(1, {thing}, nullptr, 0);
     check("...at once", heard() == 1 && !t.Due(5 * ms) && t.Due(20 * ms));
-    t.Tell(1, {thing}, 20 * ms);
-    check("...the same again only now and then", heard() == -1 && (t.Tell(1, {thing}, 160 * ms), heard() == 1));
+    t.Tell(1, {thing}, nullptr, 20 * ms);
+    check("...the same again only now and then", heard() == -1 && (t.Tell(1, {thing}, nullptr, 160 * ms), heard() == 1));
     thing.world[3] = 1;
-    t.Tell(1, {thing}, 180 * ms);
+    t.Tell(1, {thing}, nullptr, 180 * ms);
     check("...and a change when there is one", heard() == 1);
     t.See({}, 300 * ms);
     check("a hand that's lost is there a moment yet", t.hands().size() == 1 && t.Due(300 * ms));
     t.See({}, 900 * ms);
-    check("...and then isn't: told once", t.hands().empty() && t.Due(900 * ms) && (t.Tell(1, {}, 900 * ms), heard() == 0) && !t.Due(1000 * ms));
+    check("...and then isn't: told once", t.hands().empty() && t.Due(900 * ms) && (t.Tell(1, {}, nullptr, 900 * ms), heard() == 0) && !t.Due(1000 * ms));
     check("nobody to tell, nothing to do", !solids::Teller("").Due(0));
     close(fd);
 }
