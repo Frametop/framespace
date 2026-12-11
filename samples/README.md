@@ -1,6 +1,6 @@
 # Sample apps (`space/samples/`)
 
-visionOS apps for the shared space ([../README.md](../README.md)). Their sources use only Apple's public SwiftUI and RealityKit API, with no `#if os(Linux)` and nothing from Frametop, so the same files go in a visionOS app target in Xcode. [Hello World](HelloWorld/README.md) is Apple's own sample, the most complete thing here to try; the other three are Frametop's. Here each is a Swift package that builds them against the shared space's SDK ([../sdk/Package.swift](../sdk/Package.swift)) in the SDK container. Frametop's three haven't been built with Xcode yet: the claim rests on the API they call.
+visionOS apps for the shared space ([../README.md](../README.md)). Their sources use only Apple's public SwiftUI and RealityKit API, with no `#if os(Linux)` and nothing from Frametop, so the same files go in a visionOS app target in Xcode. [Hello World](HelloWorld/README.md) is Apple's own sample, the most complete thing here to try; the other four are Frametop's. Here each is a Swift package that builds them against the shared space's SDK ([../sdk/Package.swift](../sdk/Package.swift)) in the SDK container. Frametop's four haven't been built with Xcode yet: the claim rests on the API they call.
 
 | App | What it shows | What it uses |
 |---|---|---|
@@ -8,6 +8,7 @@ visionOS apps for the shared space ([../README.md](../README.md)). Their sources
 | [Shapes](Shapes/) | A window with a button that opens a volume: a shelf with a box, a ball and a cone. A tap changes the ball's colour, a drag moves the cone. | `WindowGroup` (one plain, one `.volumetric`), `openWindow`, `RealityView`, generated meshes, `SimpleMaterial`, `SpatialTapGesture` and `DragGesture` targeted to entities, hover |
 | [Viewer](Viewer/) | A lantern from the app's own USDZ, in a window as a `Model3D` and in a volume as entities. It circles, and a tap puts its light out. | `Model3D`, `Entity(named:)` from the bundle, `OrbitAnimation`, `UnlitMaterial`, collision shapes from a model, `TapGesture`, state driving `RealityView`'s `update` |
 | [Orbits](Orbits/) | A sun with planets in a volume. A SwiftUI panel above adds planets; a tap on one shows its name over it. | A custom `Component` and `System` (`registerComponent`, `registerSystem`, `EntityQuery`), `RealityView` attachments, a SwiftUI button and text in the room |
+| [TouchBoard](TouchBoard/) | Ten keys, five for each hand, and buttons from 24 to 84 mm: which are down, the most at once, and how often each was pressed. | A `ButtonStyle` that shows `isPressed`, `onChange`, `ForEach` |
 
 `Viewer/make-model.py` writes `Viewer/Sources/Lantern.usdz` (it's committed; run it again after changing the model).
 

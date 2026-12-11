@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Touch Board (Vision Pro)
+GenericName=Ten keys and buttons to press with your fingers
+Comment=A key for every finger, and buttons of five sizes: see which presses the shared space takes
+Exec=@RUN@ TouchBoard
+Icon=input-touchpad
+Categories=Utility;
+X-Frametop-Menu=tools
+Keywords=vision pro;visionos;touch;fingers;hands;buttons;shared space;frametop;

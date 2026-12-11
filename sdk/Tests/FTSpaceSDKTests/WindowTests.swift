@@ -67,6 +67,15 @@ private struct Squash: ButtonStyle {
         return configuration.label.frame(width: configuration.isPressed ? 220 : 200, height: 60)
     }
 }
+/// Two of them, side by side, each saying its own number when tapped.
+private struct Keys: View {
+    var body: some View {
+        HStack(spacing: 20) {
+            Button("One") { Seen.values.append(11) }.buttonStyle(Squash())
+            Button("Two") { Seen.values.append(12) }.buttonStyle(Squash())
+        }
+    }
+}
 private struct Styled: View {
     var body: some View { Button("Go") { Seen.values.append(7) }.buttonStyle(Squash()) }
 }
@@ -255,6 +264,29 @@ final class WindowTests: XCTestCase {
             spin { Seen.values.contains(7) && Seen.values.last == 0 }
             XCTAssertEqual(Seen.values.filter { $0 == 7 }, [7], "tapped")
             XCTAssertEqual(Seen.values.last, 0, "and drawn let go")
+        }
+    }
+
+    func testTwoButtonsAreHeldDownAtOnce() {
+        MainActor.assumeIsolated {
+            let (fake, sent) = open(WindowGroup(id: "w") { Keys() }) { targets($0).count == 2 }
+            let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
+            let keys = targets(sent)
+            guard keys.count == 2 else { return XCTFail("two buttons take taps, not \(keys.count)") }
+            spin { false }
+            Seen.values = []
+            fake.send(FT_EV_EVENT, event(FT_PRESS, scene: scene, entity: keys[0], gesture: 3))
+            fake.send(FT_EV_EVENT, event(FT_PRESS, scene: scene, entity: keys[1], gesture: 4))
+            spin { Seen.values.suffix(2) == [1, 1] }
+            XCTAssertEqual(Seen.values.suffix(2), [1, 1], "both drawn pressed")
+            Seen.values = []
+            for g: UInt32 in [3, 4] {
+                fake.send(FT_EV_EVENT, event(FT_RELEASE, scene: scene, entity: keys[Int(g) - 3], gesture: g))
+                fake.send(FT_EV_EVENT, event(FT_TAP, scene: scene, entity: keys[Int(g) - 3], gesture: g))
+            }
+            spin { Seen.values.filter { $0 > 10 }.count == 2 && Seen.values.suffix(2) == [0, 0] }
+            XCTAssertEqual(Seen.values.filter { $0 > 10 }.sorted(), [11, 12], "each tapped")
+            XCTAssertEqual(Seen.values.suffix(2), [0, 0], "and both let go")
         }
     }
 

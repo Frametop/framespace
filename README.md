@@ -59,7 +59,7 @@ podman run --rm --userns=keep-id --user $(id -u):$(id -g) -e FRAME_IN_BOX=1 -e H
 
 `space/sdk/build.sh` builds everything it can where it runs: in Frametop's image it leaves out what needs Pango's headers.
 
-A visionOS app written with SwiftUI and RealityKit builds here as a Swift package that depends on `space/sdk`: its sources stay as they are, and `import SwiftUI` and `import RealityKit` get the SDK's modules (what they have: [DESIGN.md](DESIGN.md#the-swift-sdk)). [samples/README.md](samples/README.md) has three such apps, how to build and run one, and `samples/bundle.sh`, which puts an app and the Swift runtime in a folder that runs in Frametop's image. `space/sdk/test.sh` runs `swift test` in the SDK container, which tests the SDK against a stand-in for ft-space.
+A visionOS app written with SwiftUI and RealityKit builds here as a Swift package that depends on `space/sdk`: its sources stay as they are, and `import SwiftUI` and `import RealityKit` get the SDK's modules (what they have: [DESIGN.md](DESIGN.md#the-swift-sdk)). [samples/README.md](samples/README.md) has five such apps, how to build and run one, and `samples/bundle.sh`, which puts an app and the Swift runtime in a folder that runs in Frametop's image. `space/sdk/test.sh` runs `swift test` in the SDK container, which tests the SDK against a stand-in for ft-space.
 
 ## Windows
 
