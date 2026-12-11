@@ -34,6 +34,15 @@ samples/run.sh Shapes               # opens it in the headset, with SteamVR on
 
 With no headset on, `runtime/build/framespace --headless OUT.png` is a shared space that draws to a picture ([runtime/README.md](runtime/README.md)).
 
+## Installing it
+
+```
+./pack.sh                      # build/FrameSpace/ and a .tar.gz of it: the server, the launcher and the bundled samples
+build/FrameSpace/install.sh    # into ~/.local/share/framespace, with a menu entry for each app
+```
+
+The pack is all a headset needs: unpacked there, its `install.sh` asks for no password and changes nothing of SteamVR's or SteamOS's, and `~/.local/share/framespace/uninstall.sh` takes it away again ([install/README.md](install/README.md)). An installed app opens from the menu, or with `~/.local/share/framespace/bin/framespace-open APP`.
+
 ## Your own app
 
 Copy a sample's `Package.swift`, change the names, and put your visionOS app's Swift files in `Sources/` ([samples/README.md](samples/README.md#your-own-app)). A call the SDK doesn't have fails to build, and says which.
@@ -45,6 +54,7 @@ Copy a sample's `Package.swift`, change the names, and put your visionOS app's S
 | `runtime/` | The server, and its tests ([runtime/README.md](runtime/README.md)) |
 | `sdk/` | The Swift package apps depend on, its C libraries, and the SDK container |
 | `samples/` | Six apps, and the scripts that bundle one and open it |
+| `install/` | What a pack installs with (`pack.sh` makes the pack) |
 | `demo/` | Three small apps in C, on the C libraries alone |
 | `lib/` | What the server draws and shows with: sheets, GPU buffers, SteamVR |
 | `hands/` | Hands in from a tracker: the open feed (`hands/frametop/`) and SteamVR's skeletons (`hands/steamvr/`); what a tracker is told is round them (`hands/solids/`). [hands/README.md](hands/README.md) |

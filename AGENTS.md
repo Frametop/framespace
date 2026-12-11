@@ -24,7 +24,7 @@ A Steam Frame is someone's personal headset, and they may be wearing it.
 - Don't kill or restart `steam`, `vrserver`, `vrcompositor` or the gamescope session without asking.
 - No host `sudo`, `steamos-readonly disable`, pacman installs or reboots without approval.
 - Builds are heavy for a headset: keep them to a few cores (`FT_BUILD_JOBS`), fewer while it's worn.
-- Write only inside the repo and `/tmp`. `samples/run.sh NAME menu` puts a menu entry in `~/.local/share/applications`, and `menu-remove` takes it out.
+- Write only inside the repo and `/tmp`. `samples/run.sh NAME menu` puts a menu entry in `~/.local/share/applications`, and `menu-remove` takes it out. `install/install.sh` writes its prefix (`~/.local/share/framespace`) and menu entries there, and lists them for `install/uninstall.sh`: when it starts writing anything else, the uninstaller takes that away too, and `tests/test_install.py` checks both. Install for real only when asked: try a pack with `--prefix` under `/tmp` and `--no-menu`.
 
 ## Names
 

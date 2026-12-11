@@ -25,7 +25,7 @@ runtime/build/framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
-`runtime/build.sh` builds it. On the headset it runs on SteamOS as it is, with no container. Apps connect on `@framespace_app` (`--apps`) with the C library in `sdk/` (../DESIGN.md). `--demo` puts up a scene of three shapes in front of you. `--backend projection` shows the picture on SteamVR's projection overlays, one per eye, instead of the sheet: it's untried by a person yet.
+`runtime/build.sh` builds it. On the headset it runs on SteamOS as it is, with no container. `runtime/framespace-open APP` opens an app's program in it, starting it when it isn't up and ending it with the app (`samples/run.sh` and an installed app's menu entry both go through it). Apps connect on `@framespace_app` (`--apps`) with the C library in `sdk/` (../DESIGN.md). `--demo` puts up a scene of three shapes in front of you. `--backend projection` shows the picture on SteamVR's projection overlays, one per eye, instead of the sheet: it's untried by a person yet.
 
 Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: Frametop's `ft-model-import` writes one from a VRM, glTF or FBX avatar. The model is drawn rigid, in its rest pose.
 

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""install/install.sh and uninstall.sh on a made-up pack, in a home of their own: what they put
+where, that a second install replaces the first, and that uninstalling leaves nothing of it and
+nothing else touched. No headset, no build.
+Run: python3 tests/test_install.py"""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+ENTRY = """[Desktop Entry]
+Type=Application
+Name={name} (Vision Pro)
+Exec=@RUN@ {name}
+"""
+
+
+def pack(root, apps):
+    """A pack as pack.sh lays one out, with programs that only say their name."""
+    (root / 'bin' / 'actions').mkdir(parents=True)
+    for name in ('framespace', 'framespace-open'):
+        (root / 'bin' / name).write_text(f'#!/bin/sh\necho {name}\n')
+        (root / 'bin' / name).chmod(0o755)
+    (root / 'bin' / 'actions' / 'framespace_actions.json').write_text('{}')
+    (root / 'apps').mkdir()
+    for name, menu in apps.items():
+        (root / 'apps' / name / 'lib').mkdir(parents=True)
+        (root / 'apps' / name / name).write_text(f'#!/bin/sh\necho {name}\n')
+        (root / 'apps' / name / name).chmod(0o755)
+        if menu:
+            (root / 'apps' / name / 'menu.desktop').write_text(ENTRY.format(name=name))
+    for name in ('install.sh', 'uninstall.sh', 'README.md'):
+        shutil.copy(REPO / 'install' / name, root / name)
+    shutil.copy(REPO / 'LICENSE', root / 'LICENSE')
+    (root / 'VERSION').write_text('test-1\n')
+    return root
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='framespace-install-'))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.home = self.tmp / 'home'
+        self.home.mkdir()
+        self.prefix = self.home / '.local/share/framespace'
+        self.entries = self.home / '.local/share/applications'
+
+    def run_in_home(self, script, *args):
+        env = {'HOME': str(self.home), 'PATH': os.environ['PATH']}
+        return subprocess.run([str(script), *args], env=env, capture_output=True, text=True)
+
+    def test_installs_and_uninstalls(self):
+        first = pack(self.tmp / 'pack1', {'Blocks': True, 'Hidden': False, 'Gone': True})
+        done = self.run_in_home(first / 'install.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('installed FrameSpace test-1', done.stdout)
+        self.assertTrue(os.access(self.prefix / 'bin/framespace', os.X_OK))
+        self.assertTrue(os.access(self.prefix / 'bin/framespace-open', os.X_OK))
+        self.assertTrue((self.prefix / 'bin/actions/framespace_actions.json').exists(), 'the action manifest beside the server')
+        self.assertTrue(os.access(self.prefix / 'apps/Blocks/Blocks', os.X_OK))
+        entry = (self.entries / 'framespace-Blocks.desktop').read_text()
+        self.assertIn(f'Exec="{self.prefix}/bin/framespace-open" "{self.prefix}/apps/Blocks/Blocks"\n', entry)
+        self.assertIn('Name=Blocks (Vision Pro)', entry)
+        self.assertFalse((self.entries / 'framespace-Hidden.desktop').exists(), 'an app with no menu.desktop has no entry')
+        (self.entries / 'other.desktop').write_text('someone else\'s\n')
+
+        # again, with an app fewer: the first one's files and entry are gone
+        second = pack(self.tmp / 'pack2', {'Blocks': True})
+        (second / 'VERSION').write_text('test-2\n')
+        done = self.run_in_home(second / 'install.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.prefix / 'VERSION').read_text(), 'test-2\n')
+        self.assertFalse((self.prefix / 'apps/Gone').exists())
+        self.assertFalse((self.entries / 'framespace-Gone.desktop').exists())
+        self.assertTrue((self.entries / 'framespace-Blocks.desktop').exists())
+
+        done = self.run_in_home(self.prefix / 'uninstall.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse(self.prefix.exists(), 'the prefix is gone')
+        self.assertEqual(sorted(p.name for p in self.entries.iterdir()), ['other.desktop'], 'only its own entries went')
+
+    def test_no_menu(self):
+        done = self.run_in_home(pack(self.tmp / 'pack', {'Blocks': True}) / 'install.sh', '--no-menu')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertFalse((self.entries / 'framespace-Blocks.desktop').exists())
+        self.assertTrue((self.prefix / 'apps/Blocks/Blocks').exists())
+
+    def test_refuses_a_folder_that_is_something_else(self):
+        other = self.tmp / 'documents'
+        other.mkdir()
+        (other / 'thesis.txt').write_text('years of work\n')
+        done = self.run_in_home(pack(self.tmp / 'pack', {'Blocks': True}) / 'install.sh', '--prefix', str(other))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('other things in it', done.stderr)
+        self.assertEqual(sorted(p.name for p in other.iterdir()), ['thesis.txt'])
+
+    def test_uninstall_keeps_what_is_not_its_own(self):
+        done = self.run_in_home(pack(self.tmp / 'pack', {'Blocks': True}) / 'install.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        (self.prefix / 'notes.txt').write_text('mine\n')
+        done = self.run_in_home(self.prefix / 'uninstall.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p.name for p in self.prefix.iterdir()), ['notes.txt'])
+        self.assertIn('left', done.stdout)
+
+    def test_refuses_what_is_no_pack(self):
+        empty = self.tmp / 'empty'
+        empty.mkdir()
+        shutil.copy(REPO / 'install/install.sh', empty / 'install.sh')
+        done = self.run_in_home(empty / 'install.sh')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('no FrameSpace pack', done.stderr)
+        self.assertFalse(self.prefix.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()
