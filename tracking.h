@@ -11,6 +11,9 @@
 
 namespace tracking {
 
+// How old a camera hand's picture is when it's seen (ft-handview's status has it).
+constexpr int64_t kCameraHandsNs = 36'000'000;
+
 class Tracking {
 public:
     // Once a tick. `head`: the headset's pose now, or null while it isn't known. `hands`: as the

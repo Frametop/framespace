@@ -40,7 +40,6 @@ constexpr double kSharper = 2;            // pixels drawn for each SteamVR would
 constexpr int64_t kDrawNs = 10'000'000;   // a picture at most for every one the displays show, while each is cheap...
 constexpr int64_t kSlowNs = 22'000'000;   // ...or for every other: the headset has games to run
 constexpr double kCheapMs = 2;            // of the GPU's, a picture
-constexpr int64_t kCameraHandsNs = 36'000'000;   // a camera hand's picture, from the cameras to the displays (ft-handview's status has it)
 constexpr double kReadyS = 0.005;         // from drawing a picture to its being up
 constexpr auto kTick = std::chrono::microseconds(5555), kPoll = std::chrono::microseconds(2000), kIdle = std::chrono::microseconds(100000);
 
@@ -67,7 +66,7 @@ sheetplan::Pose PoseOf(const vr::HmdMatrix34_t &m) {
 
 // How old the hands ft-handview draws are when they're seen: the cameras' pictures of them are, and a
 // model is drawn where the hand will be by then.
-int64_t HandsLate() { return handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? kCameraHandsNs : 0; }
+int64_t HandsLate() { return handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? tracking::kCameraHandsNs : 0; }
 
 // Seconds from now till a picture drawn now is seen.
 class Ahead {

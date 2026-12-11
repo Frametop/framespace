@@ -25,7 +25,8 @@ import SwiftUI
             let e = Entity()
             e.name = "finger"
             e.components.set(CollisionComponent(shapes: [shape], filter: CollisionFilter(group: .fingers, mask: .blocks)))
-            e.components.set(PhysicsBodyComponent(massProperties: .default, mode: .kinematic))
+            // skin: what lies on it doesn't slide off
+            e.components.set(PhysicsBodyComponent(massProperties: .default, material: .generate(friction: 2, restitution: 0), mode: .kinematic))
             anchor.addChild(e)
             return e
         }

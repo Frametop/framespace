@@ -7,11 +7,11 @@ drags it, both hands at once, and what's round a hand is told as ft-handview is 
 It runs the built programs (screens/build.sh) and is skipped where they aren't built, are older
 than their sources, or there is no GPU to draw on.
 Run: python3 space/tests/test_space_hands.py"""
-import select
 import socket
 import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -35,10 +35,21 @@ class SpaceHandsTest(apps.SpaceAppsTest):
         made = tempfile.TemporaryDirectory(prefix='ft-space-hands-')
         self.addCleanup(made.cleanup)
         self.hands_dir = made.name
+        self.heard = None
         self.handview = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.addCleanup(self.handview.close)
+        self.addCleanup(self.handview.shutdown, socket.SHUT_RD)
         self.handview.bind('\0ft_space_hands_test_' + made.name.rsplit('-', 1)[1])
+        threading.Thread(target=self.listen, daemon=True).start()
         return ['--hands', made.name, '--solids', self.handview.getsockname()[1:].decode()]
+
+    def listen(self):
+        """Keeps the last of what ft-handview would be told."""
+        try:
+            while True:
+                self.heard = self.handview.recv(1 << 16)
+        except OSError:   # closed
+            pass
 
     def setUp(self):
         super().setUp()
@@ -90,9 +101,7 @@ class SpaceHandsTest(apps.SpaceAppsTest):
 
     def around(self):
         """The shared space's things as ft-handview would have them now: (flags, the middle, the radius) each."""
-        heard = None
-        while select.select([self.handview], [], [], 0)[0]:
-            heard = self.handview.recv(1 << 16)
+        heard = self.heard
         self.assertIsNotNone(heard)
         word, session, count, size = struct.unpack_from('<8sQII', heard)
         self.assertEqual((word, size, len(heard)), (b'solids \0', 152, 24 + count * 152))

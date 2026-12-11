@@ -63,6 +63,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         // hands from files as ft-hands', seen by the still head
         handsin::HandsIn hands(ask.hands);
         tracking::Tracking tracking;
+        tracking.Late(tracking::kCameraHandsNs);   // as with the hands Frametop shows by default
         solids::Teller teller(ask.solids);
         handcut::Mat pose;
         std::memcpy(pose.m, head.pose.m, sizeof pose.m);
