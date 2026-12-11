@@ -117,6 +117,19 @@ static void sheets() {
     world::Draw around = d;   // a room's worth, the head inside it
     around.world = math34::YawAt(0, 30, 0, -10, 0);
     const sheetplan::Plan in = sheetplan::Place(h, {around});
+    // how far off it stands: among what's in sight, nearer the bigger things
+    const auto ball = [&](double size, double z) {
+        world::Draw b;
+        b.world = math34::YawAt(0, 1, 0, 1.6f, float(z));
+        for (int i = 0; i < 3; ++i) b.lo[i] = float(-size / 2), b.hi[i] = float(size / 2);
+        return b;
+    };
+    const double block = sheetplan::Place(h, {ball(0.05, -0.5)}).away, table = sheetplan::Place(h, {ball(1, -2)}).away;
+    const double mixed = sheetplan::Place(h, {ball(0.05, -0.5), ball(1, -2)}).away;
+    check("a small thing near and a big one far, a sheet between, nearer the big one", block < mixed && mixed < table && mixed > (block + table) / 2);
+    check("...and the other way about, nearer the near one", sheetplan::Place(h, {ball(0.5, -0.8), ball(0.05, -2)}).away < 1);
+    check("one all round the head doesn't bring it nearer", std::fabs(sheetplan::Place(h, {ball(1, -2), around}).away - table) < 1e-6);
+    check("a thing right at the eyes brings it no nearer than it may stand", sheetplan::Place(h, {ball(0.02, -0.1)}).away > sheetplan::kNearest - 1e-6);
     check("one all round the head, all the eyes see", in.any && in.width / in.away > 2.8 && in.width / in.away < 4.2);
 
     // how many pixels

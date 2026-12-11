@@ -14,7 +14,7 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME]\n"
+                 "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE]\n"
                  "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
                  "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
@@ -43,8 +43,8 @@ int main(int argc, char **argv) {
             (opt == "--hands" ? live.hands : live.solids) = val;
             continue;
         }
-        if (!snapshot && (opt == "--socket" || opt == "--apps" || opt == "--backend")) {
-            (opt == "--socket" ? live.own : opt == "--apps" ? live.apps : live.backend) = val;
+        if (!snapshot && (opt == "--socket" || opt == "--apps" || opt == "--backend" || opt == "--trace")) {
+            (opt == "--socket" ? live.own : opt == "--apps" ? live.apps : opt == "--trace" ? live.trace : live.backend) = val;
             continue;
         }
         if (!spacecmd::Number(val, n)) return Usage();

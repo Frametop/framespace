@@ -50,7 +50,10 @@ case ${2:-open} in
     trap 'exit 0' TERM INT
     if ! up; then
       # over the panels (5-22), so that one in front doesn't hide the app, and sharp enough to read
-      "$box" "$space" --order 23 --side 2048 --status 5 &
+      trace=$XDG_RUNTIME_DIR/frametop-space/trace   # for space/anchor.py; the one before is kept too
+      mkdir -p -m 700 "${trace%/*}"
+      [[ -f $trace ]] && mv "$trace" "$trace.before"
+      "$box" "$space" --order 23 --side 2048 --status 5 --trace "$trace" &
       mine=1
       for _ in $(seq 40); do up && break; sleep 0.5; done
       up || fail "The shared space didn't start: journalctl --user -t ft-sample"

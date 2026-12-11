@@ -132,6 +132,8 @@ public:
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
     int stood() const override { return standing_.times(); }
+    int face() const override { return sheet_.face(); }
+    bool changing() const override { return sheet_.changing(); }
     double Longest() override { return sheet_.Longest(); }
     const sheetplan::Plan *plan() const override { return standing_.plan().any ? &standing_.plan() : nullptr; }
 

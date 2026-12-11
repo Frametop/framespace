@@ -21,6 +21,7 @@ struct Ask {
     std::string solids;                    // headless: who's told what's round them, as ft-handview is (solids.h; nobody when empty)
     int bench = 0;                         // headless: time this many pictures at the end (bench.h)
     std::string backend = "sheet";         // how it shows the picture: "sheet" or "projection"
+    std::string trace;                     // a file what's drawn is traced in (trace.h; none when empty)
     bool demo = false;                     // a scene of three shapes from the start
     int order = 4;        // its picture among the overlays: over a shared room's people (3), under the panels (5-21)
     int side = 1024;      // each eye's picture, pixels a side

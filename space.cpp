@@ -11,8 +11,10 @@
 #include "handsin.h"
 #include "input.h"
 #include "laser.h"
+#include "pace.h"
 #include "panes.h"
 #include "solids.h"
+#include "trace.h"
 #include "tracking.h"
 #include "volume.h"
 
@@ -37,11 +39,9 @@ using avatar::Vec;
 namespace {
 
 constexpr double kSharper = 2;            // pixels drawn for each SteamVR would have an app draw: it goes easy on the displays, and the sheet is resampled
-constexpr int64_t kDrawNs = 10'000'000;   // a picture at most for every one the displays show, while each is cheap...
-constexpr int64_t kSlowNs = 22'000'000;   // ...or for every other: the headset has games to run
-constexpr double kCheapMs = 2;            // of the GPU's, a picture
-constexpr double kReadyS = 0.005;         // from drawing a picture to its being up
-constexpr auto kTick = std::chrono::microseconds(5555), kPoll = std::chrono::microseconds(2000), kIdle = std::chrono::microseconds(100000);
+constexpr double kCheapMs = 2;            // of the GPU's, a picture: a picture for every one the displays show while they're this cheap, or else every other (the headset has games to run)
+constexpr double kTickS = 0.005555;
+constexpr auto kPoll = std::chrono::microseconds(1000), kIdle = std::chrono::microseconds(100000);
 
 volatile sig_atomic_t g_stop = 0;
 void Stop(int) { g_stop = 1; }
@@ -68,10 +68,11 @@ sheetplan::Pose PoseOf(const vr::HmdMatrix34_t &m) {
 // model is drawn where the hand will be by then.
 int64_t HandsLate() { return handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? tracking::kCameraHandsNs : 0; }
 
-// Seconds from now till a picture drawn now is seen.
-class Ahead {
+// The displays' clock, as SteamVR tells it.
+class Display {
 public:
-    double Seconds(int64_t now) {
+    void Look(pace::Pace &pace) {
+        const int64_t now = MonoNs();
         if (now - askedAt_ > 2'000'000'000) {
             askedAt_ = now;
             const float hz = vr::VRSystem()->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_DisplayFrequency_Float);
@@ -81,13 +82,18 @@ public:
         }
         float since = 0;
         uint64_t frame = 0;
-        if (!vr::VRSystem()->GetTimeSinceLastVsync(&since, &frame) || since < 0 || since > 0.1) return 0;
-        vsync_.sinceS = since;
-        return handtiming::Photons(vsync_, kReadyS);
+        const bool known = vr::VRSystem()->GetTimeSinceLastVsync(&since, &frame) && since >= 0 && since <= 0.1;
+        const double at = double(MonoNs()) / 1e9;
+        vsync_.sinceS = known ? since : 0, count_ = frame, vsyncAt_ = at - vsync_.sinceS;
+        pace.Now(at, vsync_, count_, known);
     }
+
+    void Write(trace::Trace &trace) const { trace.Vsync(vsyncAt_, count_, vsync_.toPhotonsS, vsync_.hz); }
 
 private:
     handtiming::Vsync vsync_;
+    double vsyncAt_ = 0;
+    uint64_t count_ = 0;
     int64_t askedAt_ = INT64_MIN / 2;
 };
 
@@ -137,15 +143,20 @@ int Run(const Ask &ask) {
         if (status == 0) gpu.Open(), std::printf("SteamVR draws %ux%u an eye; sharp at %.0f pixels a tangent\n", wide, tall, head.sharp);
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
-        int64_t lastStatus = start, tickedAt = start, drawnAt = 0;
+        int64_t lastStatus = start, tickedAt = start;
         uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
-        Ahead ahead;
+        Display display;
+        pace::Pace pace;
+        double beganAt = 0;   // the last picture, seconds
         laser::Laser laser;
         handsin::HandsIn hands;
         tracking::Tracking tracking;
         tracking.Late(HandsLate());
         panes::Panes panes;
         solids::Teller teller;
+        trace::Trace trace;
+        if (status == 0 && !trace.Open(ask.trace)) std::fprintf(stderr, "space: can't write %s\n", ask.trace.c_str());
+        int64_t listedAt = 0;   // what's drawn, in the trace
         std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
         int draws = 0;
@@ -198,22 +209,38 @@ int Run(const Ask &ask) {
 
             listener.Flush();   // what this tick told the apps: a tick sooner than the next one's would
 
-            show->Show(maker);
+            const auto put = [&] {
+                if (!show->Show(maker)) return;
+                const double at = double(MonoNs()) / 1e9;
+                pace.Up(at - beganAt), trace.Up(at, show->face(), show->changing());
+            };
+            put();
             gpu.Tick();
+            display.Look(pace);
+            if (valid && trace.on()) {
+                head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
+                for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
+                trace.Head(double(now) / 1e9, head);
+                display.Write(trace);
+            }
             const bool moved = world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
-            if (valid && !show->drawing() && now - drawnAt >= (gpu.usual() <= kCheapMs ? kDrawNs : kSlowNs) && moved) {
+            if (valid && !show->drawing() && moved && pace.Due(double(MonoNs()) / 1e9, gpu.usual() <= kCheapMs ? 1 : 2)) {
                 // for where the head will be when it's seen
+                beganAt = double(MonoNs()) / 1e9;
+                const double till = pace.Photons(beganAt);
+                pace.Began(beganAt);
                 vr::TrackedDevicePose_t then;
-                vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, float(ahead.Seconds(now)), &then, 1);
+                vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, float(till), &then, 1);
                 head.pose = PoseOf(then.bPoseIsValid ? then.mDeviceToAbsoluteTracking : hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
                 gpu.Begin();
-                if (show->Draw({head, list, double(now) / 1e9}, renderer, maker)) ++draws;
+                if (show->Draw({head, list, double(now) / 1e9}, renderer, maker)) ++draws, trace.Drawn(beganAt, beganAt + till, head, show->stood(), show->changing(), show->plan());
+                if (now - listedAt > 500'000'000) trace.Things(double(now) / 1e9, list), listedAt = now;
                 gpu.End();
                 std::memcpy(drawnFor, pose, sizeof drawnFor);
-                drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
+                drawnVersion = world.version(), drawnInput = in.version();
             }
 
             // what's round the hands, for ft-handview to hide them behind
@@ -239,8 +266,9 @@ int Run(const Ask &ask) {
                 draws = 0, lastStatus = now, cpu0 = cpu1;
             }
             // with nothing to show there is nothing to keep up with; a picture goes up as soon as it's drawn
-            const auto until = tick + (world.Scenes().empty() && !listener.count() ? kIdle : kTick);
-            while (show->drawing() && std::chrono::steady_clock::now() + kPoll < until) std::this_thread::sleep_for(kPoll), show->Show(maker);
+            const double rest = std::max(0.0, pace.Sleep(double(MonoNs()) / 1e9, kTickS));
+            const auto until = world.Scenes().empty() && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
+            while (show->drawing() && std::chrono::steady_clock::now() + kPoll < until) std::this_thread::sleep_for(kPoll), put();
             std::this_thread::sleep_until(until);
         }
         panes.Free();

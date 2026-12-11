@@ -1,5 +1,5 @@
-// Where ft-space's sheet goes (backend.h): a plane facing the head through the nearest scene in
-// sight, as big as what the eyes see of every scene, and how many pixels that takes. It's left
+// Where ft-space's sheet goes (backend.h): a plane facing the head through the middle of what's
+// in sight, as big as what the eyes see of every scene, and how many pixels that takes. It's left
 // standing there for as long as it'll do (standing.h). Header only, no SteamVR or GPU (the tests
 // use it).
 #pragma once
@@ -20,6 +20,7 @@ constexpr double kMargin = 1.1;                   // the sheet may reach this mu
 constexpr double kPad = 0.02;                     // metres round what's drawn, for the edges' smoothing
 constexpr double kNearest = 0.3, kFarthest = 4;   // the sheet stands this near or far
 constexpr double kClip = 0.05;                    // metres ahead of an eye what's drawn begins to count
+constexpr double kLittle = 0.02;                  // tangents: anything less across counts as this
 constexpr int kStep = 128;                        // the picture's size goes in steps of this many pixels
 
 // SteamVR's 3x4 row-major pose.
@@ -139,7 +140,11 @@ inline Plan Place(const Head &h, const std::vector<world::Draw> &draws, const Sp
     const Look look(h);
     const Vec &right = look.right, &up = look.up, &ahead = look.ahead, &between = look.between;
     Rect seen[2];
-    double dist = kFarthest;
+    // How far off: the middle of how far off what's seen is, the bigger things counting for more.
+    // A picture is drawn for where the eyes will be, and where they turn out to be somewhere else
+    // a thing is seen to shift by that much times the difference between one over its distance and
+    // one over the sheet's. So it's one over the distance that's averaged.
+    double weight = 0, near = 0;
     for (const world::Draw &d : draws) {
         const float mid[3] = {(d.lo[0] + d.hi[0]) / 2, (d.lo[1] + d.hi[1]) / 2, (d.lo[2] + d.hi[2]) / 2};
         float m[3];
@@ -149,10 +154,12 @@ inline Plan Place(const Head &h, const std::vector<world::Draw> &draws, const Sp
             const Sight s(d, look, e, Lens(h, e, spare.lens));
             if (!s.some()) continue;
             seen[e].Take(s.box.x0, s.box.y0), seen[e].Take(s.box.x1, s.box.y1);
-            dist = std::min(dist, std::max(depth, s.nearest));
+            if (s.nearest <= kClip && depth < kNearest) continue;   // it's all round the viewer, at no one distance
+            const double much = std::sqrt(std::max(s.box.x1 - s.box.x0, kLittle) * std::max(s.box.y1 - s.box.y0, kLittle));
+            weight += much, near += much / std::min(std::max({depth, s.nearest, kNearest}), kFarthest);
         }
     }
-    dist = std::max(dist, kNearest);
+    const double dist = weight > 0 ? weight / near : kNearest;
     Rect on, most;   // the sheet, from the point straight ahead, and what the lenses take in there
     for (int e = 0; e < 2; ++e) {
         if (seen[e].x1 < seen[e].x0) continue;

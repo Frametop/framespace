@@ -1,0 +1,66 @@
+// When ft-space begins its pictures (space/pace.h): each up in time for the refresh it's drawn for,
+// one a refresh, whatever the display's clock does beside ours. No GPU, OpenVR or headset.
+#include "../pace.h"
+
+#include <cstdio>
+
+static int failed = 0;
+static void check(const char *what, bool ok) {
+    failed += !ok;
+    std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
+}
+
+struct Ran {
+    int pictures = 0, off = 0, twice = 0, ticks = 0;
+    double most = 0;   // the longest from a picture to its photons
+};
+
+// Ten seconds of a display at HZ, pictures up TAKES s after they're begun, ticks JITTER s late at most.
+static Ran run(double hz, double takes, double jitter, int each, bool known = true) {
+    constexpr double kPhotons = 0.0134, kTick = 0.0055;
+    pace::Pace p;
+    Ran r;
+    const double period = 1 / hz, phase = 0.0031;
+    double t = 0, upAt = -1, began = 0;
+    long shown = -1;
+    for (unsigned n = 0; t < 10; ++n) {
+        ++r.ticks;
+        if (upAt >= 0 && t >= upAt) p.Up(upAt - began), upAt = -1;
+        const double at = t + phase;
+        const long count = long(at / period);
+        p.Now(t, {at - count * period, hz, kPhotons}, uint64_t(count), known);
+        if (upAt < 0 && p.Due(t, each)) {
+            const double photons = p.Photons(t);
+            p.Began(t), began = t, upAt = t + takes;
+            // the first refresh whose picture is taken after it's up
+            const long seen = long(std::ceil((at + takes + handtiming::kComposeS) / period - 1e-9));
+            if (t > 1) {   // (having learnt how long they take)
+                ++r.pictures, r.twice += seen == shown;
+                r.off += std::fabs(photons - (double(seen) * period - at + kPhotons)) > 0.002;
+                r.most = std::max(r.most, photons);
+            }
+            shown = seen;
+        }
+        t += p.Sleep(t, kTick) + jitter * ((n * 7919) % 100) / 100;
+    }
+    return r;
+}
+
+int main() {
+    for (const double hz : {72.0, 90.0, 120.0}) {
+        const Ran r = run(hz, 0.004, 0.0006, 1);
+        std::printf("      %g Hz: %d pictures, %d off, %d for one refresh, %.1f ms ahead at most, %d ticks\n", hz, r.pictures, r.off, r.twice, 1000 * r.most, r.ticks);
+        check("a picture for every refresh", std::fabs(r.pictures - 9 * hz) < 3 && r.twice == 0);
+        check("...each seen at the one it was drawn for", r.off == 0);
+        check("...begun no sooner than it needs to be", r.most < 0.0134 + 0.004 + 0.003 + 0.0055);
+        check("...without spinning", r.ticks < 10 * hz * 4);
+    }
+    const Ran slow = run(90, 0.007, 0.0006, 2);
+    check("one for every other refresh, when asked", std::fabs(slow.pictures - 9 * 45) < 3 && slow.off == 0);
+    const Ran slower = run(90, 0.014, 0.0006, 1);
+    check("pictures slower than the display still come", slower.pictures > 9 * 40);
+    const Ran blind = run(90, 0.004, 0.0006, 1, false);
+    check("a display that says nothing still gets pictures", blind.pictures > 9 * 45 && blind.pictures <= 9 * 100);
+    std::printf(failed ? "%d FAILED\n" : "all ok\n", failed);
+    return failed ? 1 : 0;
+}
