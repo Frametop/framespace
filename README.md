@@ -45,7 +45,7 @@ space/sdk/build/ft-space-view FILE --info
 
 `ft-space-view` is an app that shows a USD, USDA, USDC, USDZ, glTF or GLB file in a volume of its own, the way a visionOS app shows one with `Model3D` or `Entity(named:)` ([demo/ft-space-view.c](demo/ft-space-view.c)). It loads the file itself, through `libftspace_asset` (`sdk/Sources/CFTSpaceAsset/include/ftspace_asset.h`), and sends ft-space meshes, materials and textures over the apps' socket. The model shows at its own size, or smaller to fit 1.5 m; `--fit` sets its longest side. A drag turns it. `--info` only loads it and prints what it read.
 
-USD is read with lightusd at a pinned commit (`sdk/build.sh` fetches and builds it the first time, a few minutes on four cores), glTF with cgltf, and textures are PNG or JPEG, halved until they fit 4096 pixels a side. A texture or buffer has to be inside the USDZ or the model's folder; one outside it is left out (a texture) or refused (a glTF buffer). What a model keeps and drops is listed in `ftspace_asset.h`: no animation, skinning or blend shapes yet.
+USD is read with lightusd at a pinned commit (`sdk/build.sh` fetches and builds it the first time, a few minutes on four cores, and Jolt for physics with it), glTF with cgltf, and textures are PNG or JPEG, halved until they fit 4096 pixels a side. A texture or buffer has to be inside the USDZ or the model's folder; one outside it is left out (a texture) or refused (a glTF buffer). What a model keeps and drops is listed in `ftspace_asset.h`: no animation, skinning or blend shapes yet.
 
 These aren't part of a release. They're what apps build against.
 
@@ -61,7 +61,7 @@ podman run --rm --userns=keep-id --user $(id -u):$(id -g) -e FRAME_IN_BOX=1 -e H
 
 `space/sdk/build.sh` builds everything it can where it runs: in Frametop's image it leaves out what needs Pango's headers.
 
-A visionOS app written with SwiftUI and RealityKit builds here as a Swift package that depends on `space/sdk`: its sources stay as they are, and `import SwiftUI` and `import RealityKit` get the SDK's modules (what they have: [DESIGN.md](DESIGN.md#the-swift-sdk)). [samples/README.md](samples/README.md) has five such apps, how to build and run one, and `samples/bundle.sh`, which puts an app and the Swift runtime in a folder that runs in Frametop's image. `space/sdk/test.sh` runs `swift test` in the SDK container, which tests the SDK against a stand-in for ft-space.
+A visionOS app written with SwiftUI and RealityKit builds here as a Swift package that depends on `space/sdk`: its sources stay as they are, and `import SwiftUI` and `import RealityKit` get the SDK's modules (what they have: [DESIGN.md](DESIGN.md#the-swift-sdk)). [samples/README.md](samples/README.md) has six such apps, how to build and run one, and `samples/bundle.sh`, which puts an app and the Swift runtime in a folder that runs in Frametop's image. `space/sdk/test.sh` runs `swift test` in the SDK container, which tests the SDK against a stand-in for ft-space.
 
 ## Windows
 
@@ -99,7 +99,7 @@ Names follow model file names: lower-case letters, digits, `-` and `_`, up to 31
 
 ## Pointing
 
-Every pointer Frametop has reaches the shared space through SteamVR's laser: a controller's, the gaze pointer's and a hand's ray all drive it. The laser lands on clear overlays standing where the windows and volumes do (`panes.h`), and ft-space turns the point it lands on and the pointing device's pose back into a ray through the room (`laser.h`). Anywhere else the laser passes through to the panels behind. With the hand tracker running, index fingertips touch apps' targets directly.
+Every pointer Frametop has reaches the shared space through SteamVR's laser: a controller's, the gaze pointer's and a hand's ray all drive it. The laser lands on clear overlays standing where the windows and volumes do (`panes.h`), and ft-space turns the point it lands on and the pointing device's pose back into a ray through the room (`laser.h`). Anywhere else the laser passes through to the panels behind. With the hand tracker running, any fingertip or palm presses what it goes into, several at once, and a pinch within 2 cm of something picks it up. A hand that near has no laser of its own, though SteamVR's beam still shows ([DESIGN.md](DESIGN.md#input) has the distances).
 
 What a ray is on lights up, and a dot shows where it lands on a volume. A press let go near where it was pressed taps; one that moves more than that (1.4 degrees, or a centimetre for a fingertip) drags, and apps hear where in their scene. Each scene has a grab bar under it, drawn by ft-space: press it and move to carry the scene, which turns to face you. The round button beside the bar closes the scene when a press is let go on it.
 
@@ -124,6 +124,11 @@ Limits that stay with SteamVR's overlays:
 - `tests/volume-test.cpp` (in `just test-c`): where a volume stands and the matrices that stand it there, the sheet and what each eye sees through it (`sheetplan.h`), when a still head needs no new picture, and the commands.
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
 - `tests/input-test.cpp` (in `just test-c`, under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and where the panes the laser lands on stand (`paneplan.h`).
+- `tests/touch-test.cpp` (in `just test-c`): hands at a window's buttons and a ball: each fingertip presses what it goes into, once a poke and only through a button's front, and a pinch carries a scene by its bar.
+- `tests/place-test.cpp`, `tests/drawlist-test.cpp`, `tests/tracking-test.cpp` (in `just test-c`): where a new scene opens, what each eye's picture is drawn from and in what order, and which apps are told the head and hands.
+- `tests/test_space_hands.py`: `ft-space --headless` with the testbench's fake hands: a fingertip taps, a pinch drags, both hands at once, and a hand in front of a volume leaves a hole in its picture.
+- `tests/test_space_blocks.py`: the Blocks sample with the same fake hands: a finger pushes a block, and a pinch picks one up and throws it. Skipped where the sample isn't bundled.
+- `tests/bench_touch.py` isn't a test: it measures how many pokes an app is told of, and how soon.
 - `tests/test_space_input.py`: `ft-space --headless` with `ft-space-demo` and the `point` command: a press on the ball taps it, one that moves drags the cone, and the close button closes the scene. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_windows.py`: `ft-space --headless` with `ft-space-window`: the glass, the text, the button (not dimmed by the glass behind it) and the ball must show in both eyes; a press on the button taps it at its middle and the window's text changes; the glass stops a ray and taps nothing. Skipped where `ft-space-window` isn't built (it needs the SDK container) or there's no GPU.
 - `tests/test_space_apps.py`: `ft-space --headless` with `ft-space-demo` connected: the app's volume must show in both eyes, ft-space's commands must see the app, and its volume must go when it does. Skipped where the programs aren't built or there's no GPU.

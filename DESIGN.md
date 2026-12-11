@@ -87,14 +87,15 @@ Apps are built in the SDK container (`space/sdk/Containerfile`), on the same Fed
 - **Rays, through SteamVR's laser:** Steam reads the controllers itself, so an overlay process can't take their triggers ([docs/design-input.md](../docs/design-input.md)). ft-space puts up overlays that take SteamVR's laser mouse instead, the way Frametop's panels do, and every pointer Frametop has drives that laser: a controller's, the gaze pointer's (Frametop's gaze mode, where a pinch is the click), and a hand's ray. These are the **panes** (`panes.h`; `paneplan.h` says where): clear, one for each window, each volume and each input target of an immersive space, standing where that thing stands. A window's lies on its glass and reaches past its bar; a volume's goes through its middle and faces the viewer, standing still while the head sways. A pane only catches the laser: ft-space turns the point on it and the pointing device's pose into a ray through the room and finds what that ray meets (`laser.h`). It keeps the ray in the device's own space, so it turns with the device between events, and while the button is down doesn't read it again, since the pane may be moving with the scene it carries. The left button is the press. While a VR game runs the panes don't turn SteamVR's laser on.
 
   The sheet itself takes no laser. It did at first, and buttons were nearly impossible to hit (user, 2026-12-10). The sheet stands at the nearest scene's depth and the ray goes on past it, so SteamVR's dot, lined up with a button by eye, was centimetres off it for a ray from the hand: a few for one window, 20 or more with a globe open nearer by. The sheet also moves with the head, between SteamVR's reading of a point and ours. Its mouse scale is nearly flat, so the 3D mouse's own ray test, which tries every overlay, passes it by.
-- **Hands, direct:** an index fingertip (the hand tracker's landmark 8, as the cameras saw it) that comes within 4 mm of an input target touches it, and lets go 2 cm out. Moving while touching drags.
+- **Hands, direct** (`touch.h`, `reach.h`): every fingertip and both palms press what they go into, as many at once as there are. There's no mode to switch: a hand within 7.5 cm of something touches it, and has no laser until it's 11 cm off. A button is pressed only by going in through its front, however quick the poke; it rises to a finger about to touch it and sinks under one that does. A finger lets go 1.2 cm in front of a flat thing, or 2 cm outside a solid one. Moving along a face 1 cm (2 cm in a solid thing) drags. A hand that types, or that was already in something when it was first seen, presses nothing.
+- **A pinch right at something** (within 2 cm) picks it up: an app's target, or a scene's grab bar, which comes along with the hand. It drags after 1 cm. The hand has to close there; one that closes in mid air and drifts onto something holds nothing. The app hears which it was: `FT_SRC_TOUCH` for a fingertip or palm, `FT_SRC_PINCH` for a pinch, `FT_SRC_CONTROLLER` for a laser.
 - **Commands:** `point` and `touch` give rays and fingertips by hand, for tests and headless runs.
 
 `input.h` finds what each ray meets first (`pick.h`): an input target, or a scene's bar or close button. A target is hit as the shape its app gave it (box, ball, capsule, or a mesh's own triangles), so a ray past a globe's edge misses it. A ray that just misses a button takes the nearest one within 1.1 degrees or 3.5 cm, whichever is less, and one already on a button holds on a little longer. Off something else that takes presses it reaches half as far.
 
 What a ray is on reacts without its app (`glow.h`): a glow round the pointer and a slight lift, eased in and out, and a dip and a brighter glow from the moment of the press until it's let go. The app hears `PRESS` and `RELEASE`, which is how a SwiftUI `ButtonStyle` sees `isPressed`.
 
-Besides those, apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never a ray or where you look.
+Besides those, apps get `TAP` and `DRAG_BEGIN`/`DRAG_CHANGE`/`DRAG_END` only, never a ray or where you look, and hands only as [Hands and depth](#hands-and-depth) says.
 
 Where a ray lands on a volume or in an immersive space, ft-space draws a dot, since SteamVR's would be at the pane's depth; on a window SteamVR's shows. A press let go near where it was pressed taps; past 1 cm, or for a ray 1.4 degrees (a hand turns as it presses), it drags, beginning where it was pressed. The SDK takes a drag nothing wanted for the tap it was meant as when it's let go still on what it pressed, so a button needs no steadier a hand than that. An event's `local` is in the entity's space, `point` in the scene's, and a drag's `translation` is how far it moved in the scene's space. A drag's `local` and `point` stay in the entity and scene as they stood at its press, to its end. Open: a ray's drag follows a sphere at the press distance rather than the target's plane, so a view seen at an angle moves less than the laser's point on it (about a fifth at 60 degrees). A ray that goes mid-drag ends the drag where it was, and taps nothing.
 
@@ -102,9 +103,36 @@ Every scene has a grab bar under it, drawn by ft-space (`chrome.h`): press it an
 
 Open: the panes don't depend on the backend, but pointing with the projection one hasn't been tried, and gaze with a pinch reaches the shared space only through Frametop's gaze mode, not from `ft-gazed` directly.
 
+## Hands and depth
+
+**A hand hides what's behind it, and is hidden by what's in front** (`veil.h`). The sheet and the hands ft-handview draws are flat overlays, one wholly over the other. While a hand is within 10 cm of a scene, the sheet goes over the hands and the shared pass draws the hand's shape as a hole: the hand shows through it. With no hand near, nothing changes and nothing is drawn for it.
+
+**Apps see hands as on Vision Pro:** only while they have an immersive space, and only once the viewer has said yes (`tracking.h`, `FT_TRACK`, `FT_EV_TRACKED`). The SDK asks in a window of the app's and keeps the answer in `~/.config/frametop/space-permissions.json`, which the viewer can edit. That answer is a courtesy, not a barrier: ft-space tells hands to any app of this user's that asks, and an `AnchorEntity` follows a hand whether or not the app asked the viewer. Two ways to have them:
+
+- `ARKitSession` with `HandTrackingProvider`: 27 joints a hand, made from the tracker's 21 points. `WorldTrackingProvider` gives the head.
+- `AnchorEntity(.hand(...))`, which RealityKit moves by itself, with `SpatialTrackingSession` for the question.
+
+> **Not checked against a Vision Pro:** which way each joint's axes run. Ours come from Apple's forums ([thread 752795](https://developer.apple.com/forums/thread/752795)), and `HandJoints.swift` has them in one place. An app that only uses where joints are doesn't care.
+
+There are no room planes or meshes, so `PlaneDetectionProvider` and `SceneReconstructionProvider` aren't supported, as in visionOS's simulator. The floor of an immersive space is at y = 0.
+
+## Physics
+
+RealityKit's physics and collision events run in the app, on [Jolt](https://github.com/jrouwe/JoltPhysics) (pinned, MIT; `sdk/build.sh` builds it, `CFTSpacePhysics` is a C face on it). `PhysicsWorld.swift` follows the entity trees and steps at the app's 90 Hz ticks; ft-space only sees entities move. It costs nothing until an app has a physics body or listens for collisions, and stops again when everything rests.
+
+What it does: static, kinematic and dynamic bodies; boxes, balls, capsules, hulls and meshes; friction, bounce, damping, locked axes, gravity, forces and impulses; `CollisionEvents`; collision groups, filters and triggers; `Scene.raycast`.
+
+- A `CollisionComponent` with no body is passed through, and still tells its collisions. A body with no `CollisionComponent` meets nothing.
+- A hand anchor has a simulation of its own unless its `physicsSimulation` is `.none`, as on visionOS: an app sets that for fingers to push things.
+- A body that goes from kinematic to dynamic keeps the speed it was carried at over the last tenth of a second, so letting go throws.
+- A kinematic body that jumps 25 cm or more in a tick is put there rather than swept through what's between.
+- The default material (friction 0.6, bounce 0.2) and damping (0.05) are our choice: Apple doesn't publish its own.
+
+Not there: joints, `inertia` and `centerOfMass` (kept and not used), and turning a held thing with the hand. Measured on the Frame: 200 blocks in a heap take 0.76 ms a step (worst 2.17).
+
 ## The Swift SDK
 
-`space/sdk` builds as a Swift package of three modules an app imports, `SwiftUI`, `RealityKit` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: ft-space's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
+`space/sdk` builds as a Swift package of the modules an app imports, `SwiftUI`, `RealityKit`, `ARKit`, `QuartzCore` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: ft-space's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
 
 What it has, from Apple's public documentation:
 
@@ -112,10 +140,11 @@ What it has, from Apple's public documentation:
 - **2D views.** Text, images (an SF Symbol name draws the nearest Unicode character), shapes and paths, colours and gradients, stacks, grids and alignment guides, `NavigationStack` with its links, title and back button, `Picker`, `ForEach`, `Spacer`, `Divider`, Button, Toggle, Slider, Stepper and ProgressView, glass, padding, frames, `.offset(z:)`, and SwiftUI's layout as its documentation describes it. State: `@State`, `@Binding`, `@Observable` with `@Bindable`, `@Environment`. Lifecycle: `onAppear`, `onDisappear`, `task`, `onChange`.
 - **3D content.** `RealityView` (make, update, attachments, placeholder), `Model3D` with `resizable` and `scaledToFit` (fitting width and height, as visionOS's does), entities and their tree, transforms and `look(at:)`, coordinate conversion, `ModelEntity`, generated meshes (box, sphere, cone, cylinder, plane), `SimpleMaterial`, `UnlitMaterial`, `PhysicallyBasedMaterial` with textures, opacity, enabled.
 - **Models from files.** `Entity(named:in:)`, `Entity(contentsOf:)`, `Entity.load` and `loadModel`, and `Model3D(named:)`, from the app's bundle or a path: USD, USDA, USDC, USDZ, glTF, GLB (`libftspace_asset`).
-- **Input.** `SpatialTapGesture`, `TapGesture` and `DragGesture` on views, and on entities with `targetedToAnyEntity` and `targetedToEntity`, with `InputTargetComponent`, `CollisionComponent` (and `generateCollisionShapes`) and `HoverEffectComponent`. A drag on a view goes from where it began by how far it has moved, so a view that changes size while dragged (and is drawn again) keeps its drag.
+- **Input.** `SpatialTapGesture`, `TapGesture` and `DragGesture` on views, and on entities with `targetedToAnyEntity` and `targetedToEntity`, with `InputTargetComponent`, `CollisionComponent` (and `generateCollisionShapes`) and `HoverEffectComponent`. `DragGesture.handActivationBehavior(.pinch)` leaves pokes alone, `InputTargetComponent`'s `allowedInputTypes` tells a hand at something from a laser, and a drag has a `velocity`. A drag on a view goes from where it began by how far it has moved, so a view that changes size while dragged (and is drawn again) keeps its drag.
+- **Hands and physics.** As the two sections above say.
 - **Frames.** Custom components and systems (`registerComponent`, `registerSystem`, `EntityQuery`), `SceneEvents.Update`, `move(to:)`, and `FromToByAnimation` and `OrbitAnimation`, stepped at 90 Hz while something wants frames.
 
-What builds and does nothing yet, so apps compile: physics and collision events, lights and shadows, anchors, spatial audio, particles, text meshes, a model file's own animations, two-handed gestures and long presses, toolbars, ornaments, sheets, SwiftUI animations, scrolling (a ScrollView lays its content out at full length), tabs (the first one), and `MagnifyGesture`. An immersive space's style is taken and shown as `.mixed`. A call that isn't there at all fails to build, which says which.
+What builds and does nothing yet, so apps compile: lights and shadows, anchors to planes and images, physics joints, spatial audio, particles, text meshes, a model file's own animations, two-handed gestures and long presses, toolbars, ornaments, sheets, SwiftUI animations, scrolling (a ScrollView lays its content out at full length), tabs (the first one), and `MagnifyGesture`. An immersive space's style is taken and shown as `.mixed`. A call that isn't there at all fails to build, which says which.
 
 `swift test` (`Tests/FTSpaceSDKTests`; `space/sdk/test.sh` runs it in the SDK container, and the check workflow runs that and builds the samples) runs the SDK against a stand-in for ft-space on the other end of a socket pair: what a RealityKit tree sends and in what order, only what changed after that, what goes taking its resources, a volume opening through SwiftUI and a tap reaching its gesture, a drag whose layer went going on to its end, gestures only for entities leaving their view untappable, an attachment running each build's handlers, and hang-ups.
 
@@ -129,11 +158,12 @@ Open: `TapGesture(count:)` takes every tap as one, and `simultaneousGesture` and
 | 2. One shared pass | Scene graph, PBR-lite renderer, view sheet and projection backends; model files become scenes | `scene-test`, offline snapshot, live captures |
 | 3. Apps | The protocol, per-app sessions with limits, `libftspace`, `ft-space-demo` | `proto-test` (a server core and a client over a socket pair), live captures |
 | 4. Assets | USD/USDZ and glTF loading in `libftspace_asset`, `ft-space-view FILE` | `test_space_assets.py` on files written by the test, live captures |
-| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser on the sheet, fingertips | `input-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
+| 5. Input | Hit testing, hover highlight, taps and drags, grab bar, close; SteamVR's laser, fingertips, palms and pinches | `input-test`, `touch-test`, `test_space_input.py` (`point` on `ft-space --headless`), live with the laser |
 | 6. Windows | 2D layers drawn in the app (Cairo, Pango) at z offsets, glass; the SDK container | `test_space_windows.py` (`ft-space-window` on `ft-space --headless`), `input-test`, live captures |
 | 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (`sdk/test.sh`: a stand-in ft-space over a socket pair), the samples |
 | 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), and Apple's Hello World, visionOS sources unchanged; `samples/run.sh` opens one in the headset and `samples/bundle.sh` makes a folder that runs in Frametop's image | Each run on `ft-space --headless` and pressed on with `point`, live captures |
+| 9. Hands and physics | Depth between hands and scenes, hands for apps (`ARKit`, `AnchorEntity`), collisions and physics | `tracking-test`, `test_space_hands.py`, `test_space_blocks.py` (an app played with by fake hands), `swift test` |
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
-**Tier B** (partly here): transform animations, custom systems and `RealityView` attachments are in; physics, particles, spatial audio, a model file's animations, ornaments and text meshes are later.
+**Tier B** (partly here): transform animations, custom systems, `RealityView` attachments, hands and physics are in; particles, spatial audio, a model file's animations, ornaments and text meshes are later.
 **Tier C** (needs Apple): Apple services (SharePlay, StoreKit, iCloud), Metal and `LowLevelMesh`, custom shaders.
