@@ -152,6 +152,8 @@ Not there: joints, `inertia` and `centerOfMass` (kept and not used), and turning
 
 `sdk` builds as a Swift package of the modules an app imports, `SwiftUI`, `RealityKit`, `ARKit`, `QuartzCore`, `Combine` and `simd`, over a runtime the app doesn't see (`FTSpaceRuntime`: the connection, ids, commits and events) and the C libraries. It runs on the main dispatch queue, which is the main actor's: framespace's events come in through a read source on it, and everything a turn of the queue changed goes out in one commit at its end. SwiftUI lays its windows out and draws their layers first, then RealityKit sends what changed in its entity trees (`Sync.swift`), so a picture never shows half an update.
 
+When only transforms change, the SDK collects the entities that moved and sends each final local transform at most once. The server composes child transforms with their parents. Moving a parent therefore leaves its children's meshes, materials and collision shapes alone. A change to the tree, components or resources still triggers the full walk, including any pending moves.
+
 What it has, from Apple's public documentation:
 
 - **Scenes.** `App`, `WindowGroup` and `Window`, `.volumetric`, `defaultSize` (in points or metres), `openWindow` and `dismissWindow`, `ImmersiveSpace` with `openImmersiveSpace` and `dismissImmersiveSpace` (one at a time). The first scene opens at launch. The app ends with its last scene.

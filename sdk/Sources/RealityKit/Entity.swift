@@ -15,7 +15,7 @@ import simd
     public private(set) weak var parent: Entity?
     package var kids: [Entity] = []
     package var store: [ObjectIdentifier: any Component] = [:]
-    package var local = Transform() { didSet { RealitySync.moved() } }
+    package var local = Transform() { didSet { RealitySync.moved(self) } }
     public var isEnabled = true { didSet { RealitySync.touch() } }
     /// What the sync last sent of it (Sync.swift).
     package var wire: Wire?
@@ -144,7 +144,8 @@ import simd
     private static func space(_ e: Entity?) -> simd_float4x4 { e?.worldMatrix ?? matrix_identity_float4x4 }
 
     public func transformMatrix(relativeTo reference: Entity?) -> simd_float4x4 {
-        Entity.space(reference).inverse * worldMatrix
+        guard let reference else { return worldMatrix }
+        return reference.worldMatrix.inverse * worldMatrix
     }
     public func setTransformMatrix(_ m: simd_float4x4, relativeTo reference: Entity?) {
         local = Transform(matrix: Entity.space(parent).inverse * Entity.space(reference) * m)

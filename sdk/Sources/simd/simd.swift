@@ -283,26 +283,29 @@ public struct simd_float4x4: Equatable, Sendable, CustomStringConvertible {
     }
     /// The inverse, by Gauss-Jordan elimination with partial pivoting.
     public var inverse: simd_float4x4 {
-        var a = [[Float]](repeating: [Float](repeating: 0, count: 8), count: 4)
-        for r in 0..<4 {
-            for c in 0..<4 { a[r][c] = self[c, r] }
-            a[r][4 + r] = 1
-        }
+        // Each row holds the input and the identity side by side. Work a
+        // whole row at once, keeping the same pivots and singular result.
+        let (x, y, z, w) = columns
+        var a = [
+            SIMD8<Float>(x.x, y.x, z.x, w.x, 1, 0, 0, 0),
+            SIMD8<Float>(x.y, y.y, z.y, w.y, 0, 1, 0, 0),
+            SIMD8<Float>(x.z, y.z, z.z, w.z, 0, 0, 1, 0),
+            SIMD8<Float>(x.w, y.w, z.w, w.w, 0, 0, 0, 1),
+        ]
         for col in 0..<4 {
             var pivot = col
             for r in col + 1..<4 where Swift.abs(a[r][col]) > Swift.abs(a[pivot][col]) { pivot = r }
             a.swapAt(col, pivot)
             let p = a[col][col]
             if p == 0 { return simd_float4x4() }
-            for c in 0..<8 { a[col][c] /= p }
+            let row = a[col] / p
+            a[col] = row
             for r in 0..<4 where r != col {
                 let f = a[r][col]
-                if f != 0 { for c in 0..<8 { a[r][c] -= f * a[col][c] } }
+                if f != 0 { a[r] -= f * row }
             }
         }
-        var out = simd_float4x4()
-        for r in 0..<4 { for c in 0..<4 { out[c, r] = a[r][4 + c] } }
-        return out
+        return simd_float4x4(rows: [a[0].highHalf, a[1].highHalf, a[2].highHalf, a[3].highHalf])
     }
 
     public static func == (a: simd_float4x4, b: simd_float4x4) -> Bool {

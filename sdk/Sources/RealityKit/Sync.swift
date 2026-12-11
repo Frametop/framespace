@@ -1,5 +1,6 @@
 // Sending entities to framespace. Before each commit (after SwiftUI has laid its windows out),
-// the sync walks the trees under each RealityView that shows and sends what differs from what it
+// the sync sends local transforms directly when only entities moved. Otherwise it walks the
+// trees under each RealityView that shows and sends what differs from what it
 // sent last: new and moved entities, transforms, models, input, enabled and opacity, and the
 // gone ones. Meshes, materials and textures go the first time something shown uses them, and
 // are freed once nothing does.
@@ -40,7 +41,8 @@ package struct Wire {
         let textures: [TextureResource]
     }
 
-    private var changed = false
+    private var needsWalk = false
+    private var moves: Set<Entity> = []
     /// The root the walk is under is in an immersive space, where anchors follow the viewer.
     private var immersive = false
     private var installed = false
@@ -58,13 +60,16 @@ package struct Wire {
         shared.markChanged()
     }
     /// An entity moved, and nothing else.
-    package static func moved() {
+    package static func moved(_ entity: Entity) {
         Physics.shared.moved()
-        shared.markChanged()
+        // A full walk already covers this move. An entity with no wire
+        // will send its initial transform when it joins a visible tree.
+        guard !shared.needsWalk, entity.wire != nil else { return }
+        if shared.moves.insert(entity).inserted { Space.shared.needsCommit() }
     }
 
     private func markChanged() {
-        changed = true
+        needsWalk = true
         Space.shared.needsCommit()
     }
 
@@ -86,7 +91,8 @@ package struct Wire {
     /// Forgets everything (the tests, with Space.reset).
     package func reset() {
         for (_, e) in sent { e.wire = nil }
-        changed = false
+        needsWalk = false
+        moves = []
         installed = false
         roots = []
         sent = [:]
@@ -100,8 +106,23 @@ package struct Wire {
     // MARK: the walk
 
     package func flush() {
-        guard changed, let c = Space.shared.conn else { return }
-        changed = false
+        guard let c = Space.shared.conn else { return }
+        if !needsWalk {
+            // The server composes children with their parents. A moved
+            // parent does not change any child's local transform.
+            for e in moves {
+                guard Space.shared.conn == c, let w = e.wire else { continue }
+                let m = rows34(e.local.matrix)
+                if m != w.matrix {
+                    Space.shared.call(fts_transform(c, w.id, m))
+                    e.wire?.matrix = m
+                }
+            }
+            moves.removeAll(keepingCapacity: true)
+            return
+        }
+        needsWalk = false
+        moves.removeAll(keepingCapacity: true)
         var seen = Set<ObjectIdentifier>()
         for r in roots where r.sceneId != 0 {
             immersive = r.host?.window?.isImmersive ?? false

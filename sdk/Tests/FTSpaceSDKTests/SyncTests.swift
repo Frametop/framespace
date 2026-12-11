@@ -85,6 +85,44 @@ final class SyncTests: XCTestCase {
         }
     }
 
+    func testMovingAParentSkipsItsChildAndCoalescesWrites() {
+        final class Probe: Material {
+            var calls = 0
+            func _wire() -> _MaterialWire {
+                calls += 1
+                return _MaterialWire()
+            }
+        }
+        MainActor.assumeIsolated {
+            let fake = FakeSpace()
+            let (root, box) = scene()
+            let probe = Probe()
+            box.model?.materials = [probe]
+            RealitySync.shared.attach(root)
+            Space.shared.flush()
+            _ = fake.take()
+            XCTAssertEqual(probe.calls, 1)
+
+            root.position.x = 1
+            root.position.x = 2
+            box.position.y = 1
+            box.position.y = 0.2   // back where it started
+            Space.shared.flush()
+            let sent = fake.take()
+            XCTAssertEqual(sent.map(\.type), [FT_TRANSFORM.rawValue, FT_COMMIT.rawValue])
+            let move = sent[0].read(ft_transform.self)
+            XCTAssertEqual(move.id, root.wire?.id)
+            XCTAssertEqual(floats(move.m)[3], 2)
+            XCTAssertEqual(probe.calls, 1, "a parent move should not read the child's material")
+
+            box.position.z = 1
+            box.components.set(OpacityComponent(opacity: 0.5))
+            Space.shared.flush()
+            XCTAssertEqual(fake.take().map(\.type), [FT_TRANSFORM.rawValue, FT_OPACITY.rawValue, FT_COMMIT.rawValue])
+            XCTAssertEqual(probe.calls, 2, "component changes still visit the tree")
+        }
+    }
+
     func testWhatGoesTakesItsMeshAndMaterial() {
         MainActor.assumeIsolated {
             let fake = FakeSpace()
@@ -95,9 +133,11 @@ final class SyncTests: XCTestCase {
             let boxId = first.filter { $0.is(FT_ENTITY) }.map { $0.read(ft_entity.self) }.first { text($0.name) == "Box" }!.id
             let meshId = first.first { $0.is(FT_MESH) }!.read(ft_mesh.self).id
 
+            box.position.x = 2   // pending moves must not outlive a removal
             box.removeFromParent()
             Space.shared.flush()
             let sent = fake.take()
+            XCTAssertFalse(sent.contains { $0.is(FT_TRANSFORM) })
             XCTAssertEqual(sent.filter { $0.is(FT_ENTITY_GONE) }.map { $0.read(ft_id.self).id }, [boxId])
             let freed = sent.filter { $0.is(FT_FREE) }.map { $0.read(ft_free.self) }
             XCTAssertEqual(Set(freed.map(\.kind)), [FT_FREE_MESH.rawValue, FT_FREE_MATERIAL.rawValue])
