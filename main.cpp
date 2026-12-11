@@ -15,7 +15,7 @@ namespace {
 int Usage() {
     std::fprintf(stderr,
                  "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME]\n"
-                 "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR]\n"
+                 "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N]\n"
                  "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -50,6 +50,7 @@ int main(int argc, char **argv) {
         if (!spacecmd::Number(val, n)) return Usage();
         if (!snapshot && (opt == "--side" || (opt == "--size" && !headlessOut.empty()))) live.side = int(n);
         else if (!snapshot && opt == "--order" && headlessOut.empty()) live.order = int(n);
+        else if (opt == "--bench" && !headlessOut.empty()) live.bench = int(n);
         else if (!snapshot && opt == "--seconds") live.seconds = n;
         else if (!snapshot && opt == "--status") live.status = n;
         else if (snapshot && opt == "--away") picture.away = n;

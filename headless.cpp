@@ -5,6 +5,7 @@
 #include "admin.h"
 #include "apps.h"
 #include "backend.h"
+#include "bench.h"
 #include "handsin.h"
 
 #include <signal.h>
@@ -20,6 +21,7 @@ namespace headless {
 
 namespace {
 
+constexpr int kBenchSide = 2048;   // the live picture's, as samples/run.sh opens it
 constexpr auto kDrawEvery = std::chrono::milliseconds(50);
 
 volatile sig_atomic_t g_stop = 0;
@@ -100,6 +102,11 @@ int Run(const space::Ask &ask, const std::string &out) {
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
             std::this_thread::sleep_until(now + std::chrono::milliseconds(5));
+        }
+        if (status == 0 && ask.bench > 0) {
+            std::vector<world::Draw> draws = world.Draws();
+            in.AddDraws(draws);
+            if (!bench::Run(renderer, head, draws, hands.veil().triangles(), kBenchSide, ask.bench)) status = 1;
         }
         in.Free();
         world.Clear();

@@ -21,7 +21,7 @@ The trick that makes a flat overlay hold a 3D model was already in Frametop: ft-
 
 ```
 screens/build/ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME]
-screens/build/ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME]
+screens/build/ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N]
 screens/build/ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
@@ -30,6 +30,8 @@ It's built by `screens/build.sh`, next to ft-avatars, because it shows its pictu
 Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: `ft-model-import` writes one from a VRM, glTF or FBX avatar ([avatar/README.md](../avatar/README.md)). The model is drawn rigid, in its rest pose.
 
 With no headset on, `--headless` runs the whole shared space, apps and commands included, for a still head at the room's middle looking along -z, and draws every change to `OUT.png` (both eyes side by side, clear where nothing is), printing `drew N` each time. `screens/build/ft-space-demo` is an app to try it with ([demo/ft-space-demo.c](demo/ft-space-demo.c)): a textured base, a turning cube, a ball that changes colour when tapped and a cone that follows a drag.
+
+`--hands DIR` reads hands from `DIR`, in the files ft-hands publishes: the testbench's fake hands write them (`tests/test_space_hands.py`). `--bench N` ends by drawing what's there `N` times the way the live sheet does, and prints the milliseconds a picture takes (`bench.h`). Five sample apps at once, 2048 by 1920 an eye, on 2026-12-10: 2.04 ms of GPU and 0.27 of CPU. Of the GPU's, 0.8 goes on an empty picture that size, and edges smoothed with two samples a pixel instead of four take 0.99 in all.
 
 `--snapshot` writes what a volume looks like, drawn as live: the model standing in the room's middle, both eyes' views of it through the sheet side by side, clear where it isn't. `--round` walks the eyes round it, and `--yaw` turns the model instead.
 
@@ -106,6 +108,7 @@ Pointing with the projection backend hasn't been tried: use the sheet (the defau
 ## How it draws
 
 - **One pass for every app.** Every scene's meshes are drawn into one picture with one depth buffer (`meshgpu.h`), so volumes hide each other correctly and share one light. Materials are a fixed set, as in visionOS: physically based (base colour, metallic, roughness, emissive, normal map), unlit, see-through and cut-out. Apps never send shaders.
+- **Only what shows, the cheap way.** What an eye can't see, or that lies outside its scene, isn't sent, and solid things go nearest first so the GPU skips what they hide (`drawlist.h`). Each kind of thing has a shader of its own (`program.h`): flat text and glass skip the lighting, and only what may be cut at its scene's edge asks each pixel.
 - **One sheet.** The picture goes on one SteamVR overlay (`frametop.space`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet faces your head through the nearest scene in sight and is as big as what the eyes see of every scene, and so is its picture (`sheetplan.h`).
 - **Drawn only when something changed.** At most 45 times a second (half the displays' rate), and only when an app committed a change, a scene moved, or your head moved enough to move your eyes half a millimetre. A still head costs nothing. It goes by the head and not the eyes: the Frame's eye tracker moves each eye's place in the head by up to a millimetre at every sample, even with the head still.
 - **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21). `--order N` puts it elsewhere, such as 23, over the panels.

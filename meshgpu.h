@@ -5,6 +5,8 @@
 #pragma once
 
 #include "../avatar/view/viewmath.h"
+#include "drawlist.h"
+#include "program.h"
 #include "world.h"
 
 #include <GLES2/gl2.h>
@@ -34,8 +36,8 @@ public:
     void FreeMesh(uint32_t handle) override;
     void FreeTexture(uint32_t handle) override;
 
-    // Clears the eyes' parts of the framebuffer bound (colour to clear, depth) and draws `draws` for each eye:
-    // what's solid first, then what's see-through, farthest first. `holes` (triangles in the room, nine
+    // Clears the eyes' parts of the framebuffer bound (colour to clear, depth) and draws `draws` for each eye
+    // (drawlist.h). `holes` (triangles in the room, nine
     // numbers each) are drawn clear: nothing shows behind them (veil.h).
     void Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3], const std::vector<float> &holes = {}) const;
 
@@ -43,12 +45,15 @@ private:
     struct GpuMesh {
         GLuint vbo = 0, ibo = 0;
     };
+    void Holes(const std::vector<float> &holes, const Eye *eyes, int count) const;
+    int Kind(const drawlist::Item &it) const;                            // which program draws it
+    void Place(const program::Program &p, const world::Draw &d) const;   // where a thing is, and how lit up
+    void Dress(const program::Program &p, int kind, const drawlist::Item &it) const;   // a part's material
+
     GLuint holeProg_ = 0, holeVbo_ = 0;
     GLint holeClip_ = -1;
-    GLuint prog_ = 0, white_ = 0, flat_ = 0;
-    GLint uWorld_ = -1, uNormal_ = -1, uClip_ = -1, uEye_ = -1, uLight_ = -1, uBase_ = -1, uEmissive_ = -1, uPbr_ = -1, uLook_ = -1;
-    GLint uGlow_ = -1, uSpot_ = -1, uScene_ = -1, uSceneLo_ = -1, uSceneHi_ = -1;
-    GLint tBase_ = -1, tEmissive_ = -1, tNormal_ = -1, tMr_ = -1;
+    program::Program programs_[program::kKinds];
+    GLuint white_ = 0, flat_ = 0;
     bool anyMips_ = false;   // makes mipmaps for a texture of any size
     float aniso_ = 1;        // samples along the slant of a texture seen on one
     uint32_t next_ = 1;
