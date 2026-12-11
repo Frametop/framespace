@@ -44,21 +44,27 @@ const Place *Sheet::Still(const Place &to) const {
     return visible() && !Same(seen, to) ? &seen : nullptr;
 }
 
-vroutput::Buffer &Sheet::Next(const Place &at) {
+void Sheet::Next(const Place &at) {
     const int face = Still(at) ? turn_.other() : turn_.seen();
     place_[face] = at;
-    vroutput::Buffer &into = out_[turn_.Next(face)];
-    glBindFramebuffer(GL_FRAMEBUFFER, into.fbo);
-    return into;
+    last_ = turn_.Next(face);
+    glBindFramebuffer(GL_FRAMEBUFFER, out_[last_].fbo);
+}
+
+void Sheet::Submit(const vroutput::Maker &maker) {
+    vroutput::Fence(maker, out_[last_]);
 }
 
 bool Sheet::Show(const vroutput::Maker &maker) {
     const double now = Now();
     if (turn_.Goes(now)) overlay_[turn_.other()].Show(false);
+    // During a handoff, publish the two pictures together, after the last
+    // draw completes. The first may have finished a compositor frame earlier.
+    if (turn_.drawing() && !vroutput::Passed(maker, out_[last_])) return false;
     bool up = false;
     for (int f = 0; f < 2; ++f) {
         const changeover::Face &face = turn_.face(f);
-        if (face.drawing < 0 || !vroutput::Passed(maker, out_[face.drawing])) continue;
+        if (face.drawing < 0) continue;
         const bool first = face.shown < 0;
         overlay_[f].Tell(out_[face.drawing], ViewOf(place_[f]));
         turn_.Up(f, now);

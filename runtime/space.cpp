@@ -244,10 +244,8 @@ int Run(const Ask &ask) {
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
-                gpu.Begin();
-                if (show->Draw({head, list, double(now) / 1e9}, renderer, maker)) ++draws, trace.Drawn(beganAt, beganAt + till, head, show->stood(), show->changing(), show->plan());
+                if (show->Draw({head, list, double(now) / 1e9, gpu}, renderer, maker)) ++draws, trace.Drawn(beganAt, beganAt + till, head, show->stood(), show->changing(), show->plan());
                 if (now - listedAt > 500'000'000) trace.Things(double(now) / 1e9, list), listedAt = now;
-                gpu.End();
                 std::memcpy(drawnFor, pose, sizeof drawnFor);
                 drawnVersion = world.version(), drawnInput = in.version();
             }

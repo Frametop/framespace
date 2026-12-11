@@ -46,7 +46,7 @@ bool Make(const Maker &m, int w, int h, Buffer &out);
 void Free(const Maker &m, Buffer &b);
 
 // After the last draw call into it: the GPU is told to get on with it, and Passed says when it
-// has finished (never waiting). A buffer goes to SteamVR once it has passed.
+// has finished (blocking only if EGL fails). A buffer goes to SteamVR once it has passed.
 void Fence(const Maker &m, Buffer &b);
 bool Passed(const Maker &m, Buffer &b);
 

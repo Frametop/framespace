@@ -155,8 +155,13 @@ public:
         if (!sheet_.changing() && !standing_.Stand(p.head, p.draws, side_, p.seconds, screens_)) return Hide(), false;
         const twosheets::Place to{GlassOf(standing_.plan()), standing_.px().w, standing_.px().h};
         const twosheets::Place *still = sheet_.Still(to);
-        if (!One(to, p, r, maker)) return Hide(), false;
-        if (still) One(*still, p, r, maker);   // on its way there, it goes on being seen where it is
+        if (!One(to, p, r)) return Hide(), false;
+        if (still) One(*still, p, r);
+        // Leave the multisample target before fencing its resolved image.
+        // End the timer in this same batch, before the fence flushes it.
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        p.gpu.End();
+        sheet_.Submit(maker);
         return true;
     }
     bool Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
@@ -172,16 +177,16 @@ public:
 
 private:
     // A picture for a place. False when nothing's seen through it from here.
-    bool One(const twosheets::Place &at, const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) {
+    bool One(const twosheets::Place &at, const Picture &p, const meshgpu::Renderer &r) {
         meshgpu::Eye eyes[2];
         if (!Through(p.head, at.at, {at.w, at.h}, eyes)) return false;
         float light[3];
         Light(light);
-        vroutput::Buffer &into = sheet_.Next(at);
+        sheet_.Next(at);
+        p.gpu.Begin();   // the second view continues the same query
         r.Draw(p.draws, eyes, 2, light);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
-        vroutput::Fence(maker, into);
         return true;
     }
 
@@ -240,7 +245,9 @@ public:
         glBindFramebuffer(GL_FRAMEBUFFER, out_[pick].fbo);
         float light[3];
         Light(light);
+        p.gpu.Begin();
         r.Draw(p.draws, eyes, 2, light);
+        p.gpu.End();
         vroutput::Fence(maker, out_[pick]);
         return true;
     }

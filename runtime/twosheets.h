@@ -32,7 +32,9 @@ public:
     // The buffer to draw a picture for a place in, bound: the place it's to be at, or Still's.
     // Each eye's picture goes in the buffer's first rows, the left's in its first columns and the
     // right's straight after.
-    vroutput::Buffer &Next(const Place &at);
+    void Next(const Place &at);
+    // One fence covers all views of the same pose in this GL context.
+    void Submit(const vroutput::Maker &maker);
     // Pictures the GPU has finished go up, and a change of places goes on. True when one did. Call
     // it often.
     bool Show(const vroutput::Maker &maker);
@@ -56,6 +58,7 @@ private:
     sheet::Buffers out_;
     Place place_[2];   // each face's
     changeover::Changeover turn_;
+    int last_ = -1;   // the last buffer drawn in this submission
     double upAt_[2] = {}, changeAt_ = 0, longest_ = 0;   // seconds
 };
 

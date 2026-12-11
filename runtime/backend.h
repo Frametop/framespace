@@ -13,6 +13,7 @@
 
 #include "../lib/draw/mirror.h"
 #include "meshgpu.h"
+#include "gputime.h"
 #include "sheetplan.h"
 #include "../lib/draw/vroutput.h"
 
@@ -29,6 +30,7 @@ struct Picture {
     const Head &head;
     const std::vector<world::Draw> &draws;
     double seconds;   // now, by some clock
+    gputime::Timer &gpu;
 };
 
 class Backend {

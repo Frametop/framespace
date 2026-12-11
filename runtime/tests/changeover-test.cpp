@@ -14,6 +14,16 @@ static void check(const char *what, bool ok) {
 }
 
 int main() {
+    Changeover steady;
+    int last[changeover::kBuffers] = {};
+    bool rested = true;
+    for (int i = 1; i <= 100; ++i) {
+        const int b = steady.Next(0);
+        rested = rested && (!last[b] || i - last[b] >= changeover::kBuffers);
+        last[b] = i;
+        steady.Up(0, i / 90.0);
+    }
+    check("a steady sheet uses every spare buffer before redrawing one", rested);
     Changeover c;
     check("nothing yet", !c.changing() && !c.drawing() && c.seen() == 0);
     c.Next(0), c.Up(0, 0);

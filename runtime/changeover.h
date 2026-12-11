@@ -32,8 +32,12 @@ public:
 
     // The buffer for a face's next picture, when it isn't drawing one.
     int Next(int f) {
-        int pick = 0;
-        while (face_[0].has(pick) || face_[1].has(pick)) ++pick;
+        // SteamVR gives no release fence. Use the least recently drawn free
+        // buffer, including the spare three between changes of plane.
+        int pick = -1;
+        for (int i = 0; i < kBuffers; ++i)
+            if (!face_[0].has(i) && !face_[1].has(i) && (pick < 0 || used_[i] < used_[pick])) pick = i;
+        used_[pick] = ++sequence_;
         return face_[f].drawing = pick;
     }
     // A face's picture is finished, and goes up.
@@ -60,6 +64,7 @@ public:
 
 private:
     Face face_[2];
+    unsigned long long used_[kBuffers] = {}, sequence_ = 0;
     int seen_ = 0;
     bool leaving_ = false;   // the other face is the one that was seen till now
     double upAt_ = 0, leftAt_ = 0;

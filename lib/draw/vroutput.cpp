@@ -83,12 +83,15 @@ void Free(const Maker &m, Buffer &o) {
 void Fence(const Maker &m, Buffer &o) {
     if (o.fence != EGL_NO_SYNC_KHR) m.egl.destroySync(m.dpy, o.fence);
     o.fence = m.egl.createSync(m.dpy, EGL_SYNC_FENCE_KHR, nullptr);
-    glFlush();
+    if (o.fence == EGL_NO_SYNC_KHR) glFinish();   // never publish an unfenced draw
+    else glFlush();
 }
 
 bool Passed(const Maker &m, Buffer &o) {
     if (o.fence == EGL_NO_SYNC_KHR) return true;
-    if (m.egl.clientWaitSync(m.dpy, o.fence, 0, 0) == EGL_TIMEOUT_EXPIRED_KHR) return false;
+    const EGLint result = m.egl.clientWaitSync(m.dpy, o.fence, 0, 0);
+    if (result == EGL_TIMEOUT_EXPIRED_KHR) return false;
+    if (result != EGL_CONDITION_SATISFIED_KHR) glFinish();
     m.egl.destroySync(m.dpy, o.fence);
     o.fence = EGL_NO_SYNC_KHR;
     return true;
