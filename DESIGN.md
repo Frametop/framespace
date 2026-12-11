@@ -163,6 +163,27 @@ What builds and does nothing yet, so apps compile: lights and shadows, anchors t
 
 Open: `TapGesture(count:)` takes every tap as one, and `simultaneousGesture` and `highPriorityGesture` are `gesture`.
 
+## Becoming a project of its own
+
+The plan (Daenon, 2026-12-11): the shared space becomes an SDK, a project of its own that Frametop works with, for developers to make apps for the Steam Frame with. So what an app gets has to come from ft-space or the SDK, never from code in a sample. Where that stands:
+
+| What an app gets | Where it is |
+|---|---|
+| Hands hiding things and hidden by them | ft-space and ft-handview. An app has no code for it |
+| One picture of every app, its depth, where it stands | ft-space |
+| Presses, pinches, drags, lasers, grab bars, hand permission | ft-space and the SDK |
+| Physics, hand anchors, throwing, hands that jump | the SDK (`RealityKit` over Jolt) |
+| A hand that things bump into and rest on | **the app**: `samples/Blocks/Sources/PlayHand.swift` puts a ball on each joint and a box on the palm |
+| Picking a thing up between a thumb and a finger | **the app**: `samples/Blocks/Sources/Hands.swift` |
+
+The last two are the app's on visionOS as well, and Blocks does them with Apple's API alone. Every app that plays with hands would write them again, so they're the first things to offer in a module of our own (not one of Apple's names), beside the API that matches Apple's.
+
+What ft-space takes from the rest of the repo, which would come with it or be agreed on:
+
+- **Comes along:** `avatar/vec.h`, `avatar/modelfile.h`, `avatar/bodyfile.h`, `avatar/view/` (`sheet.h`, `mirror.h`, `viewmath.h`, `canvas.h`, `wearer.h`), `avatar/room/billboard.h`, `screens/vroutput.h`, `screens/gpuctx.h`, `screens/rendernode.h`, `conf/vrdevices.h`, `conf/vrscene.h`. All are drawing and SteamVR plumbing with nothing of the desktop in them.
+- **A contract with Frametop:** the hands themselves (`screens/handcut.h`, `screens/handtiming.h`, `hands/include/fh_headpose.h`, `pointer/driver/hands/typinggate.h`, read from Frametop's hand tracking), and what hides them (`screens/handsolids.h`, told to ft-handview). Each wants a version and a place both projects read it from. Without Frametop running, apps would still show and take a laser, with no hands.
+- **Already apart:** the Swift SDK (`sdk/`) has only the app protocol (`sdk/Sources/CFTSpace/include/ftspace_proto.h`) in common with ft-space. An app built for another version of it is refused.
+
 ## Stages
 
 | Stage | What it delivers | Tested by |
