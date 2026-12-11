@@ -41,6 +41,8 @@ package struct Wire {
     }
 
     private var changed = false
+    /// The root the walk is under is in an immersive space, where anchors follow the viewer.
+    private var immersive = false
     private var installed = false
     private var roots: [ContentRoot] = []
     private var sent: [ObjectIdentifier: Entity] = [:]
@@ -80,6 +82,7 @@ package struct Wire {
         installed = false
         roots = []
         sent = [:]
+        Anchors.shared.reset()
         meshes = [:]
         textures = [:]
         materials = [:]
@@ -91,7 +94,11 @@ package struct Wire {
         guard changed, let c = Space.shared.conn else { return }
         changed = false
         var seen = Set<ObjectIdentifier>()
-        for r in roots where r.sceneId != 0 { visit(r, scene: r.sceneId, parent: 0, c, &seen) }
+        for r in roots where r.sceneId != 0 {
+            immersive = r.host?.window?.isImmersive ?? false
+            visit(r, scene: r.sceneId, parent: 0, c, &seen)
+        }
+        Anchors.shared.visited()
         for (k, e) in sent where !seen.contains(k) && Space.shared.conn == c { gone(e, c) }
         if Space.shared.conn == c { freeUnused(c) }
     }
@@ -99,6 +106,7 @@ package struct Wire {
     private func visit(_ e: Entity, scene: UInt32, parent: UInt32, _ c: OpaquePointer, _ seen: inout Set<ObjectIdentifier>) {
         let space = Space.shared
         guard space.conn == c else { return }   // ft-space hung up on the way
+        if immersive { Anchors.shared.visit(e) }
         var w: Wire
         if let old = e.wire {
             w = old
@@ -126,9 +134,10 @@ package struct Wire {
             space.call(fts_input(c, w.id, UInt32(input[0]), centre, half))
             w.input = input
         }
-        if fresh || e.isEnabled != w.enabled {
-            space.call(fts_enabled(c, w.id, e.isEnabled ? 1 : 0))
-            w.enabled = e.isEnabled
+        let enabled = e.isEnabled && e.following?.found != false
+        if fresh || enabled != w.enabled {
+            space.call(fts_enabled(c, w.id, enabled ? 1 : 0))
+            w.enabled = enabled
         }
         let opacity = e.components[OpacityComponent.self]?.opacity ?? 1
         if fresh || opacity != w.opacity {

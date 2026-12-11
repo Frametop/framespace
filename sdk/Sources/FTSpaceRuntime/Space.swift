@@ -86,6 +86,7 @@ import Glibc
         flushers = []
         scheduled = false
         sent = false
+        Tracking.shared.reset()
     }
 
     // MARK: ids
@@ -188,6 +189,7 @@ import Glibc
         case Int(FT_EV_CLOSED.rawValue):
             if let h = hosts.removeValue(forKey: msg.u.closed.id) { h.closed() }
         case Int(FT_EV_EVENT.rawValue): hosts[msg.u.event.scene]?.event(msg.u.event)
+        case Int(FT_EV_TRACKED.rawValue): Tracking.shared.heard(msg.u.tracked)
         case Int(FT_EV_ERROR.rawValue):
             var e = msg.u.error
             let text = withUnsafeBytes(of: &e.text) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }

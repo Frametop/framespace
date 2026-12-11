@@ -332,6 +332,7 @@ let glassGap = 0.002
     /// Everything it made, taken out (the scene itself stays for the caller).
     private func tearDown() {
         isOpen = false
+        if isImmersive { Tracking.shared.lost() }
         for (_, l) in layers { l.gone() }
         layers = [:]
         for (_, v) in kept { (v as? SpatialHost)?.remove() }

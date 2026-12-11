@@ -1,5 +1,6 @@
 // Meshes and collision shapes. A MeshResource keeps its triangles in the app; the sync sends it
 // to ft-space the first time an entity in a scene shows it, and frees it there when none does.
+import ARKit
 import CFTSpace
 import Foundation
 import simd
@@ -298,6 +299,9 @@ public final class ShapeResource: @unchecked Sendable {
     public static func generateStaticMesh(positions: [SIMD3<Float>], faceIndices: [UInt16]) async throws -> ShapeResource {
         generateConvex(from: positions)
     }
+
+    /// The room's own shape, which nothing here tells (ARKit's SceneReconstructionProvider).
+    public static func generateStaticMesh(from anchor: MeshAnchor) async throws -> ShapeResource { ShapeResource(BoundingBox()) }
 
     public func offsetBy(translation: SIMD3<Float>) -> ShapeResource {
         let moved = BoundingBox(min: bounds.min + translation, max: bounds.max + translation)

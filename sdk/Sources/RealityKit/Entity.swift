@@ -19,6 +19,8 @@ import simd
     public var isEnabled = true { didSet { RealitySync.touch() } }
     /// What the sync last sent of it (Sync.swift).
     package var wire: Wire?
+    /// What it follows, when it follows the viewer (Anchors.swift).
+    package var following: Following?
 
     public required init() {
         Entity.counter += 1
@@ -55,8 +57,6 @@ import simd
     public var isEnabledInHierarchy: Bool { isEnabled && (parent?.isEnabledInHierarchy ?? true) }
     /// Enabled and in a RealityView that shows.
     public var isActive: Bool { isEnabledInHierarchy && contentRoot?.host != nil }
-    public var isAnchored: Bool { false }
-    public var anchor: HasAnchoring? { nil }
 
     /// The RealityView this entity is in, if it's in one.
     package var contentRoot: ContentRoot? {
@@ -336,24 +336,6 @@ extension Entity: HasTransform, HasHierarchy {}
         model = ModelComponent(mesh: mesh, materials: materials)
         collision = CollisionComponent(shapes: collisionShapes)
         physicsBody = PhysicsBodyComponent(shapes: collisionShapes, mass: mass)
-    }
-}
-
-/// Anchors don't follow the world in the shared space: an anchor entity is a plain entity there,
-/// as visionOS has it outside an immersive space.
-@MainActor @preconcurrency open class AnchorEntity: Entity, HasAnchoring {
-    public required init() { super.init() }
-    public init(_ target: AnchoringComponent.Target, trackingMode: AnchoringComponent.TrackingMode = .continuous) {
-        super.init()
-        components.set(AnchoringComponent(target, trackingMode: trackingMode))
-    }
-    public init(world position: SIMD3<Float>) {
-        super.init()
-        self.position = position
-    }
-    public init(world transform: simd_float4x4) {
-        super.init()
-        self.transform = Transform(matrix: transform)
     }
 }
 

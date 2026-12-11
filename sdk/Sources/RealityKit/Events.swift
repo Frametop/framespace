@@ -50,6 +50,7 @@ public enum AnimationEvents {
     private struct Handler {
         let token: Int
         weak var root: ContentRoot?
+        let rooted: Bool
         let source: AnyObject?
         let run: (Any) -> Void
         let type: Any.Type
@@ -62,13 +63,14 @@ public enum AnimationEvents {
     func subscribe<E: Event>(_ type: E.Type, root: ContentRoot?, source: EventSource?, _ f: @escaping (E) -> Void) -> EventSubscription {
         next += 1
         let token = next
-        handlers.append(Handler(token: token, root: root, source: source as AnyObject?, run: { if let e = $0 as? E { f(e) } }, type: E.self))
+        handlers.append(Handler(token: token, root: root, rooted: root != nil, source: source as AnyObject?, run: { if let e = $0 as? E { f(e) } }, type: E.self))
         if E.self == SceneEvents.Update.self { Ticker.shared.wake() }
         return EventSubscription { Events.shared.handlers.removeAll { $0.token == token } }
     }
 
     /// Runs the handlers for `e` in `scene` (nil: any), from `source` (nil: any).
     func send<E: Event>(_ e: E, scene: UInt32?, source: AnyObject? = nil) {
+        handlers.removeAll { $0.rooted && $0.root == nil }   // (its RealityView has gone)
         for h in handlers where h.type == E.self {
             if let s = h.source, let source, s !== source { continue }
             if let scene, let r = h.root, r.sceneId != scene { continue }

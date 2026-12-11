@@ -1,7 +1,7 @@
 // Components: what an entity has. The ones ft-space acts on are ModelComponent (what it shows),
 // CollisionComponent and InputTargetComponent (taps and drags), HoverEffectComponent (the
-// highlight) and OpacityComponent. The rest are kept so apps build, and do nothing yet: physics,
-// lighting, shadows, anchoring and the like.
+// highlight) and OpacityComponent; AnchoringComponent has a file of its own (Anchors.swift). The
+// rest are kept so apps build, and do nothing yet: physics, lighting, shadows and the like.
 import Foundation
 import SwiftUI
 import simd
@@ -238,34 +238,4 @@ public struct AccessibilityComponent: Component {
 
 public struct BillboardComponent: Component {
     public init() {}
-}
-
-public struct AnchoringComponent: Component {
-    public enum Target: Sendable {
-        case world(transform: simd_float4x4)
-        case head
-        case hand(Chirality, location: HandLocation)
-        case plane(Alignment, classification: Classification, minimumBounds: SIMD2<Float>)
-        case image(group: String, name: String)
-    }
-    public enum Chirality: Sendable { case left, right, either }
-    public enum HandLocation: Sendable { case wrist, palm, thumbTip, indexFingerTip, aboveHand }
-    public struct Alignment: OptionSet, Sendable {
-        public let rawValue: Int
-        public init(rawValue: Int) { self.rawValue = rawValue }
-        public static let horizontal = Alignment(rawValue: 1), vertical = Alignment(rawValue: 2), any: Alignment = [.horizontal, .vertical]
-    }
-    public struct Classification: OptionSet, Sendable {
-        public let rawValue: Int
-        public init(rawValue: Int) { self.rawValue = rawValue }
-        public static let wall = Classification(rawValue: 1), floor = Classification(rawValue: 2), ceiling = Classification(rawValue: 4)
-        public static let table = Classification(rawValue: 8), seat = Classification(rawValue: 16), any = Classification(rawValue: 0xffff)
-    }
-    public enum TrackingMode: Sendable { case continuous, once }
-    public var target: Target
-    public var trackingMode: TrackingMode
-    public init(_ target: Target, trackingMode: TrackingMode = .continuous) {
-        self.target = target
-        self.trackingMode = trackingMode
-    }
 }
