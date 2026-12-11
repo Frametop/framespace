@@ -104,8 +104,8 @@ class SpaceHandsTest(apps.SpaceAppsTest):
         heard = self.heard
         self.assertIsNotNone(heard)
         word, session, count, size = struct.unpack_from('<8sQII', heard)
-        self.assertEqual((word, size, len(heard)), (b'solids \0', 152, 24 + count * 152))
-        things = [struct.unpack_from('<4I34f', heard, 24 + k * 152) for k in range(count)]
+        self.assertEqual((word, size, len(heard)), (b'solids \0', 152, 56 + count * 152))
+        things = [struct.unpack_from('<4I34f', heard, 56 + k * 152) for k in range(count)]
         for mesh, first, number, *_ in things:   # ...each with its shape there to be read
             shape = Path(self.hands_dir, 'solids', f'{session}-{mesh}').read_bytes()
             self.assertEqual(shape[:8], b'FTSOLID1')
