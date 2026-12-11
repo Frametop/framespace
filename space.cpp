@@ -5,6 +5,7 @@
 #include "../avatar/view/wearer.h"
 #include "apps.h"
 #include "backend.h"
+#include "backing.h"
 #include "../screens/handtiming.h"
 #include "admin.h"
 #include "gputime.h"
@@ -148,6 +149,7 @@ int Run(const Ask &ask) {
         handsin::HandsIn hands;
         tracking::Tracking tracking;
         panes::Panes panes;
+        backing::Teller behind;
         std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
         int draws = 0;
@@ -222,6 +224,15 @@ int Run(const Ask &ask) {
                     std::memcpy(drawnFor, pose, sizeof drawnFor);
                     drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
                 }
+            }
+
+            // what's behind the hands, for ft-handview to draw them over
+            if (valid && show->visible() && !hands.front().hands().empty() && behind.Due(now)) {
+                head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
+                for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
+                std::vector<world::Draw> list = world.Draws();
+                in.AddDraws(list);
+                behind.Tell(backing::Outlines(hands.front().hands(), list, head, [&](uint32_t mesh) { return renderer.Corners(mesh); }), now);
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {

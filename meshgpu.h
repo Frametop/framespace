@@ -36,6 +36,9 @@ public:
     void FreeMesh(uint32_t handle) override;
     void FreeTexture(uint32_t handle) override;
 
+    // A mesh's outermost points (corners.h), its own space; null when there's no such mesh.
+    const std::vector<float> *Corners(uint32_t mesh) const;
+
     // Clears the eyes' parts of the framebuffer bound (colour to clear, depth) and draws `draws` for each eye
     // (drawlist.h).
     void Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const;
@@ -46,6 +49,7 @@ public:
 private:
     struct GpuMesh {
         GLuint vbo = 0, ibo = 0;
+        std::vector<float> corners;
     };
     void Clear(const Eye *eyes, int count, float depth) const;
     void Hands(const std::vector<float> &hands, float nearer, const Eye *eyes, int count) const;

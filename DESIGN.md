@@ -43,7 +43,7 @@
 The default backend draws everything onto **one world-locked sheet**:
 
 - The sheet is a plane facing the head, through the nearest scene, as big as what the eyes see of every scene and somewhat more (`sheetplan.h`). What is behind you or out of sight doesn't count, and one scene can't make the sheet larger than the field of view plus a margin.
-- **It stands still** (`standing.h`). A new picture changes only the picture: SteamVR doesn't always take an overlay's place, size and picture in the same frame, and the sheet that moved with each draw jumped and flashed (2026-12-10). It's stood afresh only when what's seen has outgrown it, when the viewer has come 30% nearer, gone 45% farther or a quarter of a right angle round it, or when it's long been far too big. `--status` counts the times.
+- **It stands still** (`standing.h`). A new picture changes only the picture: SteamVR doesn't always take an overlay's place, size and picture in the same frame, and the sheet that moved with each draw jumped and flashed (2026-12-10). It's stood afresh only when what's seen has outgrown it, when the viewer has come 30% nearer, gone 45% farther or a quarter of a right angle round it, or when it's long been far too big. `--status` counts the times. It changes over between two overlays, one put up before the other goes, so no frame is without it (`avatar/view/sheet.h`).
 - Stood afresh, its next picture loads on a second overlay, out of sight, which then takes over from the first (`seamless`, `avatar/view/sheet.h`), so nothing blinks.
 - Each eye's half is drawn as a view through that sheet from the eye's real position (`mirror::Window`, an off-axis frustum). Content has true depth in front of and behind it, the same trick as ft-avatars' mirror.
 - One depth buffer serves all scenes, so apps hide each other correctly.
@@ -107,7 +107,7 @@ Open: the panes don't depend on the backend, but pointing with the projection on
 
 ## Hands and depth
 
-**A hand hides what's behind it, and is hidden by what's in front** (`front.h`). The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. What stands between a hand and the eyes is drawn once more, on a second overlay over the hands (`frametop.space.front`), cut to the parts at least 1.5 cm nearer than the hand. With nothing in front of a hand, that overlay is hidden.
+**A hand hides what's behind it, and is hidden by what's in front** (`front.h`). The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. With Room View on, ft-handview draws a hand only where something hides the room's own picture of it, so ft-space tells it the outlines of what's round the hands, as each eye sees them (`backing.h`, `screens/handcontent.h`). Without that no hand showed over the shared space at all (2026-12-10). What stands between a hand and the eyes is drawn once more, on a second overlay over the hands (`frametop.space.front`), cut to the parts at least 1.5 cm nearer than the hand. With nothing in front of a hand, that overlay is hidden.
 
 Until 2026-12-10 the sheet itself went over the hands whenever one was near a scene, with the hand's shape cut out of it as capsules. That looked worse than the hands over the displays, and the change of order flashed.
 

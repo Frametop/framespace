@@ -1,6 +1,8 @@
 // ft-space's renderer (meshgpu.h).
 #include "meshgpu.h"
 
+#include "corners.h"
+
 #include <GLES2/gl2ext.h>
 
 #include <algorithm>
@@ -78,8 +80,14 @@ uint32_t Renderer::Mesh(const world::MeshData &m) {
         glDeleteBuffers(1, &g.vbo), glDeleteBuffers(1, &g.ibo);
         return 0;
     }
-    meshes_[next_] = g;
+    g.corners = corners::Of(m.pos);
+    meshes_[next_] = std::move(g);
     return next_++;
+}
+
+const std::vector<float> *Renderer::Corners(uint32_t mesh) const {
+    const auto it = meshes_.find(mesh);
+    return it == meshes_.end() ? nullptr : &it->second.corners;
 }
 
 uint32_t Renderer::Texture(const world::TextureData &t) {
