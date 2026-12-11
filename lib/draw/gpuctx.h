@@ -75,10 +75,15 @@ inline bool Open(const char *who, gbm_device *gbm, const Procs &p, unsigned need
     return true;
 }
 
-// What Open made (either may be EGL_NO_...).
+// What Open made (either may be EGL_NO_...). The context is let go of first: one that's still
+// current is only marked to be destroyed, and its driver's thread was then still running when the
+// program ended and the driver was unloaded under it (a crash at every exit with SteamOS's own
+// Mesa, 2026-12-11).
 inline void Close(EGLDisplay dpy, EGLContext ctx) {
+    if (dpy != EGL_NO_DISPLAY) eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (ctx != EGL_NO_CONTEXT) eglDestroyContext(dpy, ctx);
     if (dpy != EGL_NO_DISPLAY) eglTerminate(dpy);
+    eglReleaseThread();
 }
 
 }  // namespace gpuctx
