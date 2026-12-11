@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Blocks (Vision Pro)
+GenericName=Blocks to push, pick up and throw with your hands
+Comment=A table of blocks in front of you: push them with your fingers, pinch one to pick it up, let go to throw it
+Exec=@RUN@ Blocks
+Icon=applications-games
+Categories=Utility;
+X-Frametop-Menu=tools
+Keywords=vision pro;visionos;hands;fingers;physics;throw;shared space;frametop;

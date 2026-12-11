@@ -63,6 +63,15 @@ import simd
     }
 
     package func owns(_ entity: AnyObject) -> Bool { (entity as? Entity)?.contentRoot === root }
+    /// As the input target it is, or is under, says.
+    package func takes(_ entity: AnyObject, direct: Bool) -> Bool {
+        var e = entity as? Entity
+        while let c = e {
+            if let t = c.components[InputTargetComponent.self] { return t.allowedInputTypes.contains(direct ? .direct : .indirect) }
+            e = c.parent
+        }
+        return true
+    }
 
     /// A point in the view's local space (points) in `entity`'s space (metres), and back.
     func toEntity(_ p: Point3D, _ entity: Entity?) -> SIMD3<Float> {

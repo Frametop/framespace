@@ -237,7 +237,12 @@ struct ft_ev_placed {
 };
 
 enum ft_event_kind { FT_TAP = 1, FT_DRAG_BEGIN = 2, FT_DRAG_CHANGE = 3, FT_DRAG_END = 4, FT_PRESS = 5, FT_RELEASE = 6 };
-enum ft_event_source { FT_SRC_GAZE_PINCH = 1, FT_SRC_CONTROLLER = 2, FT_SRC_TOUCH = 3 };
+enum ft_event_source {
+    FT_SRC_GAZE_PINCH = 1,
+    FT_SRC_CONTROLLER = 2,    /* a laser */
+    FT_SRC_TOUCH = 3,         /* a fingertip or palm in it */
+    FT_SRC_PINCH = 4,         /* a hand pinching right at it */
+};
 
 /* A tap or a drag on an input target, between a press and its release (every press has one, before
  * the tap or the drag's end; a press let go of any other way has only that). `local`: where it was hit, in the entity's space (for a

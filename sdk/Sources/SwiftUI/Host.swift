@@ -12,6 +12,8 @@ import simd
     func remove()
     /// Whether `entity` (from an event) is part of its content.
     func owns(_ entity: AnyObject) -> Bool
+    /// Whether `entity` takes input from a hand at it (`direct`), or from afar.
+    func takes(_ entity: AnyObject, direct: Bool) -> Bool
 }
 
 /// A 3D host's place: its frame in the window, and the way between its view's local space

@@ -14,6 +14,7 @@ constexpr float kOutSolid = 0.02f;      // ...this far outside a solid one...
 constexpr float kOff = 0.02f;           // ...or this far off a flat one's edges
 constexpr float kDragFlat = 0.01f;      // how far a finger moves along a face, or in a solid thing, before that's a drag
 constexpr float kDragSolid = 0.02f;
+constexpr float kDragPinch = 0.01f;     // and a pinch that has hold of it
 constexpr double kGrace = 0.15;         // seconds a hand may be out of sight and still hold what it held
 constexpr float kPinchIn = 0.02f;       // a pinch this near to something picks it up
 constexpr float kNearIn = 0.075f, kNearOut = 0.11f;   // a hand this near to something is at it, till it's this far
@@ -136,7 +137,7 @@ void Touching::Pinches(const std::vector<Pinch> &pinches, const std::vector<Goal
         pick::Hit hit = best->hit;
         h.body.Choose(p.at);
         h.body.Onto(p.at, hit.point);
-        h.h = teller_.Press(hit, FT_SRC_TOUCH, h.body.flat() ? kDragFlat : kDragSolid);
+        h.h = teller_.Press(hit, FT_SRC_PINCH, kDragPinch);
         pinched_[p.hand] = h;
     }
     down_ = std::move(down);

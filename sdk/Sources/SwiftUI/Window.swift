@@ -58,6 +58,8 @@ let glassGap = 0.002
         let point: ((ft_ev_event) -> Point3D?)?
         let local: [Float]
 
+        var pace = DragPace()
+
         func at(_ e: ft_ev_event) -> Point3D? {
             if let point { return point(e) }
             var e = e
@@ -239,6 +241,7 @@ let glassGap = 0.002
     package func event(_ e: ft_ev_event) {
         var e = e
         let local = withUnsafeBytes(of: &e.local) { Array($0.bindMemory(to: Float.self)) }
+        let source: _GestureEvent.Source = e.source == FT_SRC_TOUCH.rawValue ? .touch : e.source == FT_SRC_PINCH.rawValue ? .pinch : .ray
         switch Int(e.kind) {
         case Int(FT_PRESS.rawValue):
             presses = presses.filter { $0.value.down }
@@ -253,13 +256,16 @@ let glassGap = 0.002
             return
         case Int(FT_DRAG_CHANGE.rawValue), Int(FT_DRAG_END.rawValue):
             let ended = Int(e.kind) == Int(FT_DRAG_END.rawValue)
-            guard let d = drags[e.gesture] else {
+            guard var d = drags[e.gesture] else {
                 if ended, let began = strays.removeValue(forKey: e.gesture), stillOn(began, e) { tap(began) }
                 return
             }
             guard let at = d.at(e) else { drags[e.gesture] = nil; return }
-            if ended { drags[e.gesture] = nil }
-            _ = d.handler.handle(_GestureEvent(kind: ended ? .ended : .changed, entity: d.entity, location3D: at, startLocation3D: d.start))
+            var g = _GestureEvent(kind: ended ? .ended : .changed, entity: d.entity, location3D: at, startLocation3D: d.start)
+            g.source = source
+            g.velocity3D = d.pace.at(at)
+            drags[e.gesture] = ended ? nil : d
+            _ = d.handler.handle(g)
             return
         default: break
         }
@@ -278,6 +284,7 @@ let glassGap = 0.002
                 }
             }
         } else if let object, let h = hosts.first(where: { $0.host.owns(object) }), let p = placements[ObjectIdentifier(h.host)] {
+            guard h.host.takes(object, direct: source != .ray) else { return }
             let at = { (ev: ft_ev_event) -> Point3D? in
                 var ev = ev
                 let s = withUnsafeBytes(of: &ev.point) { Array($0.bindMemory(to: Float.self)) }
@@ -289,8 +296,13 @@ let glassGap = 0.002
         }
         for c in candidates {
             guard let at = c.at(e) else { continue }
-            if c.handler.handle(_GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)) {
-                if !tap { drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later, local: local) }
+            var g = _GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)
+            g.source = source
+            if c.handler.handle(g) {
+                if !tap {
+                    drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later, local: local)
+                    _ = drags[e.gesture]?.pace.at(at)
+                }
                 return
             }
         }

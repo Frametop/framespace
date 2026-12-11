@@ -7,12 +7,17 @@
 /// right, y down, z towards the viewer from the view's back.
 public struct _GestureEvent {
     package enum Kind { case tap, began, changed, ended }
+    /// From afar (a laser), a fingertip on it, or a pinch at it.
+    package enum Source { case ray, touch, pinch }
     package var kind: Kind
     /// The RealityKit entity it landed on, or nil on a 2D view.
     package var entity: AnyObject?
     package var location3D: Point3D
     package var startLocation3D: Point3D
     package var time = Date()
+    package var source = Source.ray
+    /// How fast a drag is going: points a second.
+    package var velocity3D = Vector3D.zero
     package init(kind: Kind, entity: AnyObject?, location3D: Point3D, startLocation3D: Point3D) {
         self.kind = kind
         self.entity = entity
@@ -175,29 +180,38 @@ public struct DragGesture: Gesture {
         public var startLocation3D: Point3D
         public var translation: CGSize { CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y) }
         public var translation3D: Vector3D { location3D - startLocation3D }
-        public var predictedEndLocation: CGPoint { location }
-        public var predictedEndTranslation: CGSize { translation }
-        public var predictedEndLocation3D: Point3D { location3D }
-        public var predictedEndTranslation3D: Vector3D { translation3D }
-        public var velocity: CGSize { .zero }
+        package var velocity3D = Vector3D.zero
+        /// How fast it's going, points a second.
+        public var velocity: CGSize { CGSize(width: velocity3D.x, height: velocity3D.y) }
+        /// Where it would end, let go now: a quarter of a second on.
+        public var predictedEndLocation3D: Point3D { location3D + velocity3D * 0.25 }
+        public var predictedEndTranslation3D: Vector3D { predictedEndLocation3D - startLocation3D }
+        public var predictedEndLocation: CGPoint { CGPoint(x: predictedEndLocation3D.x, y: predictedEndLocation3D.y) }
+        public var predictedEndTranslation: CGSize { CGSize(width: predictedEndTranslation3D.x, height: predictedEndTranslation3D.y) }
     }
     public var minimumDistance: Double
     public init(minimumDistance: Double = 10) { self.minimumDistance = minimumDistance }
     public init<C: CoordinateSpaceProtocol>(minimumDistance: Double = 10, coordinateSpace: C) { self.minimumDistance = minimumDistance }
-    /// Which hand poses start it: on the Frame a pinch or a pull always does.
-    public func handActivationBehavior(_ behavior: HandActivationBehavior) -> DragGesture { self }
+    private var behavior = HandActivationBehavior.automatic
+    /// What a hand starts it with: automatically, a fingertip on it or a pinch at it; or only a pinch.
+    public func handActivationBehavior(_ behavior: HandActivationBehavior) -> DragGesture {
+        var g = self
+        g.behavior = behavior
+        return g
+    }
     public struct HandActivationBehavior: Hashable, Sendable {
         let kind: Int
         public static let automatic = HandActivationBehavior(kind: 0), pinch = HandActivationBehavior(kind: 1)
     }
     public func _recognizer() -> _Recognizer<Value> {
         // ft-space starts a drag a centimetre out; one that may start sooner takes taps too
-        var r = _Recognizer<Value>(taps: minimumDistance < 1, drags: true) { e in
-            Value(time: e.time, location: CGPoint(x: e.location3D.x, y: e.location3D.y),
-                  startLocation: CGPoint(x: e.startLocation3D.x, y: e.startLocation3D.y), location3D: e.location3D, startLocation3D: e.startLocation3D)
+        let pinches = behavior == .pinch
+        return _Recognizer<Value>(taps: minimumDistance < 1, drags: true) { e in
+            if pinches && e.source == .touch { return nil }
+            return Value(time: e.time, location: CGPoint(x: e.location3D.x, y: e.location3D.y),
+                         startLocation: CGPoint(x: e.startLocation3D.x, y: e.startLocation3D.y), location3D: e.location3D,
+                         startLocation3D: e.startLocation3D, velocity3D: e.velocity3D)
         }
-        r.taps = minimumDistance < 1
-        return r
     }
 }
 
