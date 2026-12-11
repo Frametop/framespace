@@ -12,7 +12,7 @@ SteamVR on the Frame has the compositor half of this and not the renderer half:
 |---|---|
 | Full Space | A scene app (a VR game). It's exclusive, and Frametop hides its panels during one by default ([docs/design.md](../docs/design.md#visibility-and-vr-games)). |
 | Shared Space, windows | Frametop's panels: overlays over the home environment, which isn't a scene app |
-| Shared Space, volumes | Nothing. Overlays are flat or curved quads, ordered by sort order, never by depth. |
+| Shared Space, volumes | Nothing. Overlays are flat or curved quads, told apart by depth only as that. |
 | The render server | Nothing. **Frametop has to be it.** |
 
 The trick that makes a flat overlay hold a 3D model was already in Frametop: ft-avatars draws each eye's view of a body through a sheet as if the sheet were a window, from that eye's real position, and SteamVR shows the two views side by side on the sheet (`VROverlayFlags_SideBySide_Parallel`). The body then has true depth in front of the sheet and behind it. The mirror, your own body below you and the people in a shared room all work this way ([avatar/README.md](../avatar/README.md#the-mirror)). ft-space draws every app's content in one pass through one such sheet (`../avatar/view/sheet.h`, `../avatar/view/mirror.h`), with a renderer of its own (`meshgpu.h`).
@@ -111,11 +111,11 @@ Pointing with the projection backend hasn't been tried: use the sheet (the defau
 - **Only what shows, the cheap way.** What an eye can't see, or that lies outside its scene, isn't sent, and solid things go nearest first so the GPU skips what they hide (`drawlist.h`). Each kind of thing has a shader of its own (`program.h`): flat text and glass skip the lighting, and only what may be cut at its scene's edge asks each pixel.
 - **One sheet.** The picture goes on one SteamVR overlay (`frametop.space`) with three buffers SteamVR reads with no copy (`../screens/vroutput.h`). The sheet faces you through the nearest scene in sight, a bit bigger than what the eyes see of every scene, and so is its picture (`sheetplan.h`). It stands still till you've moved well away from where it was put (`standing.h`). ft-handview is told what's round the hands, and hides them behind it (`solids.h`).
 - **Drawn only when something changed.** At most 100 times a second (45 when a picture takes the GPU over 2 ms), and only when an app committed a change, a scene moved, or your head moved enough to move your eyes half a millimetre. A still head costs nothing. It goes by the head and not the eyes: the Frame's eye tracker moves each eye's place in the head by up to a millimetre at every sample, even with the head still.
-- **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21). `--order N` puts it elsewhere, such as 23, over the panels.
+- **Sorted with the overlays.** The sheet sorts at 4: over a shared room's people (3) and the mirror (2), under the panels (5-21). `--order N` puts it elsewhere, such as 23, over the panels. That only counts between overlays at the same depth: the compositor shows the nearer one.
 
 Limits that stay with SteamVR's overlays:
 
-- Overlays don't depth-test against each other, the home environment or the room. Between the shared space and a panel, sort order decides: a panel always covers it (or never does, with `--order 23`).
+- The compositor knows an overlay only as the flat thing it is. It shows the nearer of two, pixel by pixel, whatever their sort order, so between the shared space and a panel it goes by where the sheet stands, not by where the things in it are.
 - SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late. The projection backend, once a person has tried it, avoids that.
 - A VR game is exclusive. The shared space doesn't show inside one, the same as visionOS's Full Space.
 

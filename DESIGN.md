@@ -33,7 +33,7 @@
 
 ## Measured on the Frame (2026-12-05)
 
-- **Overlays can't depth-test.** They sort by sort order. One overlay per volume (the first version) can't let one app's model pass in front of another's.
+- **Overlays are flat to the compositor.** It tests them against each other by depth, pixel by pixel, but only as the planes they are, whatever their sort order (found on 2026-12-10; until then this said they sort by sort order). One overlay per volume (the first version) can't let one app's model pass in front of another's.
 - **Projection overlays work.** `SetOverlayTransformProjection` (transform type 8) takes an eye pose and that eye's raw tangents from `GetProjectionRaw`. The Frame's tangents are y-down: eye 0 is `l -1.6591 r 1.2135 t -1.7428 b 1.1611`, and eye 1 is `l -1.2084 r 1.6708 t -1.7101 b 1.1819`. It needs **one overlay per eye**, each showing its half of the texture through `SetOverlayTextureBounds`. With one overlay, the last eye set wins for both eyes. The texture's first row is `fTop`.
 - **Projection alignment is unproven.** The testbench's capture camera doesn't sit where the faked head pose says, so captures show the projection layer shifted against panels. An offline render of the same matrices (`build/scratch/probe3.cpp`) is correct. Only a person in the headset can tell whether it stays put. See the guided test in `~/Desktop/Projects/HEADSET-TESTS.md`.
 - **The eye tracker moves the eyes.** `GetEyeToHeadTransform` changes by up to about 0.8 mm per sample, even with a still head. Redraw decisions compare the head pose, not the eyes (`volume::Moved`).
@@ -108,6 +108,8 @@ Open: the panes don't depend on the backend, but pointing with the projection on
 ## Hands and depth
 
 **A hand hides what's behind it, and is hidden by what's in front**, pixel by pixel. The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. Two overlays have no depth in common, so ft-space tells ft-handview what's round the hands (`solids.h`, `screens/handsolids.h`): which meshes, and where. ft-handview draws those with the hand's own depth (`screens/handsolidgpu.h`) and leaves the hand out wherever one is nearer the eyes, so the sheet's picture of it shows there: a block on a palm covers the palm, fingers go into a block, and a hand goes through a table's top and under it. A hand goes 3 mm into a thing before it's hidden, as the tracking knows no better. What's see-through hides no hand.
+
+That needs the hands over the sheet, and sort order doesn't do it: SteamVR hides whichever overlay is farther off, pixel by pixel, and a hand often reaches past the plane the sheet stands in. So ft-space says where that is too, and ft-handview draws a hand that reaches past it on a square nearer the eyes (`screens/handfront.h`).
 
 With Room View on, ft-handview draws a hand only where something hides the room's own picture of it. The same list says where the shared space does.
 
