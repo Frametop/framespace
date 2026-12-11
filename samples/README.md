@@ -49,4 +49,4 @@ samples/bundle.sh samples/Viewer [OUT]
 
 ## Your own app
 
-Copy a sample's `Package.swift`, change the names, and put your visionOS app's Swift files in `Sources/`. What the SDK has of SwiftUI and RealityKit, and what it leaves out, is in [../DESIGN.md](../DESIGN.md#stages): a call it doesn't have fails to build, and says which.
+`tools/port.py` does this from an Xcode project ([../tools/README.md](../tools/README.md)). By hand: copy a sample's `Package.swift`, change the names, and put your visionOS app's Swift files in `Sources/`. What the SDK has of SwiftUI and RealityKit, and what it leaves out, is in [../DESIGN.md](../DESIGN.md#stages): a call it doesn't have fails to build, and says which.
