@@ -1,4 +1,4 @@
-// What a ray or a fingertip is on (DESIGN.md, "Input"): the nearest of the apps' input targets
+// What a ray is on (DESIGN.md, "Input"): the nearest of the apps' input targets
 // and the scenes' grab bars and close buttons, each hit as its own shape (a box, a ball, a
 // capsule or a mesh), and, for a ray that just misses one, a little help onto it. No state, and
 // no SteamVR.
@@ -38,9 +38,7 @@ bool Cast(const std::vector<world::Target> &targets, const std::vector<world::Pl
 bool Aim(const std::vector<world::Target> &targets, const std::vector<world::Placed> &scenes, const float origin[3], const float dir[3],
          const Hit *kept, Hit &out);
 
-// How far a fingertip (in the room) is outside a target, in the target's units; <= 0 inside.
-float Outside(const world::Target &tg, const float tip[3]);
-// Whether it's inside the target's scene's bounds.
+// Whether a point (in the room) is inside the target's scene's bounds.
 bool InScene(const world::Target &tg, const float tip[3]);
 
 }  // namespace pick

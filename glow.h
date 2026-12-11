@@ -1,6 +1,7 @@
 // What's pointed at and pressed, shown (DESIGN.md, "Input"): it lights up round where the ray
-// is and grows a little, and dips and lights up more while it's pressed, all eased. An app's
-// entities with a hover effect, and the scenes' grab bars and close buttons.
+// is and grows a little, and dips and lights up more while it's pressed, all eased. Under a
+// fingertip it rises to meet it and sinks as it's pushed. An app's entities with a hover effect,
+// and the scenes' grab bars and close buttons.
 #pragma once
 
 #include "chrome.h"
@@ -26,6 +27,7 @@ struct On {
     Thing thing;
     float at[3] = {};   // where, in the room
     bool pressed = false;
+    float raise = 0, out[3] = {};   // how far it stands out to a fingertip, metres, and which way (unit)
 };
 
 class Glow {
@@ -39,7 +41,7 @@ public:
 
 private:
     struct Level {
-        float hover = 0, press = 0, at[3] = {};
+        float hover = 0, press = 0, at[3] = {}, raise = 0, out[3] = {};
     };
     std::map<Thing, Level> levels_;
     uint64_t version_ = 0;

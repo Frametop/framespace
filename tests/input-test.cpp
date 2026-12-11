@@ -183,7 +183,7 @@ static void TestShapes() {
     const float inside[3] = {0, 1.4f, -1.02f}, behind[3] = {0, 1.4f, -1.5f};
     CHECK(pick::Cast({ball}, {}, inside, ahead, hit) && Near(hit.t, 0));
     CHECK(!pick::Cast({ball}, {}, behind, ahead, hit));
-    CHECK(Near(pick::Outside(ball, inside), -0.08f));
+    CHECK(Near(reach::Body(ball).Gap(inside), -0.08f));
     // a capsule twice as tall as it's wide: round at its ends, straight at its sides
     world::Target tube = Box(-1, 2);
     tube.half[1] = 0.2f, tube.shape = FT_IN_CAPSULE;
@@ -412,11 +412,10 @@ static void TestTouch() {
     r.Tip(4, 0.03f, 1.4f, -1.0f);
     ev = r.Events();
     CHECK(ev.size() == 3 && ev[0].kind == FT_DRAG_BEGIN && ev[1].kind == FT_DRAG_CHANGE && ev[2].kind == FT_DRAG_END && Near(ev[2].translation[0], 0.03f, 0.002f));
-    // in, then the hand goes: let go
+    // in, then the hand goes: let go, and nothing tapped
     r.Tip(4, 0, 1.4f, -1.098f);
     r.Nothing();
-    ev = r.Events();
-    CHECK(ev.size() == 1 && ev[0].kind == FT_TAP);
+    CHECK(r.Events().empty() && r.presses == r.releases);
     // a fingertip on the bar does nothing: touches are for apps' targets
     r.Tip(5, 0, 1.4f - 0.24f, -0.9f);
     r.Nothing();

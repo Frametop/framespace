@@ -8,38 +8,25 @@
 
 namespace input {
 
+using hold::Hold;
+using hold::Kind;
+
 namespace {
 
-constexpr uint32_t kTouch = 0x80000000u;   // fingertips' holds, apart from the rays'
 constexpr float kDragStart = 0.01f;         // metres the point moves before a press is a drag, not a tap...
 constexpr float kDragTurn = 0.025f;         // ...and, for a ray, this much of its length (1.4 degrees): a hand turns as it presses
-constexpr float kTouchIn = 0.004f;          // a fingertip this far into a box's margin touches it...
-constexpr float kTouchOut = 0.02f;          // ...and lets go this far out
-
-using math34::M;
+constexpr float kAtHand = 0.2f;             // a ray that starts this near the middle of a hand is that hand's
+constexpr float kPull = 1.5f;               // how much further a carried scene comes in than the hand does (a power)...
+constexpr float kPullLeast = 0.15f;         // ...if its ray starts this far from the viewer: a hand's does, the gaze's and the mouse's don't
+constexpr float kNearest = 0.35f, kFarthest = 6.0f;   // metres along the ray
 
 float Length(const float v[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
-
-M SceneInverse(const world::World &w, uint64_t app, uint32_t scene) {
-    M inv;
-    for (const world::Placed &p : w.Scenes())
-        if (p.app == app && p.scene == scene) math34::Inverse(p.pose, inv);
-    return inv;
-}
 
 // Whether what was hit is a window's. SteamVR's own dot shows where a ray is on one.
 bool InWindow(const std::vector<world::Placed> &scenes, const pick::Hit &hit) {
     for (const world::Placed &s : scenes)
         if (s.app == hit.app && s.scene == hit.scene) return s.kind == FT_WINDOW;
     return false;
-}
-
-// What lights up with what was hit.
-glow::Thing ThingOf(const pick::Hit &hit) {
-    glow::Thing t;
-    if (!hit.button()) return t;
-    t.app = hit.app, t.scene = hit.scene, t.lights = hit.lights, t.part = uint32_t(hit.part);
-    return t;
 }
 
 // The dot where a ray lands: as big to the eye however far, within reason.
@@ -71,82 +58,52 @@ std::string Line(uint32_t id, bool found, const pick::Hit &hit) {
 
 }  // namespace
 
-Input::Hold Input::Press(const pick::Hit &hit, bool found, uint32_t source) {
-    Hold h;
-    if (!found || !hit.input) return h;   // nothing, or something that only blocks: the press goes nowhere
-    h.app = hit.app, h.scene = hit.scene, h.entity = hit.entity, h.source = source, h.dist = hit.t, h.thing = ThingOf(hit);
-    std::memcpy(h.off, hit.off, sizeof h.off);
-    h.slack = std::max(kDragStart, kDragTurn * hit.t);
-    h.entityWorld = hit.world, h.sceneInverse = SceneInverse(world_, hit.app, hit.scene);
-    std::memcpy(h.start, hit.point, sizeof h.start), std::memcpy(h.last, hit.point, sizeof h.last);
-    math34::Apply(h.sceneInverse, hit.point, h.sceneHit);
-    for (const world::Placed &p : world_.Scenes())
-        if (p.app == hit.app && p.scene == hit.scene) h.scale = std::hypot(p.pose.m[0], p.pose.m[4], p.pose.m[8]);
-    h.kind = hit.part == chrome::Part::Bar ? Kind::Move : hit.part == chrome::Part::Close ? Kind::Close : Kind::Target;
-    Begin(h);
-    return h;
+void Input::SetEye(const float eye[3]) {
+    std::memcpy(eye_, eye, sizeof eye_);
+    hasEye_ = true;
 }
 
-void Input::Begin(Hold &h) {
-    h.gesture = ++gestures_;
-    if (h.kind == Kind::Target) Send(h, FT_PRESS, h.start);
+float Input::FromEye(const float at[3]) const {
+    const float d[3] = {at[0] - eye_[0], at[1] - eye_[1], at[2] - eye_[2]};
+    return hasEye_ ? Length(d) : 0;
 }
 
-void Input::Send(const Hold &h, uint32_t kind, const float now[3]) {
-    ft_ev_event ev{};
-    ev.scene = h.scene, ev.entity = h.entity, ev.kind = kind, ev.source = h.source, ev.gesture = h.gesture;
-    M toEntity;
-    math34::Inverse(h.entityWorld, toEntity);
-    math34::Apply(toEntity, now, ev.local);
-    math34::Apply(h.sceneInverse, now, ev.point);
-    const float moved[3] = {now[0] - h.start[0], now[1] - h.start[1], now[2] - h.start[2]};
-    math34::ApplyDir(h.sceneInverse, moved, ev.translation);
-    world_.Event(h.app, ev);
+float Input::Along(const Hold &h, const Pointer &p) const {
+    const float from = FromEye(p.origin);
+    if (h.kind != Kind::Move || h.from < kPullLeast || from <= 0) return h.dist;
+    return std::min(std::max(h.dist * std::pow(from / h.from, kPull), std::min(kNearest, h.dist)), std::max(kFarthest, h.dist));
 }
 
-void Input::Follow(Hold &h, const float now[3], const float origin[3]) {
-    std::memcpy(h.last, now, sizeof h.last);
-    if (h.kind == Kind::Target) {
-        const float moved[3] = {now[0] - h.start[0], now[1] - h.start[1], now[2] - h.start[2]};
-        // a drag begins where it was pressed, however far that is by the time it's a drag
-        if (!h.dragging && Length(moved) > h.slack) h.dragging = true, Send(h, FT_DRAG_BEGIN, h.start);
-        if (h.dragging) Send(h, FT_DRAG_CHANGE, now);
-    } else if (h.kind == Kind::Move && origin) {
-        // the point pressed stays under the ray, at the distance it was pressed at; the scene turns
-        // about +y to face where the ray comes from
-        const double yaw = std::atan2(double(origin[0]) - now[0], double(origin[2]) - now[2]);
-        M pose = math34::YawAt(yaw, h.scale, 0, 0, 0);
-        float turned[3];
-        math34::ApplyDir(pose, h.sceneHit, turned);
-        for (int k = 0; k < 3; ++k) pose.m[k * 4 + 3] = now[k] - turned[k];
-        world_.Move(h.app, h.scene, pose);
+bool Input::Holding(uint32_t id) const {
+    const auto h = holds_.find(id);
+    return h != holds_.end() && h->second.kind != Kind::Nothing;
+}
+
+bool Input::Quiet(const Pointer &p, const std::vector<Touch> &touches) const {
+    for (const Touch &t : touches) {
+        if (!t.palm || !touching_.Near(t.hand)) continue;
+        const float d[3] = {p.origin[0] - t.tip[0], p.origin[1] - t.tip[1], p.origin[2] - t.tip[2]};
+        if (Length(d) < kAtHand) return true;
     }
+    return false;
 }
 
-void Input::Release(Hold &h, bool overClose) {
-    if (h.kind == Kind::Target) {
-        Send(h, FT_RELEASE, h.last);
-        if (h.dragging) Send(h, FT_DRAG_END, h.last);
-        else Send(h, FT_TAP, h.start);
-    } else if (h.kind == Kind::Close && overClose) {
-        world_.Close(h.app, h.scene);
-    }
-}
-
-void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> &touches, double dt) {
+void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> &touches, double dt, const std::vector<Pinch> &pinches) {
     const std::vector<world::Target> targets = world_.Targets();
     std::vector<world::Placed> scenes = world_.Scenes();
     std::vector<Seen> seen;
     std::map<uint32_t, bool> down;
     std::vector<glow::On> lit;
     std::vector<chrome::Dot> dots;
+    touching_.Tick(touches, pinches, targets, scenes, hasEye_ ? eye_ : nullptr, dt, lit);
+    scenes = world_.Scenes();   // a hand may have moved one
     for (const Pointer &p : pointers) {
         Seen s;
         s.id = p.id, s.pressed = p.pressed;
         const Seen *was = nullptr;
         for (const Seen &o : seen_)
             if (o.id == p.id && o.found) was = &o;
-        s.found = pick::Aim(targets, scenes, p.origin, p.dir, was ? &was->hit : nullptr, s.hit);
+        s.found = (Holding(p.id) || !Quiet(p, touches)) && pick::Aim(targets, scenes, p.origin, p.dir, was ? &was->hit : nullptr, s.hit);
         seen.push_back(s);
         down[p.id] = p.pressed;
     }
@@ -159,18 +116,20 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
         if (held != holds_.end()) {
             Hold &h = held->second;
             float now[3];
-            for (int k = 0; k < 3; ++k) now[k] = p.origin[k] + (len > 1e-9f ? p.dir[k] / len : 0) * h.dist + h.off[k];
+            const float along = Along(h, p);
+            for (int k = 0; k < 3; ++k) now[k] = p.origin[k] + (len > 1e-9f ? p.dir[k] / len : 0) * along + h.off[k];
             if (p.pressed) {
-                Follow(h, now, p.origin);
+                teller_.Follow(h, now, p.origin);
                 if (h.kind == Kind::Move) scenes = world_.Scenes();   // it moved
             } else {
                 if (h.dragging) std::memcpy(h.last, now, sizeof now);   // it ends where it's let go
-                Release(h, s.found && s.hit.part == chrome::Part::Close && s.hit.app == h.app && s.hit.scene == h.scene);
+                teller_.Release(h, s.found && s.hit.part == chrome::Part::Close && s.hit.app == h.app && s.hit.scene == h.scene);
                 holds_.erase(held);
             }
         } else if (p.pressed && !down_[p.id]) {
-            holds_[p.id] = Press(s.hit, s.found, p.source);
-            holds_[p.id].what = Line(p.id, s.found, s.hit);
+            Hold &h = holds_[p.id] = s.found ? teller_.Press(s.hit, p.source, std::max(kDragStart, kDragTurn * s.hit.t)) : Hold();
+            h.from = FromEye(p.origin);
+            h.what = Line(p.id, s.found, s.hit);
         }
         // what it lights up: what it pressed, until it's let go, or else what it's on
         glow::On on;
@@ -179,70 +138,17 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
             on.thing = held->second.thing, on.pressed = true;
             std::memcpy(on.at, held->second.last, sizeof on.at);
         } else if (s.found) {
-            on.thing = ThingOf(s.hit);
+            on.thing = hold::ThingOf(s.hit);
             std::memcpy(on.at, s.hit.point, sizeof on.at);
         }
         lit.push_back(on);
     }
-    // rays no longer given: a drag ends where it was; nothing is tapped
-    for (auto it = holds_.begin(); it != holds_.end();) {
-        if (!(it->first & kTouch) && !down.count(it->first)) {
-            const Hold &h = it->second;
-            if (h.kind == Kind::Target) Send(h, FT_RELEASE, h.last);
-            if (h.kind == Kind::Target && h.dragging) Send(h, FT_DRAG_END, h.last);
-            it = holds_.erase(it);
-        } else {
-            ++it;
-        }
+    for (auto it = holds_.begin(); it != holds_.end();) {   // rays no longer given
+        if (down.count(it->first)) { ++it; continue; }
+        teller_.Drop(it->second);
+        it = holds_.erase(it);
     }
     down_ = down;
-
-    // fingertips: only apps' input targets, pressed by being inside
-    std::map<uint32_t, bool> tips;
-    for (const Touch &t : touches) {
-        const uint32_t key = t.id | kTouch;
-        tips[key] = true;
-        auto held = holds_.find(key);
-        if (held != holds_.end()) {
-            Hold &h = held->second;
-            if (pick::Outside(h.target, t.tip) <= kTouchOut) {
-                Follow(h, t.tip, nullptr);
-            } else {
-                Release(h, false);
-                holds_.erase(held);
-            }
-            continue;
-        }
-        for (const world::Target &tg : targets) {
-            if (!tg.input || pick::Outside(tg, t.tip) > kTouchIn || !pick::InScene(tg, t.tip)) continue;   // (not the part of it outside its scene)
-            Hold h;
-            h.slack = kDragStart;
-            h.kind = Kind::Target, h.app = tg.app, h.scene = tg.scene, h.entity = tg.entity, h.source = FT_SRC_TOUCH;
-            h.entityWorld = tg.world, h.sceneInverse = SceneInverse(world_, tg.app, tg.scene);
-            h.target = tg;
-            if (tg.lights) h.thing.app = tg.app, h.thing.scene = tg.scene, h.thing.lights = tg.lights;
-            std::memcpy(h.start, t.tip, sizeof h.start), std::memcpy(h.last, t.tip, sizeof h.last);
-            Begin(h);
-            holds_[key] = h;
-            break;
-        }
-    }
-    for (auto it = holds_.begin(); it != holds_.end();) {
-        if ((it->first & kTouch) && !tips.count(it->first)) {   // the hand went: a touch let go
-            Release(it->second, false);
-            it = holds_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-
-    for (const auto &held : holds_) {   // and what a fingertip is in
-        if (!(held.first & kTouch)) continue;
-        glow::On on;
-        on.thing = held.second.thing, on.pressed = true;
-        std::memcpy(on.at, held.second.last, sizeof on.at);
-        lit.push_back(on);
-    }
     glow_.Tick(lit, dt);
     if (!Same(dots, dots_)) dots_ = std::move(dots), ++version_;
     seen_ = std::move(seen);

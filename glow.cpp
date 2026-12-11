@@ -12,6 +12,7 @@ namespace {
 // How fast each comes and goes: seconds to get two thirds of the way.
 constexpr double kHoverIn = 0.06, kHoverOut = 0.12, kPressIn = 0.03, kPressOut = 0.10;
 constexpr float kGone = 0.01f;       // this little of it is none
+constexpr double kRaiseTime = 0.02;  // it rises to a fingertip and sinks under it faster: it's moved by hand
 constexpr float kStill = 0.001f;     // metres the light's middle moves without drawing again
 constexpr float kLift = 0.0025f;     // metres its edges move out when pointed at, and in when pressed
 constexpr float kLeast = 0.96f, kMost = 1.05f;             // but no smaller or bigger than this
@@ -54,6 +55,7 @@ void Glow::Tick(const std::vector<On> &on, double dt) {
         const auto had = now.find(o.thing);
         if (had == now.end()) now[o.thing] = o;
         else if (o.pressed && !had->second.pressed) had->second = o;   // the one pressing says where
+        else if (o.pressed == had->second.pressed && o.raise > had->second.raise) had->second = o;
     }
     for (const auto &n : now) {
         const bool fresh = !levels_.count(n.first);
@@ -68,7 +70,13 @@ void Glow::Tick(const std::vector<On> &on, double dt) {
         const bool lit = n != now.end(), pressed = lit && n->second.pressed;
         if (Ease(l.hover, lit ? 1 : 0, kHoverIn, kHoverOut, dt)) ++version_;
         if (Ease(l.press, pressed ? 1 : 0, kPressIn, kPressOut, dt)) ++version_;
-        if (!lit && l.hover == 0 && l.press == 0) it = levels_.erase(it);
+        const float raise = lit ? n->second.raise : 0, by = raise - l.raise;
+        if (lit && raise > 0) std::memcpy(l.out, n->second.out, sizeof l.out);
+        if (by != 0) {
+            l.raise = std::fabs(by) < 0.0003f ? raise : l.raise + by * float(1 - std::exp(-dt / kRaiseTime));
+            ++version_;
+        }
+        if (!lit && l.raise == 0 && l.hover == 0 && l.press == 0) it = levels_.erase(it);
         else ++it;
     }
 }
@@ -92,11 +100,11 @@ void Glow::Light(std::vector<world::Draw> &draws) const {
         d.hover = l.hover, d.press = l.press;
         std::memcpy(d.spot, l.at, sizeof d.spot);
         d.reach = std::min(std::max(size * kReach, kReachLeast), kReachMost);
-        // grown about its middle, all its parts as one. (Not towards the viewer: a window's layers
-        // are a millimetre apart, and it would cover those in front of it.)
+        // grown about its middle, all its parts as one. (Towards the viewer only to a fingertip: a
+        // window's layers are a millimetre apart, and it covers those in front of it.)
         const float s = std::min(std::max(1 + kLift * (l.hover - 2 * l.press) / size, kLeast), kMost);
         math34::M grow;
-        for (int k = 0; k < 3; ++k) grow.m[k * 5] = s, grow.m[k * 4 + 3] = (b.lo[k] + b.hi[k]) / 2 * (1 - s);
+        for (int k = 0; k < 3; ++k) grow.m[k * 5] = s, grow.m[k * 4 + 3] = (b.lo[k] + b.hi[k]) / 2 * (1 - s) + l.out[k] * l.raise;
         d.world = math34::Mul(grow, d.world);
     }
 }

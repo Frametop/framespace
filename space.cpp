@@ -6,6 +6,7 @@
 #include "apps.h"
 #include "backend.h"
 #include "admin.h"
+#include "fingers.h"
 #include "gputime.h"
 #include "handcut.h"
 #include "input.h"
@@ -106,7 +107,10 @@ int Run(const Ask &ask) {
         uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
         laser::Laser laser;
         handcut::Hands hands;
-        std::vector<handcut::Hands::HandPoints> fingers;
+        std::vector<handcut::Hands::HandPoints> points;
+        std::vector<fingers::Hand> seen;
+        fingers::Fingers tips;
+        fingers::Typing typing;
         panes::Panes panes;
         std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
@@ -140,20 +144,37 @@ int Run(const Ask &ask) {
             if (own.quit()) g_stop = 1;
             listener.Tick();
 
-            // pointing: SteamVR's laser on the scenes' panes, the commands' rays, and index fingertips
+            // pointing: SteamVR's laser on the scenes' panes, the commands' rays, and the hands
             laser.Tick(panes.shown(), poses, looking.between, now);
             std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
-            std::vector<input::Touch> tips = own.Touches();
-            fingers.clear();
-            if (valid && hands.Update(hp.mDeviceToAbsoluteTracking, now)) hands.Points(now, false, 0, fingers);
-            for (const auto &f : fingers) {
-                input::Touch t;
-                t.id = f.id;
-                std::memcpy(t.tip, f.p[8], sizeof t.tip);   // the index fingertip
-                tips.push_back(t);
+            points.clear(), seen.clear();
+            std::vector<input::Pinch> pinches;
+            const bool *held = typing.Held(now);
+            if (valid && hands.Update(hp.mDeviceToAbsoluteTracking, now)) {
+                // as the cameras saw them: a press goes by where a finger was, not where it may be by now
+                hands.Points(now, false, 0, points);
+                for (int side = 0; side < 2; ++side) {
+                    const handcut::Gesture &g = hands.pinch(side);
+                    if (!g.tracked || g.lost || held[side]) continue;
+                    input::Pinch p;
+                    p.hand = fingers::HandId(g.handId), p.down = g.down;
+                    std::memcpy(p.at, g.point, sizeof p.at);
+                    pinches.push_back(p);
+                }
             }
-            in.Tick(rays, tips, double(now - tickedAt) / 1e9);
+            for (const auto &h : points) {
+                fingers::Hand hand;
+                hand.id = h.id, hand.right = h.right;
+                std::memcpy(hand.p, h.p, sizeof hand.p);
+                seen.push_back(hand);
+            }
+            tips.Tick(seen, hands.frame(), held);
+            std::vector<input::Touch> touches = own.Touches();
+            touches.insert(touches.end(), tips.touches().begin(), tips.touches().end());
+            const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
+            if (valid) in.SetEye(eye);
+            in.Tick(rays, touches, double(now - tickedAt) / 1e9, pinches);
             tickedAt = now;
             // what each press was on, to tell a missed button from one that did nothing
             std::string presses = in.Pressed();
