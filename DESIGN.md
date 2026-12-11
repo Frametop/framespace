@@ -107,9 +107,13 @@ Open: the panes don't depend on the backend, but pointing with the projection on
 
 ## Hands and depth
 
-**A hand hides what's behind it, and is hidden by what's in front** (`front.h`). The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. With Room View on, ft-handview draws a hand only where something hides the room's own picture of it, so ft-space tells it the outlines of what's round the hands, as each eye sees them (`backing.h`, `screens/handcontent.h`). Without that no hand showed over the shared space at all (2026-12-10). What stands between a hand and the eyes is drawn once more, on a second overlay over the hands (`frametop.space.front`), cut to the parts at least 1.5 cm nearer than the hand. With nothing in front of a hand, that overlay is hidden.
+**A hand hides what's behind it, and is hidden by what's in front**, pixel by pixel. The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. Two overlays have no depth in common, so ft-space tells ft-handview what's round the hands (`solids.h`, `screens/handsolids.h`): which meshes, and where. ft-handview draws those with the hand's own depth (`screens/handsolidgpu.h`) and leaves the hand out wherever one is nearer the eyes, so the sheet's picture of it shows there: a block on a palm covers the palm, fingers go into a block, and a hand goes through a table's top and under it. A hand goes 3 mm into a thing before it's hidden, as the tracking knows no better. What's see-through hides no hand.
 
-Until 2026-12-10 the sheet itself went over the hands whenever one was near a scene, with the hand's shape cut out of it as capsules. That looked worse than the hands over the displays, and the change of order flashed.
+With Room View on, ft-handview draws a hand only where something hides the room's own picture of it. The same list says where the shared space does.
+
+**A held thing goes where the hand is seen.** The camera hands' picture is 36 ms old when it's seen, so ft-space tells an app how late its viewer sees their hands (`ft_ev_tracked`), and the SDK's predicted anchors take that off. Without it a block led the hand that held it, by 18 mm at half a metre a second.
+
+Until 2026-12-10 the sheet itself went over the hands whenever one was near a scene, with the hand's shape cut out of it as capsules. That looked worse than the hands over the displays, and the change of order flashed. For a day after, what stood between a hand and the eyes was drawn again on an overlay over the hands, cut by capsules too: it only counted as in front from 1.5 cm, so blocks hardly ever covered a hand.
 
 **Hands are held steady for touching** (`steady.h`): a fingertip at rest wanders 0.75 mm rather than 2.26, and one that jumps isn't believed until it's seen there twice. A pinch ends as soon as its fingers part, and outlasts half a second out of sight (`pinching.h`).
 

@@ -125,10 +125,11 @@ Limits that stay with SteamVR's overlays:
 - `tests/world-test.cpp` (in `just test-c`, under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
 - `tests/input-test.cpp` (in `just test-c`, under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and where the panes the laser lands on stand (`paneplan.h`).
 - `tests/touch-test.cpp` (in `just test-c`): hands at a window's buttons and a ball: each fingertip presses what it goes into, once a poke and only through a button's front, and a pinch carries a scene by its bar.
-- `tests/backing-test.cpp` (in `just test-c`): the outlines ft-handview is told of, of what's round the hands.
+- `tests/solids-test.cpp` (in `just test-c`): the things ft-handview is told are round the hands, and their meshes' files.
 - `tests/place-test.cpp`, `tests/drawlist-test.cpp`, `tests/tracking-test.cpp` (in `just test-c`): where a new scene opens, what each eye's picture is drawn from and in what order, and which apps are told the head and hands.
-- `tests/test_space_hands.py`: `ft-space --headless` with the testbench's fake hands: a fingertip taps, a pinch drags, both hands at once, and what's in front of a hand goes over it.
+- `tests/test_space_hands.py`: `ft-space --headless` with the testbench's fake hands: a fingertip taps, a pinch drags, both hands at once, and what's round a hand is told.
 - `tests/test_space_blocks.py`: the Blocks sample with the same fake hands: a finger pushes a block, a thumb and a finger take one by its sides, and a pinch picks one up and throws it. Skipped where the sample isn't bundled.
+- `tests/test_space_stacking.py`: the same sample: a block put on a palm, or the back of a hand, stays there as the hand moves.
 - `tests/bench_touch.py` isn't a test: it measures how many pokes an app is told of, and how soon.
 - `tests/test_space_input.py`: `ft-space --headless` with `ft-space-demo` and the `point` command: a press on the ball taps it, one that moves drags the cone, and the close button closes the scene. Skipped where the programs aren't built or there's no GPU.
 - `tests/test_space_windows.py`: `ft-space --headless` with `ft-space-window`: the glass, the text, the button (not dimmed by the glass behind it) and the ball must show in both eyes; a press on the button taps it at its middle and the window's text changes; the glass stops a ray and taps nothing. Skipped where `ft-space-window` isn't built (it needs the SDK container) or there's no GPU.
