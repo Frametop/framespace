@@ -192,6 +192,15 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd) {
             pending_.push_back(std::move(p));
             return "";
         }
+        case FT_TRACK: {
+            if (!sized(sizeof(ft_track))) return refuse("a bad TRACK");
+            ft_track t;
+            std::memcpy(&t, body, sizeof t);
+            if (t.flags & ~uint32_t(FT_TRACK_KNOWN)) return refuse("TRACK: unknown flags");
+            tracks_ = t.flags;
+            if (fd >= 0) close(fd);
+            return "";
+        }
         case FT_COMMIT:
             if (fd >= 0) close(fd);
             return Commit();

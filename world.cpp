@@ -133,6 +133,21 @@ void World::Event(uint64_t app, const ft_ev_event &ev) {
     if (App *a = Find(app)) a->Send(FT_EV_EVENT, &ev, sizeof ev);
 }
 
+std::vector<World::Watcher> World::Watchers() const {
+    std::vector<Watcher> out;
+    for (const auto &a : apps_) {
+        if (!a->tracks_) continue;
+        for (const auto &s : a->scenes_)
+            if (s.second.kind == FT_IMMERSIVE) out.push_back({a->id_, s.first, a->tracks_, s.second.pose});
+    }
+    return out;
+}
+
+void World::Tracked(uint64_t app, const ft_ev_tracked &ev) {
+    App *a = Find(app);
+    if (a && a->out_.empty()) a->Send(FT_EV_TRACKED, &ev, sizeof ev);
+}
+
 void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights, std::vector<Draw> *draws,
                  std::vector<Target> *targets) const {
     const App::Entity &e = a.entities_.at(id);

@@ -32,6 +32,8 @@ public:
     bool Open(const std::string &name);
     // New apps in, each app's packets taken, messages out, the gone ones dropped.
     void Tick();
+    // Sends the apps what they're to be told, without waiting for the next Tick.
+    void Flush();
     size_t count() const { return conns_.size(); }
 
 private:

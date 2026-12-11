@@ -47,6 +47,7 @@ int fts_model(fts_conn *c, uint32_t id, uint32_t mesh, uint32_t count, const uin
 int fts_input(fts_conn *c, uint32_t id, uint32_t flags, const float centre[3], const float half[3]);
 int fts_enabled(fts_conn *c, uint32_t id, int on);
 int fts_opacity(fts_conn *c, uint32_t id, float opacity);
+int fts_track(fts_conn *c, uint32_t flags);
 int fts_commit(fts_conn *c);
 uint64_t fts_commits(const fts_conn *c);   /* how many commits were sent: a library on top can tell one came */
 
@@ -59,6 +60,7 @@ struct fts_message {
         struct ft_ev_event event;
         struct ft_id closed;
         struct ft_ev_error error;
+        struct ft_ev_tracked tracked;
     } u;
 };
 

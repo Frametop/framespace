@@ -11,6 +11,7 @@
 #include "input.h"
 #include "laser.h"
 #include "panes.h"
+#include "tracking.h"
 #include "volume.h"
 
 #include <signal.h>
@@ -108,6 +109,7 @@ int Run(const Ask &ask) {
         bool veiled = false, over = false;   // the picture being drawn has holes for the hands; the sheet is over them
         laser::Laser laser;
         handsin::HandsIn hands;
+        tracking::Tracking tracking;
         const veil::Veil &veil = hands.veil();
         panes::Panes panes;
         std::string pressed;   // the last rays pressing, as logged
@@ -147,6 +149,7 @@ int Run(const Ask &ask) {
             std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
             hands.Tick(valid ? &hp.mDeviceToAbsoluteTracking : nullptr, now, world.Scenes());
+            tracking.Tick(world, valid ? &hp.mDeviceToAbsoluteTracking : nullptr, hands.hands(), hands.sightings(), now);
             std::vector<input::Touch> touches = own.Touches();
             touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
             const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
@@ -158,6 +161,8 @@ int Run(const Ask &ask) {
             if (presses != pressed && !presses.empty()) std::printf("pressed: %s\n", presses.c_str());
             pressed = std::move(presses);
             panes.Update(show->visible() ? paneplan::Plan(world.Scenes(), world.Targets(), looking.between) : std::vector<paneplan::Pane>(), now);
+
+            listener.Flush();   // what this tick told the apps: a tick sooner than the next one's would
 
             if (show->Show(maker) && veiled != over) show->Order((over = veiled) ? kOverHands : order);
             gpu.Tick();

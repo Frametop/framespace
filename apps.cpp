@@ -139,4 +139,9 @@ void Listener::Tick() {
     }
 }
 
+void Listener::Flush() {
+    for (const Conn &c : conns_)
+        if (world::App *a = world_.Find(c.app)) apps::Flush(c.fd, *a);
+}
+
 }  // namespace apps

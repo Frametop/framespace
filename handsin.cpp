@@ -8,8 +8,8 @@ namespace handsin {
 void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs, const std::vector<world::Placed> &scenes) {
     seen_.clear(), pinches_.clear();
     const bool *typing = typing_.Held(nowNs);
-    const bool tracked = head && hands_.Update(*head, nowNs);
-    if (tracked) {
+    tracked_ = head && hands_.Update(*head, nowNs);
+    if (tracked_) {
         // as the cameras saw them: a press goes by where a finger was, not where it may be by now
         for (const handcut::Hand &h : hands_.seen()) {
             fingers::Hand hand;
@@ -29,7 +29,7 @@ void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs, const std::vector<wo
     }
     fingers_.Tick(seen_, hands_.frame(), typing);
     // ...and the holes go where the eyes will see them
-    veil_.Tick(tracked ? hands_.shown() : std::vector<handcut::Hand>(), scenes);
+    veil_.Tick(tracked_ ? hands_.shown() : std::vector<handcut::Hand>(), scenes);
 }
 
 }  // namespace handsin

@@ -260,6 +260,11 @@ int fts_opacity(fts_conn *c, uint32_t id, float opacity) {
     return send_msg(c, FT_OPACITY, &o, sizeof o, -1);
 }
 
+int fts_track(fts_conn *c, uint32_t flags) {
+    struct ft_track t = {flags};
+    return send_msg(c, FT_TRACK, &t, sizeof t, -1);
+}
+
 int fts_commit(fts_conn *c) {
     if (send_msg(c, FT_COMMIT, NULL, 0, -1)) return -1;
     ++c->commits;

@@ -139,6 +139,8 @@ public:
     const std::string &name() const { return name_; }
     size_t bytes() const { return bytes_; }
     bool greeted() const { return greeted_; }
+    // What it asked to be told of the viewer (ft_track_flags).
+    uint32_t tracks() const { return tracks_; }
 
 private:
     friend class World;
@@ -197,6 +199,7 @@ private:
     uint64_t id_;
     std::string name_;
     bool greeted_ = false;
+    uint32_t tracks_ = 0;
     size_t bytes_ = 0;
     std::map<uint32_t, Mesh> meshes_;
     std::map<uint32_t, Tex> textures_;
@@ -248,6 +251,16 @@ public:
     std::vector<Placed> Scenes() const;
     // Sends a tap or drag to an app.
     void Event(uint64_t app, const ft_ev_event &ev);
+
+    // An app that's told where the viewer is, and the immersive scene it's told in.
+    struct Watcher {
+        uint64_t app;
+        uint32_t scene, flags;   // ft_track_flags
+        M pose;                  // the scene's own space -> the room
+    };
+    std::vector<Watcher> Watchers() const;
+    // Tells it, unless it has yet to take what it was sent before.
+    void Tracked(uint64_t app, const ft_ev_tracked &ev);
 
     // Bumped on every change to what's drawn: a commit, a move, an app leaving.
     uint64_t version() const { return version_; }

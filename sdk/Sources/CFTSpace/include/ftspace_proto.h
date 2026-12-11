@@ -59,12 +59,14 @@ enum ft_type {
     FT_OPACITY = 14,
     FT_COMMIT = 15,
     FT_SCENE_SIZE = 16,
+    FT_TRACK = 17,
     /* server -> app */
     FT_EV_WELCOME = 101,
     FT_EV_PLACED = 102,
     FT_EV_EVENT = 103,
     FT_EV_CLOSED = 104,
     FT_EV_ERROR = 105,
+    FT_EV_TRACKED = 106,
 };
 
 struct ft_head {
@@ -209,6 +211,18 @@ struct ft_opacity {
     float opacity;            /* 0 to 1, times its parent's */
 };
 
+enum ft_track_flags {
+    FT_TRACK_HEAD = 1,        /* where the headset is */
+    FT_TRACK_HANDS = 2,       /* ...and the hands */
+    FT_TRACK_KNOWN = 3,
+};
+
+/* What the app wants to be told with FT_EV_TRACKED from now on (0: nothing). It needs no commit,
+ * and nothing is told while the app has no FT_IMMERSIVE scene. */
+struct ft_track {
+    uint32_t flags;           /* enum ft_track_flags */
+};
+
 /* ---- server -> app ---- */
 
 struct ft_ev_welcome {
@@ -240,6 +254,37 @@ struct ft_ev_event {
     float local[3];
     float point[3];
     float translation[3];
+};
+
+#define FT_HAND_JOINTS 21
+
+/* A joint: where it is, and its turn as a quaternion (x, y, z, w). A joint's -z runs along the bone
+ * that starts at it, toward the fingertip, its +y out of the back of the hand (OpenXR's axes); a
+ * fingertip has its last bone's. The wrist's -z points at the middle knuckle. */
+struct ft_joint {
+    float p[3];
+    float q[4];
+};
+
+/* A hand: its wrist (0), then four joints a finger from its root to its tip, the thumb (1 to 4)
+ * first and the little finger (17 to 20) last, as MediaPipe numbers them. */
+struct ft_hand {
+    uint32_t tracked;         /* 0: not seen now, and nothing else here means anything */
+    float velocity[3];        /* the palm's, metres a second */
+    float elbow[3];           /* a guess: the cameras don't see it as a joint */
+    float radius[FT_HAND_JOINTS];
+    struct ft_joint joint[FT_HAND_JOINTS];
+};
+
+/* The viewer, in the app's immersive scene's own space: to an app that asked (FT_TRACK), each time
+ * the cameras have seen the hands again. One that's slow to read is sent only the newest. */
+struct ft_ev_tracked {
+    uint32_t scene;
+    uint32_t flags;           /* enum ft_track_flags: which of these it has */
+    uint64_t head_ns;         /* CLOCK_MONOTONIC: when the headset was there */
+    uint64_t hands_ns;        /* ...and when the cameras saw the hands */
+    float head[12];           /* the headset's own space (-z ahead) -> the scene's */
+    struct ft_hand hand[2];   /* left, right */
 };
 
 struct ft_ev_error {

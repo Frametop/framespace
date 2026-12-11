@@ -24,9 +24,14 @@ public:
     const std::vector<touch::Touch> &touches() const { return fingers_.touches(); }
     const std::vector<touch::Pinch> &pinches() const { return pinches_; }
     const veil::Veil &veil() const { return veil_; }
+    // The hands as the cameras last saw them, none while none are; `sightings` counts the times they did.
+    const std::vector<handcut::Hand> &hands() const { return tracked_ ? hands_.seen() : none_; }
+    uint64_t sightings() const { return hands_.frame(); }
 
 private:
     handcut::Hands hands_;
+    bool tracked_ = false;
+    const std::vector<handcut::Hand> none_;
     fingers::Fingers fingers_;
     fingers::Typing typing_;
     veil::Veil veil_;

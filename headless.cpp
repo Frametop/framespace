@@ -7,6 +7,7 @@
 #include "backend.h"
 #include "bench.h"
 #include "handsin.h"
+#include "tracking.h"
 
 #include <signal.h>
 #include <time.h>
@@ -59,6 +60,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         }
         // hands from files as ft-hands', seen by the still head
         handsin::HandsIn hands(ask.hands);
+        tracking::Tracking tracking;
         handcut::Mat pose;
         std::memcpy(pose.m, head.pose.m, sizeof pose.m);
         const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
@@ -75,10 +77,12 @@ int Run(const space::Ask &ask, const std::string &out) {
             own.Tick(looking, line);
             listener.Tick();
             hands.Tick(ask.hands.empty() ? nullptr : &pose, MonoNs(), world.Scenes());
+            tracking.Tick(world, &pose, hands.hands(), hands.sightings(), MonoNs());
             std::vector<input::Touch> touches = own.Touches();
             touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
             in.Tick(own.Pointers(), touches, std::chrono::duration<double>(now - tickedAt).count(), hands.pinches());
             tickedAt = now;
+            listener.Flush();
             if ((world.version() != drawn || in.version() != drawnInput || hands.veil().version() != drawnVeil) && now - drawnAt >= kDrawEvery) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
