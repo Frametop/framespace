@@ -100,6 +100,11 @@ namespace {
 
 constexpr int kSamples = 4;   // a pixel, for smooth edges
 
+// Of the sheet's pixels, those the front has. It isn't smoothed: it's cut off at the hand's
+// outline in the middle of what lies on the sheet as well, and an edge's part-covered pixels,
+// averaged as they're coded and blended by SteamVR as light, come out dark: a line round the hand.
+constexpr int Fronts(int sheet) { return sheet * 3 / 4; }
+
 constexpr int kOverHands = 101;   // over the hands ft-handview draws (100), under the pointer (200)
 constexpr double kBlankFor = 1;   // seconds a front with nothing in it stays up: what's there goes and comes as a hand moves
 
@@ -108,7 +113,7 @@ public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
         if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side, kSamples, true)) return false;
-        if (!front_.Make(maker, "frametop.space.front", "Frametop space", kOverHands, side / 2, side / 2, kSamples, true)) return false;
+        if (!front_.Make(maker, "frametop.space.front", "Frametop space", kOverHands, Fronts(side), Fronts(side), 1, true)) return false;
         std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
         for (const vr::VROverlayHandle_t o : {sheet_.handle(), sheet_.spare(), front_.handle(), front_.spare()}) {
             // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
@@ -149,7 +154,7 @@ public:
     int stood() const override { return standing_.times(); }
 
 private:
-    // What's in front of the hands, at half the sheet's pixels.
+    // What's in front of the hands.
     void Front(const Picture &p, const mirror::Glass &g, const meshgpu::Renderer &r, const float light[3], const vroutput::Maker &maker) {
         const bool some = !p.front.empty() && !p.hands.empty(), up = front_.visible() || front_.drawing();
         if (front_.drawing()) return void(owes_ = some || !blank_);
@@ -157,7 +162,7 @@ private:
             if (front_.visible() && p.seconds - blankAt_ > kBlankFor) front_.Hide();
             return;
         }
-        const sheetplan::Pixels px{standing_.px().w / 2, standing_.px().h / 2};
+        const sheetplan::Pixels px{Fronts(standing_.px().w), Fronts(standing_.px().h)};
         meshgpu::Eye eyes[2];
         if (!Through(p.head, standing_.plan(), px, eyes)) return;
         vroutput::Buffer &into = front_.Next(&g, px.w, px.h);
