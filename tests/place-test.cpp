@@ -46,8 +46,8 @@ int main() {
     std::vector<world::Placed> taken;
 
     const math34::M first = place::Ahead(kEyes, kAhead, FT_WINDOW, window, taken);
-    check("the first window opens straight ahead, 1.1 m out, a little below the eyes",
-          std::fabs(first.m[3]) < 1e-6 && std::fabs(first.m[11] + 1.1) < 1e-6 && std::fabs(first.m[7] - 1.5) < 1e-6);
+    check("the first window opens straight ahead, in reach, a little below the eyes",
+          std::fabs(first.m[3]) < 1e-6 && std::fabs(first.m[11] + 0.6) < 1e-6 && std::fabs(first.m[7] - 1.5) < 1e-6);
     check("...facing the viewer", faces(first));
     taken.push_back(scene(FT_WINDOW, window, first));
 
@@ -57,7 +57,7 @@ int main() {
     check("...to the right on a tie", bearing(second) < 0);
     check("...facing the viewer", faces(second));
     check("...as near as it can: within 10 degrees of touching",
-          std::fabs(bearing(second)) < std::atan2(0.26, 1.1) + std::atan2(0.3, 1.3) + place::kGap + 10 * M_PI / 180);
+          std::fabs(bearing(second)) < std::atan2(0.26, 0.6) + std::atan2(0.3, 0.9) + place::kGap + 10 * M_PI / 180);
     taken.push_back(v);
 
     const math34::M third = place::Ahead(kEyes, kAhead, FT_WINDOW, window, taken);
@@ -66,13 +66,20 @@ int main() {
 
     // something high above the spot doesn't push a new window aside
     float shelf[3] = {1, 0.1f, 0.1f};
-    const std::vector<world::Placed> above{scene(FT_VOLUME, shelf, math34::YawAt(0, 1, 0, 2.5, -1.1))};
+    const std::vector<world::Placed> above{scene(FT_VOLUME, shelf, math34::YawAt(0, 1, 0, 2.5, -0.6))};
     const math34::M under = place::Ahead(kEyes, kAhead, FT_WINDOW, window, above);
     check("what stands well above the spot doesn't move it", std::fabs(under.m[3]) < 1e-6);
 
+    // a deep window's glass is at its back: that's what's in reach; a wide one's further off, up to 1.1 m
+    const float deep[3] = {0.52f, 0.32f, 0.4f}, wide[3] = {0.96f, 0.6f, 0.4f}, wall[3] = {3, 1, 0}, hall[3] = {2, 2, 2};
+    check("a deep window's glass is in reach", std::fabs(place::Ahead(kEyes, kAhead, FT_WINDOW, deep, {}).m[11] + 0.4) < 1e-6);
+    check("a wide one stands back", std::fabs(place::Ahead(kEyes, kAhead, FT_WINDOW, wide, {}).m[11] + 0.75 - 0.2) < 1e-6);
+    check("...but not too far", std::fabs(place::Ahead(kEyes, kAhead, FT_WINDOW, wall, {}).m[11] + 1.1) < 1e-6);
+    check("and a big volume isn't round the viewer's head", place::Ahead(kEyes, kAhead, FT_VOLUME, hall, {}).m[11] < -1.19);
+
     // looking to the left, it opens ahead of where they look
     const math34::M left = place::Ahead(kEyes, Vec{-1, -0.3, 0}, FT_WINDOW, window, {});
-    check("looking left, it opens on their left, level", left.m[3] < -1.09 && std::fabs(left.m[11]) < 1e-6 && faces(left));
+    check("looking left, it opens on their left, level", left.m[3] < -0.59 && std::fabs(left.m[11]) < 1e-6 && faces(left));
 
     std::printf(failed ? "%d failed\n" : "all passed\n", failed);
     return failed ? 1 : 0;
