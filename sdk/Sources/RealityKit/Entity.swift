@@ -15,7 +15,7 @@ import simd
     public private(set) weak var parent: Entity?
     package var kids: [Entity] = []
     package var store: [ObjectIdentifier: any Component] = [:]
-    package var local = Transform() { didSet { RealitySync.touch() } }
+    package var local = Transform() { didSet { RealitySync.moved() } }
     public var isEnabled = true { didSet { RealitySync.touch() } }
     /// What the sync last sent of it (Sync.swift).
     package var wire: Wire?

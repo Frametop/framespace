@@ -1,6 +1,5 @@
-// Meshes and collision shapes. A MeshResource keeps its triangles in the app; the sync sends it
+// Meshes. A MeshResource keeps its triangles in the app; the sync sends it
 // to ft-space the first time an entity in a scene shows it, and frees it there when none does.
-import ARKit
 import CFTSpace
 import Foundation
 import simd
@@ -264,55 +263,4 @@ public struct MeshDescriptor {
     public var primitives: Primitives?
     public var materials: Materials = .allFaces(0)
     public init(name: String = "") { self.name = name }
-}
-
-// MARK: collision shapes
-
-/// A shape for collision and input: the box round it, and what of the box ft-space hits.
-public final class ShapeResource: @unchecked Sendable {
-    /// All of the box; the ball or the upright capsule that fits it; or a model's own triangles.
-    enum Kind { case box, ball, capsule, mesh(MeshResource) }
-    public let bounds: BoundingBox
-    let kind: Kind
-    init(_ bounds: BoundingBox, _ kind: Kind = .box) {
-        self.bounds = bounds
-        self.kind = kind
-    }
-    /// One round all of `mesh`: the ball it is, or its box.
-    convenience init(round mesh: MeshResource) { self.init(mesh.bounds, mesh.ball ? .ball : .box) }
-
-    public static func generateBox(size: SIMD3<Float>) -> ShapeResource { ShapeResource(BoundingBox(min: -size / 2, max: size / 2)) }
-    public static func generateBox(width: Float, height: Float, depth: Float) -> ShapeResource { generateBox(size: SIMD3(width, height, depth)) }
-    public static func generateSphere(radius: Float) -> ShapeResource {
-        ShapeResource(BoundingBox(min: SIMD3(repeating: -radius), max: SIMD3(repeating: radius)), .ball)
-    }
-    public static func generateCapsule(height: Float, radius: Float) -> ShapeResource {
-        let half = SIMD3(radius, max(height / 2, radius), radius)
-        return ShapeResource(BoundingBox(min: -half, max: half), .capsule)
-    }
-    public static func generateConvex(from points: [SIMD3<Float>]) -> ShapeResource {
-        ShapeResource(points.reduce(BoundingBox()) { $0.union($1) })
-    }
-    public static func generateConvex(from mesh: MeshResource) -> ShapeResource { ShapeResource(round: mesh) }
-    public static func generateConvex(from mesh: MeshResource) async throws -> ShapeResource { ShapeResource(round: mesh) }
-    public static func generateStaticMesh(from mesh: MeshResource) async throws -> ShapeResource { ShapeResource(mesh.bounds, .mesh(mesh)) }
-    public static func generateStaticMesh(positions: [SIMD3<Float>], faceIndices: [UInt16]) async throws -> ShapeResource {
-        generateConvex(from: positions)
-    }
-
-    /// The room's own shape, which nothing here tells (ARKit's SceneReconstructionProvider).
-    public static func generateStaticMesh(from anchor: MeshAnchor) async throws -> ShapeResource { ShapeResource(BoundingBox()) }
-
-    public func offsetBy(translation: SIMD3<Float>) -> ShapeResource {
-        let moved = BoundingBox(min: bounds.min + translation, max: bounds.max + translation)
-        if case .mesh = kind { return ShapeResource(moved) }
-        return ShapeResource(moved, kind)
-    }
-    public func offsetBy(rotation: simd_quatf = simd_quatf(), translation: SIMD3<Float> = .zero) -> ShapeResource {
-        if case .ball = kind {   // turned, the same; its box turned would be bigger
-            return ShapeResource(BoundingBox(min: -bounds.extents / 2, max: bounds.extents / 2), .ball)
-                .offsetBy(translation: rotation.act(bounds.center) + translation)
-        }
-        return ShapeResource(bounds.transformed(by: Transform(rotation: rotation, translation: translation).matrix))
-    }
 }

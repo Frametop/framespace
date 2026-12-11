@@ -1,7 +1,8 @@
 // Components: what an entity has. The ones ft-space acts on are ModelComponent (what it shows),
 // CollisionComponent and InputTargetComponent (taps and drags), HoverEffectComponent (the
-// highlight) and OpacityComponent; AnchoringComponent has a file of its own (Anchors.swift). The
-// rest are kept so apps build, and do nothing yet: physics, lighting, shadows and the like.
+// highlight) and OpacityComponent; those for anchors and physics have files of their own
+// (Anchors.swift, PhysicsComponents.swift). The rest are kept so apps build, and do nothing yet:
+// lighting, shadows and the like.
 import Foundation
 import SwiftUI
 import simd
@@ -28,7 +29,7 @@ extension Component {
                 return
             }
             entity.store[ObjectIdentifier(type)] = newValue
-            RealitySync.touch()
+            changed(type)
         }
     }
     public subscript(componentType type: any Component.Type) -> (any Component)? {
@@ -39,8 +40,13 @@ extension Component {
                 return
             }
             entity.store[ObjectIdentifier(type)] = newValue
-            RealitySync.touch()
+            changed(type)
         }
+    }
+    /// (The first body an app makes is where physics starts.)
+    private func changed(_ type: any Component.Type) {
+        if type == PhysicsBodyComponent.self { Physics.shared.use() }
+        RealitySync.touch()
     }
     public func set<T: Component>(_ c: T) { put(c) }
     public func set(_ cs: [any Component]) { for c in cs { put(c) } }
@@ -50,7 +56,7 @@ extension Component {
             return
         }
         entity.store[ObjectIdentifier(Swift.type(of: c))] = c
-        RealitySync.touch()
+        changed(Swift.type(of: c))
     }
     public func has(_ type: any Component.Type) -> Bool { type == Transform.self || entity.store[ObjectIdentifier(type)] != nil }
     public func remove(_ type: any Component.Type) {
@@ -162,44 +168,6 @@ public struct HoverEffectComponent: Component {
 }
 
 // MARK: kept, without effect yet
-
-public struct PhysicsBodyComponent: Component {
-    public var shapes: [ShapeResource]
-    public var mass: Float
-    public var mode: PhysicsBodyMode
-    public var isAffectedByGravity = true
-    public var material: PhysicsMaterialResource?
-    public init(shapes: [ShapeResource], mass: Float, material: PhysicsMaterialResource? = nil, mode: PhysicsBodyMode = .dynamic) {
-        self.shapes = shapes
-        self.mass = mass
-        self.material = material
-        self.mode = mode
-    }
-    public init() {
-        shapes = []
-        mass = 1
-        mode = .dynamic
-    }
-}
-
-public enum PhysicsBodyMode: Sendable { case `static`, kinematic, dynamic }
-
-public final class PhysicsMaterialResource: @unchecked Sendable {
-    public static let `default` = PhysicsMaterialResource()
-    public static func generate(staticFriction: Float = 0.8, dynamicFriction: Float = 0.6, restitution: Float = 0.5) -> PhysicsMaterialResource {
-        PhysicsMaterialResource()
-    }
-    public static func generate(friction: Float = 0.8, restitution: Float = 0.8) -> PhysicsMaterialResource { PhysicsMaterialResource() }
-}
-
-public struct PhysicsMotionComponent: Component {
-    public var linearVelocity: SIMD3<Float>
-    public var angularVelocity: SIMD3<Float>
-    public init(linearVelocity: SIMD3<Float> = .zero, angularVelocity: SIMD3<Float> = .zero) {
-        self.linearVelocity = linearVelocity
-        self.angularVelocity = angularVelocity
-    }
-}
 
 public struct GroundingShadowComponent: Component {
     public var castsShadow: Bool

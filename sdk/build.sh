@@ -7,6 +7,7 @@
 #   libftspace_ui.a     2D layers for windows, drawn with Cairo and Pango (Sources/CFTSpaceUI:
 #                       ftspace_ui.h), and ft-space-window (space/demo/ft-space-window.c), a window
 #                       through it. Only where Pango's headers are: the SDK container (Containerfile)
+# and Jolt (build/jolt-build), which the Swift package's RealityKit links for collisions and physics.
 # An app links libftspace.a, and libftspace_asset.a with lightusd's libraries and libstdc++
 # when it loads models (the link line below). These aren't part of a Frametop release: ft-space
 # (screens/build.sh) is the server, and these are what apps build against.
@@ -15,7 +16,7 @@
 # to triangle meshes and preview-surface materials) at a pinned commit, built once into
 # build/lightusd-build with CMake; cgltf (glTF and GLB, scripts/modeldeps.sh) and stb_image
 # (PNG and JPEG, scripts/stb.sh) are pinned by sha256. The first build fetches and builds lightusd
-# (a few minutes on four cores); later ones only what changed.
+# and Jolt (MIT) (a few minutes on four cores); later ones only what changed.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 "$root/scripts/sync.sh" >/dev/null
@@ -43,6 +44,24 @@ if [ ! -f build/lightusd-build/.ft-$lu-pic ]; then
     -DLIGHTUSD_NEXT_WITH_ALLOCATOR=OFF -DLIGHTUSD_NEXT_BUILD_SHARED_C_API=OFF >/dev/null
   ninja -C build/lightusd-build -j "${FT_BUILD_JOBS:-$(nproc)}" tydra_next lightusd_next >/dev/null
   touch build/lightusd-build/.ft-$lu-pic
+fi
+# Jolt Physics, for collisions and physics in RealityKit (Sources/CFTSpacePhysics): the same, pinned and built
+# once. Run-time type information stays on, as the code that derives from its classes has it.
+jolt=cf16769bb0ede9c45d57d06068ff0689e9702f5c   # v5.7.0 (github.com/jrouwe/JoltPhysics)
+if [ "$(git -C build/jolt rev-parse HEAD 2>/dev/null)" != $jolt ]; then
+  rm -rf build/jolt build/jolt-build
+  git init -q build/jolt
+  git -C build/jolt fetch -q --depth 1 https://github.com/jrouwe/JoltPhysics.git $jolt
+  git -C build/jolt checkout -q --detach FETCH_HEAD
+  [ "$(git -C build/jolt rev-parse HEAD)" = $jolt ]
+fi
+if [ ! -f build/jolt-build/.ft-$jolt ]; then
+  cmake -S build/jolt/Build -B build/jolt-build -G Ninja -DCMAKE_BUILD_TYPE=Distribution -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+    -DTARGET_UNIT_TESTS=OFF -DTARGET_HELLO_WORLD=OFF -DTARGET_PERFORMANCE_TEST=OFF -DTARGET_SAMPLES=OFF -DTARGET_VIEWER=OFF \
+    -DINTERPROCEDURAL_OPTIMIZATION=OFF -DGENERATE_DEBUG_SYMBOLS=OFF -DENABLE_ALL_WARNINGS=OFF -DENABLE_INSTALL=OFF -DCPP_RTTI_ENABLED=ON \
+    -DENABLE_OBJECT_STREAM=OFF -DJPH_USE_VK=OFF -DJPH_USE_CPU_COMPUTE=OFF >/dev/null
+  ninja -C build/jolt-build -j "${FT_BUILD_JOBS:-$(nproc)}" Jolt >/dev/null
+  touch build/jolt-build/.ft-$jolt
 fi
 lb=build/lightusd-build/src/next
 usd_libs="$lb/tydra_next_build/libtydra_next.a $lb/tydra_next_build/liblightusd_asset_import.a $lb/liblightusd_obj_import.a"

@@ -53,7 +53,15 @@ package struct Wire {
     private init() {}
 
     /// Something about an entity changed: sync before the next commit.
-    package static func touch() { shared.markChanged() }
+    package static func touch() {
+        Physics.shared.touch()
+        shared.markChanged()
+    }
+    /// An entity moved, and nothing else.
+    package static func moved() {
+        Physics.shared.moved()
+        shared.markChanged()
+    }
 
     private func markChanged() {
         changed = true
@@ -83,6 +91,7 @@ package struct Wire {
         roots = []
         sent = [:]
         Anchors.shared.reset()
+        Physics.shared.reset()
         meshes = [:]
         textures = [:]
         materials = [:]

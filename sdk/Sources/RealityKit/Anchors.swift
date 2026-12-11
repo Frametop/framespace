@@ -117,7 +117,10 @@ extension Entity {
     /// The sync is at `e`, in an immersive space: one that follows something isn't shown until it's found.
     func visit(_ e: Entity) {
         guard let a = e.components[AnchoringComponent.self], !a.wants.isEmpty else { return }
-        if e.following == nil { e.following = Following() }
+        if e.following == nil {
+            e.following = Following()
+            Physics.shared.touch()
+        }
         now[ObjectIdentifier(e)] = e
     }
 
@@ -138,7 +141,8 @@ extension Entity {
         now = [:]
     }
 
-    private func move() {
+    /// Puts each where what it follows is by now.
+    func move() {
         let time = DispatchTime.now().uptimeNanoseconds
         for e in live.values {
             guard let a = e.components[AnchoringComponent.self], let f = e.following else { continue }

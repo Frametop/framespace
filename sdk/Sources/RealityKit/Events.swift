@@ -1,8 +1,8 @@
 // Scenes, events and systems. Each window or volume with RealityKit content is a Scene. A
 // ticker runs at the Frame's 90 Hz while something wants frames (an Update subscriber, a
 // registered System, or an animation), and each tick runs the systems and the Update handlers
-// of every scene that shows; what they change goes out in that turn's commit. Collision and
-// physics events are declared so apps build; they never come.
+// of every scene that shows; what they change goes out in that turn's commit. Physics runs first
+// (Physics.swift), and tells of what collided.
 import Dispatch
 import Foundation
 import FTSpaceRuntime
@@ -59,22 +59,42 @@ public enum AnimationEvents {
     private var next = 0
 
     var wantsFrames: Bool { handlers.contains { $0.type == SceneEvents.Update.self } }
+    var wantsCollisions: Bool {
+        handlers.contains { $0.type == CollisionEvents.Began.self || $0.type == CollisionEvents.Updated.self || $0.type == CollisionEvents.Ended.self }
+    }
 
     func subscribe<E: Event>(_ type: E.Type, root: ContentRoot?, source: EventSource?, _ f: @escaping (E) -> Void) -> EventSubscription {
         next += 1
         let token = next
         handlers.append(Handler(token: token, root: root, rooted: root != nil, source: source as AnyObject?, run: { if let e = $0 as? E { f(e) } }, type: E.self))
         if E.self == SceneEvents.Update.self { Ticker.shared.wake() }
+        if wantsCollisions { Physics.shared.use() }
         return EventSubscription { Events.shared.handlers.removeAll { $0.token == token } }
     }
 
     /// Runs the handlers for `e` in `scene` (nil: any), from `source` (nil: any).
     func send<E: Event>(_ e: E, scene: UInt32?, source: AnyObject? = nil) {
-        handlers.removeAll { $0.rooted && $0.root == nil }   // (its RealityView has gone)
-        for h in handlers where h.type == E.self {
+        for h in handlers(of: E.self, in: scene) {
             if let s = h.source, let source, s !== source { continue }
-            if let scene, let r = h.root, r.sceneId != scene { continue }
             h.run(e)
+        }
+    }
+
+    private func handlers(of type: Any.Type, in scene: UInt32?) -> [Handler] {
+        handlers.removeAll { $0.rooted && $0.root == nil }   // (its RealityView has gone)
+        return handlers.filter { h in
+            guard h.type == type else { return false }
+            guard let scene, let r = h.root else { return true }
+            return r.sceneId == scene
+        }
+    }
+}
+
+extension Events {
+    /// Two entities' event, once to each handler: one on an entity has that entity first.
+    func send<E: Event>(pair a: Entity, _ b: Entity, scene: UInt32, _ make: (Entity, Entity) -> E) {
+        for h in handlers(of: E.self, in: scene) {
+            if h.source === b { h.run(make(b, a)) } else if h.source == nil || h.source === a { h.run(make(a, b)) }
         }
     }
 }
@@ -200,7 +220,7 @@ public struct SceneUpdateContext {
     private var last: DispatchTime?
 
     private var wanted: Bool {
-        !RealitySync.shared.attached.isEmpty && (Events.shared.wantsFrames || !Systems.types.isEmpty || Animator.shared.running)
+        !RealitySync.shared.attached.isEmpty && (Events.shared.wantsFrames || !Systems.types.isEmpty || Animator.shared.running || Physics.shared.wanted)
     }
 
     /// Starts ticking if anything wants frames.
@@ -224,6 +244,7 @@ public struct SceneUpdateContext {
             return
         }
         Animator.shared.step(dt)
+        Physics.shared.tick(dt)
         var scenes: [UInt32] = []
         for r in RealitySync.shared.attached where r.sceneId != 0 && !scenes.contains(r.sceneId) { scenes.append(r.sceneId) }
         for id in scenes {

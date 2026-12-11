@@ -6,7 +6,7 @@
 // (Containerfile).
 //
 // Run build.sh first: it fetches the pinned stb_image and cgltf headers and builds lightusd,
-// which CFTSpaceAsset compiles and links against (build/).
+// which CFTSpaceAsset compiles and links against (build/), and Jolt, which CFTSpacePhysics does.
 import PackageDescription
 
 let here = Context.packageDirectory
@@ -43,6 +43,12 @@ let package = Package(
         // 2D layers drawn with Cairo and Pango (ftspace_ui.h)
         .systemLibrary(name: "CPangoCairo", pkgConfig: "pangocairo"),
         .target(name: "CFTSpaceUI", dependencies: ["CFTSpace", "CPangoCairo"]),
+        // rigid bodies through Jolt (ftspace_physics.h). Jolt stops a program built with other options
+        // than its library's: these are its own (build/jolt-build/build.ninja)
+        .target(
+            name: "CFTSpacePhysics",
+            cxxSettings: [.headerSearchPath("../../build/jolt"), .define("JPH_OBJECT_LAYER_BITS", to: "16")],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "\(here)/build/jolt-build/libJolt.a"]), .linkedLibrary("pthread")]),
         // vectors, matrices and quaternions, as Apple's simd module names them
         .target(name: "simd"),
         // the connection to ft-space, ids, commits and events: shared by SwiftUI and RealityKit, not for apps
@@ -51,7 +57,7 @@ let package = Package(
         // the hands and the headset, for apps that ask (RealityKit's hand anchors name its joints)
         .target(name: "ARKit", dependencies: ["SwiftUI", "FTSpaceRuntime", "simd"]),
         .target(name: "QuartzCore"),
-        .target(name: "RealityKit", dependencies: ["SwiftUI", "ARKit", "FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "simd"]),
+        .target(name: "RealityKit", dependencies: ["SwiftUI", "ARKit", "FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpacePhysics", "simd"]),
         .testTarget(name: "FTSpaceSDKTests", dependencies: ["SwiftUI", "RealityKit", "ARKit", "QuartzCore", "simd", "FTSpaceRuntime", "CFTSpace"]),
     ],
     swiftLanguageModes: [.v5],
