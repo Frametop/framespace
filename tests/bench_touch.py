@@ -18,7 +18,7 @@ STEP = 0.005               # metres a sighting
 
 class Bench(hands.SpaceHandsTest):
     pokes = 50
-    test_a_fingertip_taps_the_ball = test_both_hands_at_once = test_a_hand_in_front_shows_through = None
+    test_a_fingertip_taps_the_ball = test_both_hands_at_once = test_what_is_in_front_of_a_hand_goes_over_it = None
 
     def sight(self, x, y, z):
         at = hands.handshape.hand('right', [0, 0, 0], hands.AHEAD, 'point')['pts'][hands.INDEX]

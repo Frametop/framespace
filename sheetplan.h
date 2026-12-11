@@ -1,6 +1,7 @@
 // Where ft-space's sheet goes (backend.h): a plane facing the head through the nearest scene in
-// sight, as big as what the eyes see of every scene, and how many pixels that takes. Header
-// only, no SteamVR or GPU (the tests use it).
+// sight, as big as what the eyes see of every scene, and how many pixels that takes. It's left
+// standing there for as long as it'll do (standing.h). Header only, no SteamVR or GPU (the tests
+// use it).
 #pragma once
 
 #include "../avatar/vec.h"
@@ -72,32 +73,71 @@ struct Rect {
     void Take(double x, double y) { x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y); }
 };
 
-// What an eye sees of a box, whose corners (the bits of their number: x, y, z) are at `c` right
-// of, above and ahead of it: in tangents, no more than `lens` takes in. `nearest`: how far ahead
-// the nearest of it is.
-inline Rect Sight(const Vec c[8], const Rect &lens, double &nearest) {
-    Rect r;
-    nearest = 1e9;
-    for (int a = 0; a < 8; ++a) {
-        if (c[a].z >= kClip) r.Take(c[a].x / c[a].z, c[a].y / c[a].z), nearest = std::min(nearest, c[a].z);
-        // where its edges come out from behind the eye
-        for (int bit = 1; bit < 8; bit <<= 1) {
-            const Vec &p = c[a], &q = c[a | bit];
-            if ((a & bit) || (p.z >= kClip) == (q.z >= kClip)) continue;
-            const Vec at = p + (q - p) * ((kClip - p.z) / (q.z - p.z));
-            r.Take(at.x / kClip, at.y / kClip), nearest = kClip;
-        }
+// A head's axes, and where its eyes are.
+struct Look {
+    Vec right, up, ahead, eye[2], between;
+    explicit Look(const Head &h) {
+        auto col = [](const Pose &m, int c) { return Vec{m.m[0][c], m.m[1][c], m.m[2][c]}; };
+        right = col(h.pose, 0).unit(), up = col(h.pose, 1).unit(), ahead = col(h.pose, 2).unit() * -1;
+        for (int e = 0; e < 2; ++e) eye[e] = col(EyePose(h, e), 3);
+        between = (eye[0] + eye[1]) * 0.5;
     }
-    r.x0 = std::max(r.x0, lens.x0), r.x1 = std::min(r.x1, lens.x1), r.y0 = std::max(r.y0, lens.y0), r.y1 = std::min(r.y1, lens.y1);
-    return r;
+};
+
+// What an eye's lens takes in, and `margin` times that, in tangents.
+inline Rect Lens(const Head &h, int e, double margin) {
+    return {h.raw[e][0] * margin, h.raw[e][1] * margin, -h.raw[e][3] * margin, -h.raw[e][2] * margin};
 }
 
-inline Plan Place(const Head &h, const std::vector<world::Draw> &draws) {
-    auto col = [](const Pose &m, int c) { return Vec{m.m[0][c], m.m[1][c], m.m[2][c]}; };
+// What an eye sees of a box, in tangents, no more than `lens` takes in, as the points it's
+// between: where the box's corners are, and where its edges come out from behind the eye.
+struct Sight {
+    Vec at[32];   // z: how far ahead
+    int count = 0;
+    Rect box;
+    double nearest = 1e9;
+
+    Sight(const world::Draw &d, const Look &look, int e, const Rect &lens) {
+        Vec c[8];   // the corners, the bits of their number: x, y, z; right of, above and ahead of the eye
+        for (int i = 0; i < 8; ++i) {
+            const float corner[3] = {(i & 1) ? d.hi[0] : d.lo[0], (i & 2) ? d.hi[1] : d.lo[1], (i & 4) ? d.hi[2] : d.lo[2]};
+            float w[3];
+            math34::Apply(d.world, corner, w);
+            const Vec v = Vec{w[0], w[1], w[2]} - look.eye[e];
+            c[i] = {v.dot(look.right), v.dot(look.up), v.dot(look.ahead)};
+        }
+        for (int a = 0; a < 8; ++a) {
+            if (c[a].z >= kClip) Take(c[a]);
+            for (int bit = 1; bit < 8; bit <<= 1) {
+                const Vec &p = c[a], &q = c[a | bit];
+                if ((a & bit) || (p.z >= kClip) == (q.z >= kClip)) continue;
+                Vec edge = p + (q - p) * ((kClip - p.z) / (q.z - p.z));
+                edge.z = kClip;
+                Take(edge);
+            }
+        }
+        box.x0 = std::max(box.x0, lens.x0), box.x1 = std::min(box.x1, lens.x1), box.y0 = std::max(box.y0, lens.y0), box.y1 = std::min(box.y1, lens.y1);
+        for (int i = 0; i < count; ++i) at[i].x = std::min(std::max(at[i].x, lens.x0), lens.x1), at[i].y = std::min(std::max(at[i].y, lens.y0), lens.y1);
+    }
+    // (a window is flat, and edge on it's nothing across)
+    bool some() const { return nearest < 1e8 && box.x1 >= box.x0 && box.y1 >= box.y0; }
+
+private:
+    void Take(const Vec &p) {
+        at[count++] = {p.x / p.z, p.y / p.z, p.z};
+        box.Take(p.x / p.z, p.y / p.z), nearest = std::min(nearest, p.z);
+    }
+};
+
+// Room to spare: how far past the lenses, and how much wider and taller than what's seen (in parts of it).
+struct Spare {
+    double lens = kMargin, grow = 0;
+};
+
+inline Plan Place(const Head &h, const std::vector<world::Draw> &draws, const Spare &spare = {}) {
     Plan p;
-    const Vec right = col(h.pose, 0).unit(), up = col(h.pose, 1).unit(), back = col(h.pose, 2).unit(), ahead = back * -1;
-    const Vec eye[2] = {col(EyePose(h, 0), 3), col(EyePose(h, 1), 3)};
-    const Vec between = (eye[0] + eye[1]) * 0.5;
+    const Look look(h);
+    const Vec &right = look.right, &up = look.up, &ahead = look.ahead, &between = look.between;
     Rect seen[2];
     double dist = kFarthest;
     for (const world::Draw &d : draws) {
@@ -106,35 +146,28 @@ inline Plan Place(const Head &h, const std::vector<world::Draw> &draws) {
         math34::Apply(d.world, mid, m);
         const double depth = (Vec{m[0], m[1], m[2]} - between).dot(ahead);
         for (int e = 0; e < 2; ++e) {
-            Vec c[8];
-            for (int i = 0; i < 8; ++i) {
-                const float corner[3] = {(i & 1) ? d.hi[0] : d.lo[0], (i & 2) ? d.hi[1] : d.lo[1], (i & 4) ? d.hi[2] : d.lo[2]};
-                float w[3];
-                math34::Apply(d.world, corner, w);
-                const Vec v = Vec{w[0], w[1], w[2]} - eye[e];
-                c[i] = {v.dot(right), v.dot(up), v.dot(ahead)};
-            }
-            const Rect lens{h.raw[e][0] * kMargin, h.raw[e][1] * kMargin, -h.raw[e][3] * kMargin, -h.raw[e][2] * kMargin};
-            double nearest;
-            const Rect r = Sight(c, lens, nearest);
-            // a window is flat, and edge on it's nothing across
-            if (nearest > 1e8 || r.x1 < r.x0 || r.y1 < r.y0) continue;
-            seen[e].Take(r.x0, r.y0), seen[e].Take(r.x1, r.y1);
-            dist = std::min(dist, std::max(depth, nearest));
+            const Sight s(d, look, e, Lens(h, e, spare.lens));
+            if (!s.some()) continue;
+            seen[e].Take(s.box.x0, s.box.y0), seen[e].Take(s.box.x1, s.box.y1);
+            dist = std::min(dist, std::max(depth, s.nearest));
         }
     }
     dist = std::max(dist, kNearest);
-    Rect on;   // the sheet, from the point straight ahead
+    Rect on, most;   // the sheet, from the point straight ahead, and what the lenses take in there
     for (int e = 0; e < 2; ++e) {
         if (seen[e].x1 < seen[e].x0) continue;
-        const Vec off = eye[e] - between;
+        const Vec off = look.eye[e] - between;
         const double away = dist - off.dot(ahead), x = off.dot(right), y = off.dot(up);
         on.Take(x + seen[e].x0 * away - kPad, y + seen[e].y0 * away - kPad), on.Take(x + seen[e].x1 * away + kPad, y + seen[e].y1 * away + kPad);
+        const Rect lens = Lens(h, e, spare.lens);
+        most.Take(x + lens.x0 * away - kPad, y + lens.y0 * away - kPad), most.Take(x + lens.x1 * away + kPad, y + lens.y1 * away + kPad);
     }
     if (!on.some()) return p;
+    const double gx = (on.x1 - on.x0) * spare.grow / 2, gy = (on.y1 - on.y0) * spare.grow / 2;
+    on.x0 = std::max(on.x0 - gx, most.x0), on.x1 = std::min(on.x1 + gx, most.x1), on.y0 = std::max(on.y0 - gy, most.y0), on.y1 = std::min(on.y1 + gy, most.y1);
     p.width = on.x1 - on.x0, p.height = on.y1 - on.y0, p.away = dist;
     p.centre = between + ahead * dist + right * ((on.x0 + on.x1) / 2) + up * ((on.y0 + on.y1) / 2);
-    p.right = right, p.up = up, p.out = back;
+    p.right = right, p.up = up, p.out = ahead * -1;
     p.any = true;
     return p;
 }
@@ -145,15 +178,11 @@ struct Pixels {
 };
 
 // How big to draw a sheet for `sharp` (Head) pixels a tangent, `most` at most each way: a whole
-// number of kSteps, and the sheet grown to fit them. It stays the size the last one was drawn at
-// (`last`) when that is only a step too big, so it doesn't change back and forth.
-inline Pixels Fit(Plan &p, double sharp, int most, const Pixels &last) {
+// number of kSteps, and the sheet grown to fit them.
+inline Pixels Fit(Plan &p, double sharp, int most) {
     const double perMetre = std::min(sharp / p.away, most / std::max(p.width, p.height));
-    const auto size = [&](double metres, int was) {
-        const int need = std::min(int(std::ceil(metres * perMetre / kStep - 1e-6)) * kStep, most);
-        return was - need == kStep ? was : need;
-    };
-    const Pixels px{size(p.width, last.w), size(p.height, last.h)};
+    const auto size = [&](double metres) { return std::min(int(std::ceil(metres * perMetre / kStep - 1e-6)) * kStep, most); };
+    const Pixels px{size(p.width), size(p.height)};
     p.width = px.w / perMetre, p.height = px.h / perMetre;
     return px;
 }

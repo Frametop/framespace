@@ -10,7 +10,6 @@ namespace bench {
 
 // With the GPU's context current. `side`: an eye's picture, pixels at most each way. One line on
 // stdout; false with one on stderr when it can't.
-bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, const std::vector<float> &holes, int side,
-         int pictures);
+bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, int side, int pictures);
 
 }  // namespace bench

@@ -27,7 +27,7 @@ SIDE, HEIGHT, AWAY = 0.045, 0.85, 0.55   # the blocks and the table (Table.swift
 class SpaceBlocksTest(hands.SpaceHandsTest):
     test_a_fingertip_taps_the_ball = None   # (these run in test_space_hands.py)
     test_both_hands_at_once = None
-    test_a_hand_in_front_shows_through = None
+    test_what_is_in_front_of_a_hand_goes_over_it = None
 
     def setUp(self):
         apps.built()

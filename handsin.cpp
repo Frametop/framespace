@@ -5,31 +5,23 @@
 
 namespace handsin {
 
-void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs, const std::vector<world::Placed> &scenes) {
-    seen_.clear(), pinches_.clear();
+void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs) {
     const bool *typing = typing_.Held(nowNs);
-    tracked_ = head && hands_.Update(*head, nowNs);
-    if (tracked_) {
-        // as the cameras saw them: a press goes by where a finger was, not where it may be by now
-        for (const handcut::Hand &h : hands_.seen()) {
-            fingers::Hand hand;
-            hand.id = h.id, hand.right = h.right;
-            std::memcpy(hand.p, h.p, sizeof hand.p);
-            seen_.push_back(hand);
-        }
-        for (int side = 0; side < 2; ++side) {
-            const handcut::Gesture &g = hands_.pinch(side);
-            if (!g.tracked || g.lost || typing[side]) continue;
-            touch::Pinch p;
-            p.hand = fingers::HandId(g.handId), p.down = g.down;
-            // (the file's own point is at the knuckles: steadier, but not where the fingers meet)
-            for (const handcut::Hand &h : hands_.seen())
-                if (h.id == g.handId) std::memcpy(p.at, h.contact, sizeof p.at), pinches_.push_back(p);
-        }
+    const bool tracked = head && hands_.Update(*head, nowNs);
+    const std::vector<handcut::Hand> none;
+    steady_.Tick(tracked ? hands_.seen() : none);
+    seen_.clear();
+    // as the cameras saw them: a press goes by where a finger was, not where it may be by now
+    for (const handcut::Hand &h : steady_.hands()) {
+        fingers::Hand hand;
+        hand.id = h.id, hand.right = h.right;
+        std::memcpy(hand.p, h.p, sizeof hand.p);
+        seen_.push_back(hand);
     }
+    pinching_.Tick(hands_.pinch(0), hands_.pinch(1), steady_.hands(), typing, nowNs);
     fingers_.Tick(seen_, hands_.frame(), typing);
-    // ...and the holes go where the eyes will see them
-    veil_.Tick(tracked_ ? hands_.shown() : std::vector<handcut::Hand>(), scenes);
+    // ...and what's over the hands goes by where the eyes will see them
+    front_.Tick(tracked ? hands_.shown() : none);
 }
 
 }  // namespace handsin

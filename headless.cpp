@@ -67,7 +67,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         in.SetEye(eye);
         const auto start = std::chrono::steady_clock::now();
         auto drawnAt = start - kDrawEvery, tickedAt = start;
-        uint64_t drawn = ~0ull, drawnInput = ~0ull, drawnVeil = 0;
+        uint64_t drawn = ~0ull, drawnInput = ~0ull, drawnHands = 0;
         int pictures = 0;
         while (status == 0 && !g_stop && !own.quit() &&
                (ask.seconds <= 0 || std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < ask.seconds)) {
@@ -76,33 +76,42 @@ int Run(const space::Ask &ask, const std::string &out) {
             std::snprintf(line, sizeof line, "%zu apps, %zu scenes; %d pictures", listener.count(), world.Scenes().size(), pictures);
             own.Tick(looking, line);
             listener.Tick();
-            hands.Tick(ask.hands.empty() ? nullptr : &pose, MonoNs(), world.Scenes());
+            hands.Tick(ask.hands.empty() ? nullptr : &pose, MonoNs());
             tracking.Tick(world, &pose, hands.hands(), hands.sightings(), MonoNs());
             std::vector<input::Touch> touches = own.Touches();
             touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
             in.Tick(own.Pointers(), touches, std::chrono::duration<double>(now - tickedAt).count(), hands.pinches());
             tickedAt = now;
             listener.Flush();
-            if ((world.version() != drawn || in.version() != drawnInput || hands.veil().version() != drawnVeil) && now - drawnAt >= kDrawEvery) {
+            if ((world.version() != drawn || in.version() != drawnInput || hands.front().version() != drawnHands) && now - drawnAt >= kDrawEvery) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
                 sheetplan::Plan plan;
                 meshgpu::Eye eyes[2];
+                const auto save = [&](const std::string &name) {
+                    const std::string tmp = name + ".new.png";
+                    if (canvas::Save(tmp, canvas.Read(true), 2 * side, side) && std::rename(tmp.c_str(), name.c_str()) == 0) return;
+                    std::fprintf(stderr, "space: can't write %s\n", name.c_str());
+                    status = 1;
+                };
                 glBindFramebuffer(GL_FRAMEBUFFER, canvas.fbo);
                 if (backend::SheetView(head, draws, side * canvas::kFine, plan, eyes)) {
                     float light[3];
                     backend::Light(light);
-                    renderer.Draw(draws, eyes, 2, light, hands.veil().triangles());
+                    renderer.Draw(draws, eyes, 2, light);
                 } else {
                     glClearColor(0, 0, 0, 0);
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
                 }
-                const std::string tmp = out + ".new.png";
-                if (!canvas::Save(tmp, canvas.Read(true), 2 * side, side) || std::rename(tmp.c_str(), out.c_str()) != 0) {
-                    std::fprintf(stderr, "space: can't write %s\n", out.c_str());
-                    status = 1;
+                save(out);
+                if (!ask.hands.empty() && plan.any) {   // ...and what's over the hands
+                    float at[2][3], light[3];
+                    for (int e = 0; e < 2; ++e) std::memcpy(at[e], eyes[e].at, sizeof at[e]);
+                    backend::Light(light);
+                    renderer.Front(front::Before(hands.front().hands(), draws, at), eyes, 2, light, hands.front().triangles(), front::kNearer);
+                    save(out + ".front.png");
                 }
-                drawn = world.version(), drawnInput = in.version(), drawnVeil = hands.veil().version(), drawnAt = now, ++pictures;
+                drawn = world.version(), drawnInput = in.version(), drawnHands = hands.front().version(), drawnAt = now, ++pictures;
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
             std::this_thread::sleep_until(now + std::chrono::milliseconds(5));
@@ -110,7 +119,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         if (status == 0 && ask.bench > 0) {
             std::vector<world::Draw> draws = world.Draws();
             in.AddDraws(draws);
-            if (!bench::Run(renderer, head, draws, hands.veil().triangles(), kBenchSide, ask.bench)) status = 1;
+            if (!bench::Run(renderer, head, draws, kBenchSide, ask.bench)) status = 1;
         }
         in.Free();
         world.Clear();

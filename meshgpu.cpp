@@ -40,10 +40,11 @@ bool Renderer::Init(const char *who) {
     if (std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso_), aniso_ = std::min(aniso_, 4.f);
     for (int kind = 0; kind < program::kKinds; ++kind)
         if (!programs_[kind].Make(kind, who)) return false;
-    holeProg_ = program::Hole(who);
-    if (!holeProg_) return false;
-    holeClip_ = glGetUniformLocation(holeProg_, "uClip");
-    glGenBuffers(1, &holeVbo_);
+    handProg_ = program::Hand(who);
+    if (!handProg_) return false;
+    handClip_ = glGetUniformLocation(handProg_, "uClip"), handEye_ = glGetUniformLocation(handProg_, "uEye");
+    handNearer_ = glGetUniformLocation(handProg_, "uNearer");
+    glGenBuffers(1, &handVbo_);
     const uint8_t white[4] = {255, 255, 255, 255}, flat[4] = {128, 128, 255, 255};
     white_ = Pixel(white), flat_ = Pixel(flat);
     return true;
@@ -55,8 +56,8 @@ void Renderer::Done() {
     meshes_.clear(), textures_.clear();
     if (white_) glDeleteTextures(1, &white_), glDeleteTextures(1, &flat_);
     for (program::Program &p : programs_) p.Done();
-    if (holeProg_) glDeleteProgram(holeProg_), glDeleteBuffers(1, &holeVbo_);
-    holeProg_ = holeVbo_ = white_ = flat_ = 0;
+    if (handProg_) glDeleteProgram(handProg_), glDeleteBuffers(1, &handVbo_);
+    handProg_ = handVbo_ = white_ = flat_ = 0;
 }
 
 uint32_t Renderer::Mesh(const world::MeshData &m) {
@@ -118,20 +119,27 @@ void Renderer::FreeTexture(uint32_t handle) {
     textures_.erase(it);
 }
 
-void Renderer::Holes(const std::vector<float> &holes, const Eye *eyes, int count) const {
-    glUseProgram(holeProg_);
+// Depth alone, over depth that starts out nearest of all: where a hand is, its own, and nothing
+// elsewhere, so what's drawn after shows only in front of one.
+void Renderer::Hands(const std::vector<float> &hands, float nearer, const Eye *eyes, int count) const {
+    glUseProgram(handProg_);
     glDisable(GL_CULL_FACE), glDisable(GL_BLEND);
-    glBindBuffer(GL_ARRAY_BUFFER, holeVbo_);
-    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(holes.size() * 4), holes.data(), GL_STREAM_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, handVbo_);
+    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(hands.size() * 4), hands.data(), GL_STREAM_DRAW);
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    glUniform1f(handNearer_, nearer);
     for (int e = 0; e < count; ++e) {
         if (!eyes[e].sees) continue;
         View(eyes[e]);
-        glUniformMatrix4fv(holeClip_, 1, GL_FALSE, eyes[e].clip.m);
-        glDrawArrays(GL_TRIANGLES, 0, GLsizei(holes.size() / 3));
+        glUniformMatrix4fv(handClip_, 1, GL_FALSE, eyes[e].clip.m), glUniform3fv(handEye_, 1, eyes[e].at);
+        glDepthFunc(GL_ALWAYS), glDepthRangef(1, 1);   // the hand's outline, as far as can be...
+        glDrawArrays(GL_TRIANGLES, 0, GLsizei(hands.size() / 3));
+        glDepthFunc(GL_LESS), glDepthRangef(0, 1);     // ...and then its nearest side
+        glDrawArrays(GL_TRIANGLES, 0, GLsizei(hands.size() / 3));
     }
+    glDepthFunc(GL_LEQUAL);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 }
 
@@ -183,8 +191,20 @@ void Renderer::Dress(const program::Program &p, int kind, const drawlist::Item &
     }
 }
 
-void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3], const std::vector<float> &holes) const {
-    glClearColor(0, 0, 0, 0);
+void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const {
+    Clear(eyes, count, 1);
+    Things(draws, eyes, count, light, false);
+}
+
+void Renderer::Front(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3], const std::vector<float> &hands, float nearer) const {
+    Clear(eyes, count, 0);
+    if (draws.empty() || hands.empty()) return glDisable(GL_SCISSOR_TEST);
+    Hands(hands, nearer, eyes, count);
+    Things(draws, eyes, count, light, true);
+}
+
+void Renderer::Clear(const Eye *eyes, int count, float depth) const {
+    glClearColor(0, 0, 0, 0), glClearDepthf(depth);
     glDepthMask(GL_TRUE);
     // clear what's drawn to and a little round it (a sheet's picture is sampled to its edge)
     int x0 = eyes[0].x, y0 = eyes[0].y, x1 = x0 + eyes[0].w, y1 = y0 + eyes[0].h;
@@ -195,9 +215,12 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
     glEnable(GL_SCISSOR_TEST);
     glScissor(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClearDepthf(1);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
-    if (!holes.empty()) Holes(holes, eyes, count);
+}
+
+void Renderer::Things(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3], bool solid) const {
     for (GLuint a = 0; a < 3; ++a) glEnableVertexAttribArray(a);
     glCullFace(GL_BACK);
     for (int e = 0; e < count; ++e) {
@@ -210,6 +233,7 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
         const world::Draw *placed = nullptr;
         uint32_t bound = 0;
         for (const drawlist::Item &it : drawlist::For(draws, eye.clip, eye.at)) {
+            if (solid && it.blend) continue;
             const auto gm = meshes_.find(it.draw->mesh);
             if (gm == meshes_.end()) continue;
             const int kind = Kind(it);

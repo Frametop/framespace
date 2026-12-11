@@ -121,16 +121,12 @@ static void sheets() {
 
     // how many pixels
     sheetplan::Plan fit = p;
-    const sheetplan::Pixels px = sheetplan::Fit(fit, 900, 2048, {});
+    const sheetplan::Pixels px = sheetplan::Fit(fit, 900, 2048);
     check("a sheet's pixels are whole steps", px.w % sheetplan::kStep == 0 && px.h % sheetplan::kStep == 0 && px.w > 0 && px.h > px.w);
     check("...sharp, and square", std::fabs(px.w / fit.width - px.h / fit.height) < 1e-6 && std::fabs(px.w / fit.width * fit.away - 900) < 1e-6);
     check("...and it grows to take them", fit.width >= p.width && fit.height >= p.height);
-    sheetplan::Plan wider = p;
-    wider.width -= 0.01, wider.height -= 0.01;
-    const sheetplan::Pixels same = sheetplan::Fit(wider, 900, 2048, {px.w + sheetplan::kStep, px.h});
-    check("a step too many stays", same.w == px.w + sheetplan::kStep && same.h == px.h);
     sheetplan::Plan whole = in;
-    const sheetplan::Pixels most = sheetplan::Fit(whole, 900, 2048, {});
+    const sheetplan::Pixels most = sheetplan::Fit(whole, 900, 2048);
     check("as much as the eyes see takes as many as there are", std::max(most.w, most.h) == 2048 && most.w <= 2048 && most.h <= 2048);
     check("nothing, no sheet", !sheetplan::Place(h, {}).any);
 

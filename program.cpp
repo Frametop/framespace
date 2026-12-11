@@ -147,14 +147,16 @@ void main() {
 }
 )";
 
-// What hides what's behind it: depth, and no colour.
-const char *kHoleVertex = R"(
+// A hand's shape: depth and no colour, uNearer metres nearer the eye than it is.
+const char *kHandVertex = R"(
 precision highp float;
 attribute vec3 aPos;
 uniform mat4 uClip;
-void main() { gl_Position = uClip * vec4(aPos, 1.0); }
+uniform vec3 uEye;
+uniform float uNearer;
+void main() { gl_Position = uClip * vec4(aPos + normalize(uEye - aPos) * uNearer, 1.0); }
 )";
-const char *kHoleFragment = R"(
+const char *kHandFragment = R"(
 precision mediump float;
 void main() { gl_FragColor = vec4(0.0); }
 )";
@@ -214,6 +216,6 @@ void Program::Done() {
     *this = Program();
 }
 
-GLuint Hole(const char *who) { return Link(kHoleVertex, kHoleFragment, who); }
+GLuint Hand(const char *who) { return Link(kHandVertex, kHandFragment, who); }
 
 }  // namespace program

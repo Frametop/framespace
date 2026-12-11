@@ -38,6 +38,7 @@ public:
         if (!ready) return;
         answer_(query_, GL_QUERY_RESULT_EXT, &ns);
         total_ += ns / 1e6, ++count_, state_ = kIdle;
+        usual_ = usual_ > 0 ? usual_ + (ns / 1e6 - usual_) * 0.05 : ns / 1e6;
     }
     // Milliseconds a picture since the last call (0: none timed).
     double Take() {
@@ -45,6 +46,9 @@ public:
         total_ = 0, count_ = 0;
         return ms;
     }
+
+    // Milliseconds a picture lately (0: none timed).
+    double usual() const { return usual_; }
 
 private:
     enum State { kIdle, kTiming, kAsked };
@@ -54,7 +58,7 @@ private:
     PFNGLGETQUERYOBJECTUIVEXTPROC answer_ = nullptr;
     GLuint query_ = 0;
     State state_ = kIdle;
-    double total_ = 0;
+    double total_ = 0, usual_ = 0;
     int count_ = 0;
 };
 

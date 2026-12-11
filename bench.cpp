@@ -65,13 +65,12 @@ double Median(std::vector<double> v) {
 
 }  // namespace
 
-bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, const std::vector<float> &holes, int side,
-         int pictures) {
+bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, int side, int pictures) {
     const Gl gl;
     if (!gl.all()) return std::fprintf(stderr, "space: the GPU can't be timed\n"), false;
     sheetplan::Plan p = sheetplan::Place(head, draws);
     if (!p.any) return std::fprintf(stderr, "space: nothing to time\n"), false;
-    const sheetplan::Pixels px = sheetplan::Fit(p, head.sharp, side, {});
+    const sheetplan::Pixels px = sheetplan::Fit(p, head.sharp, side);
     meshgpu::Eye eyes[2];
     backend::Through(head, p, px, eyes);
     float light[3];
@@ -86,7 +85,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std
     while (int(gpu.size()) < pictures) {
         gl.glBeginQueryEXT(GL_TIME_ELAPSED_EXT, query);
         const auto t = Clock::now();
-        renderer.Draw(draws, eyes, 2, light, holes);
+        renderer.Draw(draws, eyes, 2, light);
         const double ms = Since(t) * 1e3;
         static const GLenum depth = GL_DEPTH_ATTACHMENT;
         gl.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &depth);

@@ -2,8 +2,8 @@
 """Hands in the shared space (space/DESIGN.md), from the files ft-hands publishes to what an app
 hears and what's drawn: ft-space --headless reads the hands the testbench's fake tracker writes
 in a folder of the test's own. A fingertip that goes into the ball taps it, a pinch at the cone
-drags it, both hands at once, and a hand in front of the volume leaves a hole in its picture
-while one behind it doesn't.
+drags it, both hands at once, and a hand behind the volume has it drawn over it while one in
+front doesn't.
 
 It runs the built programs (screens/build.sh) and is skipped where they aren't built, are older
 than their sources, or there is no GPU to draw on.
@@ -83,18 +83,16 @@ class SpaceHandsTest(apps.SpaceAppsTest):
         self.show(0.2, right=cone(0.24, 'open'))
         self.said.wait(lambda line: line == 'drag 13 end')
 
-    def test_a_hand_in_front_shows_through(self):
-        def drawn():
-            picture = self.picture_now()[1]
-            return self.colours(picture, 0)[3] + self.colours(picture, 1)[3]
+    def test_what_is_in_front_of_a_hand_goes_over_it(self):
+        def over():   # (at once: hands no one writes any more are soon gone)
+            picture = apps.read_png(str(self.picture) + '.front.png')
+            return self.colours(picture, 0)[3], self.colours(picture, 1)[3]
 
-        whole = drawn()
-        self.show(0.4, right=(self.room(0, -0.06, 0.15), [9], 'open'))
-        front = drawn()
-        self.show(0.4, right=(self.room(0, -0.1, -0.35), [9], 'open'))
-        behind = drawn()
-        self.assertLess(front, whole * 0.96)
-        self.assertGreater(behind, whole * 0.99)
+        self.show(0.4, right=(self.room(0, -0.06, 0.25), [9], 'open'))
+        self.assertEqual(over(), (0, 0))
+        self.show(0.4, right=(self.room(0, -0.22, -0.25), [9], 'open'))
+        for drawn in over():
+            self.assertGreater(drawn, 50)
 
 
 if __name__ == '__main__':

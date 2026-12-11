@@ -1,7 +1,9 @@
 // How ft-space shows its one shared pass in SteamVR (DESIGN.md, "How ft-space draws"):
 //
-//  - Sheet (the default): one overlay facing the head through the nearest scene, as big as what
-//    the eyes see of every scene, each eye's half drawn as a view through it from that eye.
+//  - Sheet (the default): one overlay, stood through the nearest scene facing the head, as big
+//    as what the eyes see of every scene and some to spare, each eye's half drawn as a view
+//    through it from that eye. It's left standing while it'll do (standing.h). A second one at
+//    the same place, over the hands, has what's in front of them (front.h).
 //  - Projection: two projection overlays, one per eye, each showing its half of the picture at
 //    that eye's own pose and lens.
 //
@@ -21,6 +23,15 @@ namespace backend {
 
 using sheetplan::Head;
 
+// What a picture is drawn from.
+struct Picture {
+    const Head &head;
+    const std::vector<world::Draw> &draws;
+    const std::vector<world::Draw> &front;   // of those, what may be in front of a hand (front::Before)...
+    const std::vector<float> &hands;         // ...and the hands' shapes (front::Hands)
+    double seconds;                          // now, by some clock
+};
+
 class Backend {
 public:
     virtual ~Backend() = default;
@@ -28,15 +39,16 @@ public:
     // square at most. False with a line on stderr.
     virtual bool Make(const vroutput::Maker &maker, int side, int order) = 0;
     virtual void Free(const vroutput::Maker &maker) = 0;
-    // Goes to `order` among SteamVR's overlays.
-    virtual void Order(int order) = 0;
-    // Draws `draws` for `head`, with `holes` (Renderer::Draw), into the next buffer. False when nothing was drawn (then it hides).
-    virtual bool Draw(const Head &head, const std::vector<world::Draw> &draws, const std::vector<float> &holes, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;
-    // A finished picture goes up. True when one did.
+    // Draws a picture into the next buffer. False when nothing was drawn (then it hides).
+    virtual bool Draw(const Picture &picture, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;
+    // A finished picture goes up. True when one did. Call it often.
     virtual bool Show(const vroutput::Maker &maker) = 0;
     virtual void Hide() = 0;
     virtual sheetplan::Pixels size() const = 0;   // each eye's picture now
-    virtual bool drawing() const = 0;
+    virtual bool drawing() const = 0;             // Draw waits for Show
+    virtual bool owes() const { return false; }   // the last Draw couldn't draw all of it: do it again soon
+    virtual int stood() const { return 0; }       // times it has been stood somewhere
+    virtual bool front() const { return false; }  // something may be over the hands now
     virtual bool visible() const = 0;
 };
 

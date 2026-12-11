@@ -26,7 +26,7 @@ struct Program {
     void Done();
 };
 
-// The program that draws nothing but depth: attribute 0 position, uniform uClip. 0 with a line on stderr.
-GLuint Hole(const char *who);
+// The program that draws nothing but depth: attribute 0 position, uniforms uClip, uEye and uNearer. 0 with a line on stderr.
+GLuint Hand(const char *who);
 
 }  // namespace program
