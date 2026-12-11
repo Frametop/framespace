@@ -17,6 +17,7 @@ namespace space {
 struct Ask {
     std::string own = FT_SOCK_SPACE;       // this program's command socket
     std::string apps = FT_SOCK_SPACE_APP;  // ...and the apps'
+    std::string hands;                     // headless: where the hands are read from (none when empty)
     std::string backend = "sheet";         // how it shows the picture: "sheet" or "projection"
     bool demo = false;                     // a scene of three shapes from the start
     int order = 4;        // its picture among the overlays: over a shared room's people (3), under the panels (5-21)

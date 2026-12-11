@@ -5,12 +5,15 @@
 #include "admin.h"
 #include "apps.h"
 #include "backend.h"
+#include "handsin.h"
 
 #include <signal.h>
+#include <time.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <thread>
 
 namespace headless {
@@ -21,6 +24,12 @@ constexpr auto kDrawEvery = std::chrono::milliseconds(50);
 
 volatile sig_atomic_t g_stop = 0;
 void Stop(int) { g_stop = 1; }
+
+int64_t MonoNs() {
+    timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return int64_t(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
+}
 
 }  // namespace
 
@@ -46,9 +55,15 @@ int Run(const space::Ask &ask, const std::string &out) {
             std::printf("ft-space: headless, %dx%d an eye, to %s; commands on @%s, apps on @%s\n", side, side, out.c_str(), ask.own.c_str(), ask.apps.c_str());
             if (ask.demo) own.Demo(looking);
         }
+        // hands from files as ft-hands', seen by the still head
+        handsin::HandsIn hands(ask.hands);
+        handcut::Mat pose;
+        std::memcpy(pose.m, head.pose.m, sizeof pose.m);
+        const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
+        in.SetEye(eye);
         const auto start = std::chrono::steady_clock::now();
         auto drawnAt = start - kDrawEvery, tickedAt = start;
-        uint64_t drawn = ~0ull, drawnInput = ~0ull;
+        uint64_t drawn = ~0ull, drawnInput = ~0ull, drawnVeil = 0;
         int pictures = 0;
         while (status == 0 && !g_stop && !own.quit() &&
                (ask.seconds <= 0 || std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < ask.seconds)) {
@@ -57,9 +72,12 @@ int Run(const space::Ask &ask, const std::string &out) {
             std::snprintf(line, sizeof line, "%zu apps, %zu scenes; %d pictures", listener.count(), world.Scenes().size(), pictures);
             own.Tick(looking, line);
             listener.Tick();
-            in.Tick(own.Pointers(), own.Touches(), std::chrono::duration<double>(now - tickedAt).count());
+            hands.Tick(ask.hands.empty() ? nullptr : &pose, MonoNs(), world.Scenes());
+            std::vector<input::Touch> touches = own.Touches();
+            touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
+            in.Tick(own.Pointers(), touches, std::chrono::duration<double>(now - tickedAt).count(), hands.pinches());
             tickedAt = now;
-            if ((world.version() != drawn || in.version() != drawnInput) && now - drawnAt >= kDrawEvery) {
+            if ((world.version() != drawn || in.version() != drawnInput || hands.veil().version() != drawnVeil) && now - drawnAt >= kDrawEvery) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
                 sheetplan::Plan plan;
@@ -68,7 +86,7 @@ int Run(const space::Ask &ask, const std::string &out) {
                 if (backend::SheetView(head, draws, side * canvas::kFine, plan, eyes)) {
                     float light[3];
                     backend::Light(light);
-                    renderer.Draw(draws, eyes, 2, light);
+                    renderer.Draw(draws, eyes, 2, light, hands.veil().triangles());
                 } else {
                     glClearColor(0, 0, 0, 0);
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -78,7 +96,7 @@ int Run(const space::Ask &ask, const std::string &out) {
                     std::fprintf(stderr, "space: can't write %s\n", out.c_str());
                     status = 1;
                 }
-                drawn = world.version(), drawnInput = in.version(), drawnAt = now, ++pictures;
+                drawn = world.version(), drawnInput = in.version(), drawnVeil = hands.veil().version(), drawnAt = now, ++pictures;
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
             std::this_thread::sleep_until(now + std::chrono::milliseconds(5));

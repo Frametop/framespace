@@ -15,7 +15,7 @@ namespace {
 int Usage() {
     std::fprintf(stderr,
                  "usage: ft-space [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME]\n"
-                 "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME]\n"
+                 "       ft-space --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR]\n"
                  "       ft-space --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -39,6 +39,10 @@ int main(int argc, char **argv) {
         if (i + 1 >= argc) return Usage();
         const char *val = argv[++i];
         double n = 0;
+        if (!headlessOut.empty() && opt == "--hands") {
+            live.hands = val;
+            continue;
+        }
         if (!snapshot && (opt == "--socket" || opt == "--apps" || opt == "--backend")) {
             (opt == "--socket" ? live.own : opt == "--apps" ? live.apps : live.backend) = val;
             continue;

@@ -113,8 +113,9 @@ public:
         return true;
     }
     void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
+    void Order(int order) override { vr::VROverlay()->SetOverlaySortOrder(sheet_.handle(), uint32_t(order)); }
 
-    bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
+    bool Draw(const Head &head, const std::vector<world::Draw> &draws, const std::vector<float> &holes, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
         sheetplan::Plan p = sheetplan::Place(head, draws);
         if (!p.any) return Hide(), false;
         px_ = sheetplan::Fit(p, head.sharp, side_, px_);
@@ -124,7 +125,7 @@ public:
         vroutput::Buffer &into = sheet_.Next(&g, px_.w, px_.h);
         float light[3];
         Light(light);
-        r.Draw(draws, eyes, 2, light);
+        r.Draw(draws, eyes, 2, light, holes);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
         vroutput::Fence(maker, into);
@@ -155,8 +156,8 @@ public:
                 return std::fprintf(stderr, "%s: can't create the overlay %s (already running?)\n", maker.who, key.c_str()), false;
             const vr::VRTextureBounds_t half = {e ? 0.5f : 0.f, 0, e ? 1.f : 0.5f, 1};
             vr::VROverlay()->SetOverlayTextureBounds(overlay_[e], &half);
-            vr::VROverlay()->SetOverlaySortOrder(overlay_[e], uint32_t(order));
         }
+        Order(order);
         glGenRenderbuffers(1, &depth_);
         glBindRenderbuffer(GL_RENDERBUFFER, depth_);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, 2 * side, side);
@@ -174,7 +175,11 @@ public:
         if (depth_) glDeleteRenderbuffers(1, &depth_), depth_ = 0;
     }
 
-    bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
+    void Order(int order) override {
+        for (auto o : overlay_) vr::VROverlay()->SetOverlaySortOrder(o, uint32_t(order));
+    }
+
+    bool Draw(const Head &head, const std::vector<world::Draw> &draws, const std::vector<float> &holes, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
         if (draws.empty()) return Hide(), false;
         int pick = 0;
         while (pick == shown_ || pick == before_) ++pick;
@@ -189,7 +194,7 @@ public:
         glBindFramebuffer(GL_FRAMEBUFFER, out_[pick].fbo);
         float light[3];
         Light(light);
-        r.Draw(draws, eyes, 2, light);
+        r.Draw(draws, eyes, 2, light, holes);
         vroutput::Fence(maker, out_[pick]);
         return true;
     }

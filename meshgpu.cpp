@@ -121,6 +121,18 @@ void main() {
 }
 )";
 
+// What hides what's behind it: depth, and no colour.
+const char *kHoleVertex = R"(
+precision highp float;
+attribute vec3 aPos;
+uniform mat4 uClip;
+void main() { gl_Position = uClip * vec4(aPos, 1.0); }
+)";
+const char *kHoleFragment = R"(
+precision mediump float;
+void main() { gl_FragColor = vec4(0.0); }
+)";
+
 GLuint Compile(GLenum kind, const char *src, const char *who) {
     GLuint s = glCreateShader(kind);
     glShaderSource(s, 1, &src, nullptr);
@@ -135,6 +147,21 @@ GLuint Compile(GLenum kind, const char *src, const char *who) {
         return 0;
     }
     return s;
+}
+
+// A program of the two, its attributes aPos, aNrm, aUv. 0 with a line on stderr.
+GLuint Link(const char *vertex, const char *fragment, const char *who) {
+    const GLuint vs = Compile(GL_VERTEX_SHADER, vertex, who), fs = Compile(GL_FRAGMENT_SHADER, fragment, who);
+    if (!vs || !fs) return 0;
+    const GLuint prog = glCreateProgram();
+    glAttachShader(prog, vs), glAttachShader(prog, fs);
+    glBindAttribLocation(prog, 0, "aPos"), glBindAttribLocation(prog, 1, "aNrm"), glBindAttribLocation(prog, 2, "aUv");
+    glLinkProgram(prog);
+    glDeleteShader(vs), glDeleteShader(fs);
+    GLint ok = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (!ok) return std::fprintf(stderr, "%s: the mesh shader doesn't link\n", who), glDeleteProgram(prog), 0;
+    return prog;
 }
 
 GLuint Pixel(const uint8_t rgba[4]) {
@@ -158,16 +185,10 @@ bool Renderer::Init(const char *who) {
         return std::fprintf(stderr, "%s: the GPU has no GL_OES_element_index_uint\n", who), false;
     anyMips_ = std::strstr(ext, "GL_OES_texture_npot") != nullptr;
     if (std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso_), aniso_ = std::min(aniso_, 4.f);
-    const GLuint vs = Compile(GL_VERTEX_SHADER, kVertex, who), fs = Compile(GL_FRAGMENT_SHADER, kFragment, who);
-    if (!vs || !fs) return false;
-    prog_ = glCreateProgram();
-    glAttachShader(prog_, vs), glAttachShader(prog_, fs);
-    glBindAttribLocation(prog_, 0, "aPos"), glBindAttribLocation(prog_, 1, "aNrm"), glBindAttribLocation(prog_, 2, "aUv");
-    glLinkProgram(prog_);
-    glDeleteShader(vs), glDeleteShader(fs);
-    GLint ok = 0;
-    glGetProgramiv(prog_, GL_LINK_STATUS, &ok);
-    if (!ok) return std::fprintf(stderr, "%s: the mesh shader doesn't link\n", who), false;
+    prog_ = Link(kVertex, kFragment, who), holeProg_ = Link(kHoleVertex, kHoleFragment, who);
+    if (!prog_ || !holeProg_) return false;
+    holeClip_ = glGetUniformLocation(holeProg_, "uClip");
+    glGenBuffers(1, &holeVbo_);
     uWorld_ = glGetUniformLocation(prog_, "uWorld"), uNormal_ = glGetUniformLocation(prog_, "uNormal"), uClip_ = glGetUniformLocation(prog_, "uClip");
     uEye_ = glGetUniformLocation(prog_, "uEye"), uLight_ = glGetUniformLocation(prog_, "uLight"), uBase_ = glGetUniformLocation(prog_, "uBase");
     uEmissive_ = glGetUniformLocation(prog_, "uEmissive"), uPbr_ = glGetUniformLocation(prog_, "uPbr"), uLook_ = glGetUniformLocation(prog_, "uLook");
@@ -186,7 +207,8 @@ void Renderer::Done() {
     meshes_.clear(), textures_.clear();
     if (white_) glDeleteTextures(1, &white_), glDeleteTextures(1, &flat_);
     if (prog_) glDeleteProgram(prog_);
-    prog_ = white_ = flat_ = 0;
+    if (holeProg_) glDeleteProgram(holeProg_), glDeleteBuffers(1, &holeVbo_);
+    holeProg_ = holeVbo_ = prog_ = white_ = flat_ = 0;
 }
 
 uint32_t Renderer::Mesh(const world::MeshData &m) {
@@ -248,7 +270,7 @@ void Renderer::FreeTexture(uint32_t handle) {
     textures_.erase(it);
 }
 
-void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const {
+void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3], const std::vector<float> &holes) const {
     glClearColor(0, 0, 0, 0);
     glDepthMask(GL_TRUE);
     // clear what's drawn to and a little round it (a sheet's picture is sampled to its edge)
@@ -260,9 +282,27 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
     glEnable(GL_SCISSOR_TEST);
     glScissor(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glUseProgram(prog_);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    if (!holes.empty()) {
+        glUseProgram(holeProg_);
+        glDisable(GL_CULL_FACE), glDisable(GL_BLEND);
+        glBindBuffer(GL_ARRAY_BUFFER, holeVbo_);
+        glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(holes.size() * 4), holes.data(), GL_STREAM_DRAW);
+        glEnableVertexAttribArray(0);
+        glDisableVertexAttribArray(1), glDisableVertexAttribArray(2);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, nullptr);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        for (int e = 0; e < count; ++e) {
+            if (!eyes[e].sees) continue;
+            glViewport(eyes[e].x, eyes[e].y, eyes[e].w, eyes[e].h);
+            glScissor(eyes[e].x, eyes[e].y, eyes[e].w, eyes[e].h);
+            glUniformMatrix4fv(holeClip_, 1, GL_FALSE, eyes[e].clip.m);
+            glDrawArrays(GL_TRIANGLES, 0, GLsizei(holes.size() / 3));
+        }
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    }
+    glUseProgram(prog_);
     // (scissored, so what reaches past one eye's half stays out of the other's)
     glUniform1i(tBase_, 0), glUniform1i(tEmissive_, 1), glUniform1i(tNormal_, 2), glUniform1i(tMr_, 3);
     glUniform3fv(uLight_, 1, light);

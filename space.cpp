@@ -6,9 +6,8 @@
 #include "apps.h"
 #include "backend.h"
 #include "admin.h"
-#include "fingers.h"
 #include "gputime.h"
-#include "handcut.h"
+#include "handsin.h"
 #include "input.h"
 #include "laser.h"
 #include "panes.h"
@@ -35,6 +34,7 @@ using avatar::Vec;
 namespace {
 
 constexpr double kSharper = 2;            // pixels drawn for each SteamVR would have an app draw: it goes easy on the displays, and the sheet is resampled
+constexpr int kOverHands = 101;           // over the hands ft-handview draws (100), under the pointer (200)
 constexpr int64_t kDrawNs = 22'000'000;   // a picture at most at half the displays' rate: the headset has games to run
 
 volatile sig_atomic_t g_stop = 0;
@@ -80,9 +80,9 @@ int Run(const Ask &ask) {
     EGLContext ctx = EGL_NO_CONTEXT;
     maker.who = "space", maker.egl = gpuctx::Load(), maker.modifiers = vroutput::Modifiers();
     maker.gbm = rendernode::Acquire("space");
-    const int side = std::min(std::max(ask.side, 256), 2048);
+    const int side = std::min(std::max(ask.side, 256), 2048), order = std::min(std::max(ask.order, 0), 99);
     int status = maker.gbm && gpuctx::Open("space", maker.gbm, maker.egl, gpuctx::kDestroyImage, &maker.dpy, &ctx) && renderer.Init("space") &&
-                         show->Make(maker, side, std::min(std::max(ask.order, 0), 99))
+                         show->Make(maker, side, order)
                      ? 0
                      : 1;
     {
@@ -104,13 +104,11 @@ int Run(const Ask &ask) {
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
         int64_t lastStatus = start, tickedAt = start, drawnAt = 0;
-        uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
+        uint64_t drawnVersion = ~0ull, drawnInput = ~0ull, drawnVeil = 0;
+        bool veiled = false, over = false;   // the picture being drawn has holes for the hands; the sheet is over them
         laser::Laser laser;
-        handcut::Hands hands;
-        std::vector<handcut::Hands::HandPoints> points;
-        std::vector<fingers::Hand> seen;
-        fingers::Fingers tips;
-        fingers::Typing typing;
+        handsin::HandsIn hands;
+        const veil::Veil &veil = hands.veil();
         panes::Panes panes;
         std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
@@ -148,33 +146,12 @@ int Run(const Ask &ask) {
             laser.Tick(panes.shown(), poses, looking.between, now);
             std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
-            points.clear(), seen.clear();
-            std::vector<input::Pinch> pinches;
-            const bool *held = typing.Held(now);
-            if (valid && hands.Update(hp.mDeviceToAbsoluteTracking, now)) {
-                // as the cameras saw them: a press goes by where a finger was, not where it may be by now
-                hands.Points(now, false, 0, points);
-                for (int side = 0; side < 2; ++side) {
-                    const handcut::Gesture &g = hands.pinch(side);
-                    if (!g.tracked || g.lost || held[side]) continue;
-                    input::Pinch p;
-                    p.hand = fingers::HandId(g.handId), p.down = g.down;
-                    std::memcpy(p.at, g.point, sizeof p.at);
-                    pinches.push_back(p);
-                }
-            }
-            for (const auto &h : points) {
-                fingers::Hand hand;
-                hand.id = h.id, hand.right = h.right;
-                std::memcpy(hand.p, h.p, sizeof hand.p);
-                seen.push_back(hand);
-            }
-            tips.Tick(seen, hands.frame(), held);
+            hands.Tick(valid ? &hp.mDeviceToAbsoluteTracking : nullptr, now, world.Scenes());
             std::vector<input::Touch> touches = own.Touches();
-            touches.insert(touches.end(), tips.touches().begin(), tips.touches().end());
+            touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
             const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
             if (valid) in.SetEye(eye);
-            in.Tick(rays, touches, double(now - tickedAt) / 1e9, pinches);
+            in.Tick(rays, touches, double(now - tickedAt) / 1e9, hands.pinches());
             tickedAt = now;
             // what each press was on, to tell a missed button from one that did nothing
             std::string presses = in.Pressed();
@@ -182,18 +159,18 @@ int Run(const Ask &ask) {
             pressed = std::move(presses);
             panes.Update(show->visible() ? paneplan::Plan(world.Scenes(), world.Targets(), looking.between) : std::vector<paneplan::Pane>(), now);
 
-            show->Show(maker);
+            if (show->Show(maker) && veiled != over) show->Order((over = veiled) ? kOverHands : order);
             gpu.Tick();
-            if (valid && !show->drawing() && now - drawnAt >= kDrawNs && (world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose))) {
+            if (valid && !show->drawing() && now - drawnAt >= kDrawNs && (world.version() != drawnVersion || in.version() != drawnInput || veil.version() != drawnVeil || volume::Moved(drawnFor, pose))) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
                 gpu.Begin();
-                if (show->Draw(head, list, renderer, maker)) ++draws;
+                if (show->Draw(head, list, veil.triangles(), renderer, maker)) ++draws, veiled = veil.on();
                 gpu.End();
                 std::memcpy(drawnFor, pose, sizeof drawnFor);
-                drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
+                drawnVersion = world.version(), drawnInput = in.version(), drawnVeil = veil.version(), drawnAt = now;
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {

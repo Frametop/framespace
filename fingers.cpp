@@ -4,7 +4,6 @@
 #include "../pointer/driver/hands/typinggate.h"
 
 #include <sys/stat.h>
-#include <unistd.h>
 
 #include <cmath>
 #include <cstring>
@@ -82,13 +81,12 @@ void Fingers::Tick(const std::vector<Hand> &hands, uint64_t sighting, const bool
 const bool *Typing::Held(int64_t nowNs) {
     if (readNs_ && nowNs - readNs_ < 100'000'000) return held_;
     readNs_ = nowNs;
-    const std::string path = "/run/user/" + std::to_string(getuid()) + "/frametop-hands/typing";
-    std::ifstream in(path);
+    std::ifstream in(path_);
     const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     struct stat st;
     timespec t;
     clock_gettime(CLOCK_REALTIME, &t);
-    const double age = stat(path.c_str(), &st) == 0 ? double(t.tv_sec - st.st_mtim.tv_sec) + double(t.tv_nsec - st.st_mtim.tv_nsec) / 1e9 : -1;
+    const double age = stat(path_.c_str(), &st) == 0 ? double(t.tv_sec - st.st_mtim.tv_sec) + double(t.tv_nsec - st.st_mtim.tv_nsec) / 1e9 : -1;
     fthand::TypingGate gate;
     gate.Set(text, age);
     held_[0] = gate.held[0], held_[1] = gate.held[1];

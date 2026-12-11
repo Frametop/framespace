@@ -35,13 +35,16 @@ public:
     void FreeTexture(uint32_t handle) override;
 
     // Clears the eyes' parts of the framebuffer bound (colour to clear, depth) and draws `draws` for each eye:
-    // what's solid first, then what's see-through, farthest first.
-    void Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const;
+    // what's solid first, then what's see-through, farthest first. `holes` (triangles in the room, nine
+    // numbers each) are drawn clear: nothing shows behind them (veil.h).
+    void Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3], const std::vector<float> &holes = {}) const;
 
 private:
     struct GpuMesh {
         GLuint vbo = 0, ibo = 0;
     };
+    GLuint holeProg_ = 0, holeVbo_ = 0;
+    GLint holeClip_ = -1;
     GLuint prog_ = 0, white_ = 0, flat_ = 0;
     GLint uWorld_ = -1, uNormal_ = -1, uClip_ = -1, uEye_ = -1, uLight_ = -1, uBase_ = -1, uEmissive_ = -1, uPbr_ = -1, uLook_ = -1;
     GLint uGlow_ = -1, uSpot_ = -1, uScene_ = -1, uSceneLo_ = -1, uSceneHi_ = -1;

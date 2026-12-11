@@ -82,10 +82,14 @@ class SpaceAppsTest(unittest.TestCase):
         tag = f'{os.getpid()}_{id(self)}'
         self.own, self.apps = f'ft_space_test_{tag}', f'ft_space_app_test_{tag}'
         self.space = subprocess.Popen([str(SPACE), '--headless', str(self.picture), '--size', str(self.SIZE), '--seconds', '60', '--socket', self.own,
-                                       '--apps', self.apps], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                       '--apps', self.apps, *self.options()], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(stop, self.space)
         self.drawn = Lines(self.space)
         self.drawn.wait(lambda line: line.startswith('ft-space: headless'))
+
+    def options(self):
+        """More of ft-space's options."""
+        return []
 
     def ask(self, line):
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:

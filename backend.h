@@ -28,8 +28,10 @@ public:
     // square at most. False with a line on stderr.
     virtual bool Make(const vroutput::Maker &maker, int side, int order) = 0;
     virtual void Free(const vroutput::Maker &maker) = 0;
-    // Draws `draws` for `head` into the next buffer. False when nothing was drawn (then it hides).
-    virtual bool Draw(const Head &head, const std::vector<world::Draw> &draws, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;
+    // Goes to `order` among SteamVR's overlays.
+    virtual void Order(int order) = 0;
+    // Draws `draws` for `head`, with `holes` (Renderer::Draw), into the next buffer. False when nothing was drawn (then it hides).
+    virtual bool Draw(const Head &head, const std::vector<world::Draw> &draws, const std::vector<float> &holes, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;
     // A finished picture goes up. True when one did.
     virtual bool Show(const vroutput::Maker &maker) = 0;
     virtual void Hide() = 0;

@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace fingers {
@@ -41,9 +42,11 @@ inline uint32_t HandId(uint32_t id) { return id + 1; }
 // Which hands type on a real keyboard now (left, right), from the pointer helper's file. Read at most every 100 ms.
 class Typing {
 public:
+    explicit Typing(const std::string &dir) : path_(dir + "/typing") {}
     const bool *Held(int64_t nowNs);
 
 private:
+    const std::string path_;
     bool held_[2] = {};
     int64_t readNs_ = 0;
 };
