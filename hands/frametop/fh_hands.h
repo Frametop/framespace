@@ -14,7 +14,7 @@
  * Version 3 appends who wrote the file and the head's pose at capture time (fh_hands_src_t)
  * after version 2's, which is unchanged. Version 4 appends how each skeleton is moving and how
  * far its joints were seen (fh_hand_motion_t) after version 3's, which is unchanged. The whole
- * format, for other producers and readers: include/fh_hands.md.
+ * format, for other producers and readers: fh_hands.md beside this.
  */
 
 #pragma once

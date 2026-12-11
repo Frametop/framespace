@@ -7,7 +7,7 @@ It's two things:
 - **A runtime** (`runtime/`): `framespace`, one server that draws every app's content together, as visionOS's render server does, and turns lasers, fingertips and pinches into the taps and drags apps hear.
 - **An SDK** (`sdk/`): Swift modules with the part of SwiftUI, RealityKit and ARKit that Shared Space apps use, written from Apple's public documentation, over small C libraries. An app's sources build against them unchanged.
 
-It works on a Steam Frame as it comes. It works with [Frametop](https://github.com/Frametop/frametop), the VR desktop it began in, and takes hands from Frametop's hand tracking. How your hands look, and how well they're tracked, is the hand tracker's.
+It works on a Steam Frame as it comes. It works with [Frametop](https://github.com/Frametop/frametop), the VR desktop it began in, and takes hands from any tracker that publishes the open feed ([hands/README.md](hands/README.md)), as Frametop's hand tracking does. How your hands look, and how well they're tracked, is the hand tracker's.
 
 > **Early and experimental.** It's private while it's split out of Frametop. Nothing about its API or its protocol is promised yet: that starts when it's public.
 
@@ -47,7 +47,7 @@ Copy a sample's `Package.swift`, change the names, and put your visionOS app's S
 | `samples/` | Six apps, and the scripts that bundle one and open it |
 | `demo/` | Three small apps in C, on the C libraries alone |
 | `lib/` | What the server draws and shows with: sheets, GPU buffers, SteamVR |
-| `hands/` | Hands in from a tracker (`hands/frametop/`), and what a tracker is told is round them (`hands/solids/`) |
+| `hands/` | Hands in from a tracker: the open feed (`hands/frametop/`) and SteamVR's skeletons (`hands/steamvr/`); what a tracker is told is round them (`hands/solids/`). [hands/README.md](hands/README.md) |
 | `tests/` | The built programs run together, with no headset |
 | `tools/` | `anchor.py` reads a trace of what was drawn and from where |
 

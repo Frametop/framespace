@@ -1,0 +1,13 @@
+{
+  "controller_type": "fht_hand",
+  "name": "FrameSpace hands",
+  "description": "FrameSpace reads the hand skeletons, so your hands can touch what its apps show",
+  "bindings": {
+    "/actions/framespace": {
+      "skeleton": [
+        {"output": "/actions/framespace/in/skeleton_left", "path": "/user/hand/left/input/skeleton/left"},
+        {"output": "/actions/framespace/in/skeleton_right", "path": "/user/hand/right/input/skeleton/right"}
+      ]
+    }
+  }
+}

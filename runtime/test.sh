@@ -21,6 +21,7 @@ with() {
   case $1 in
     volume) echo commands.cpp ../lib/model/modelfile.cpp ;;
     hands) echo steady.cpp pinching.cpp ../hands/frametop/handcut.cpp ;;
+    steamhands) echo handsin.cpp steady.cpp pinching.cpp fingers.cpp ../hands/frametop/handcut.cpp ;;
     solids) echo solids.cpp world.cpp intake.cpp ;;
     drawlist) echo drawlist.cpp world.cpp intake.cpp ;;
     world) echo intake.cpp world.cpp apps.cpp $capi ;;

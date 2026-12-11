@@ -1,0 +1,14 @@
+{
+  "actions": [
+    {"name": "/actions/framespace/in/skeleton_left", "type": "skeleton", "skeleton": "/skeleton/hand/left"},
+    {"name": "/actions/framespace/in/skeleton_right", "type": "skeleton", "skeleton": "/skeleton/hand/right"}
+  ],
+  "action_sets": [{"name": "/actions/framespace", "usage": "leftright"}],
+  "default_bindings": [
+    {"controller_type": "frame_controller", "binding_url": "bindings_frame_controller.json"},
+    {"controller_type": "fht_hand", "binding_url": "bindings_fht_hand.json"}
+  ],
+  "localization": [{"language_tag": "en_US", "/actions/framespace": "FrameSpace hands",
+                    "/actions/framespace/in/skeleton_left": "Left hand skeleton",
+                    "/actions/framespace/in/skeleton_right": "Right hand skeleton"}]
+}

@@ -5,11 +5,23 @@
 
 namespace handsin {
 
-void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs) {
+bool ParseFrom(const std::string &name, From &out) {
+    if (name == "auto") out = From::Auto;
+    else if (name == "feed") out = From::Feed;
+    else if (name == "steamvr") out = From::SteamVR;
+    else return false;
+    return true;
+}
+
+void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs, const Frame *steamvr) {
     const bool *typing = typing_.Held(nowNs);
-    const bool tracked = head && hands_.Update(*head, nowNs);
+    bool tracked = head && from_ != From::SteamVR && feed_.Update(*head, nowNs);
+    // (asked after the feed was read: a tracker that began publishing this tick is taken at once)
+    steamvr_ = head && steamvr && wantsSteamVR();
+    if (steamvr_) tracked = own_.Feed(steamvr->hands, steamvr->size, steamvr->gestures, *head, nowNs);
+    const handcut::Hands &hands = steamvr_ ? own_ : feed_;
     const std::vector<handcut::Hand> none;
-    steady_.Tick(tracked ? hands_.seen() : none);
+    steady_.Tick(tracked ? hands.seen() : none);
     seen_.clear();
     // as the cameras saw them: a press goes by where a finger was, not where it may be by now
     for (const handcut::Hand &h : steady_.hands()) {
@@ -18,8 +30,8 @@ void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs) {
         std::memcpy(hand.p, h.p, sizeof hand.p);
         seen_.push_back(hand);
     }
-    pinching_.Tick(hands_.pinch(0), hands_.pinch(1), steady_.hands(), typing, nowNs);
-    fingers_.Tick(seen_, hands_.frame(), typing);
+    pinching_.Tick(hands.pinch(0), hands.pinch(1), steady_.hands(), typing, nowNs);
+    fingers_.Tick(seen_, hands.frame(), typing);
 }
 
 }  // namespace handsin

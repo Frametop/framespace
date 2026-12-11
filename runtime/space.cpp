@@ -13,6 +13,7 @@
 #include "laser.h"
 #include "pace.h"
 #include "panes.h"
+#include "skeletons.h"
 #include "solids.h"
 #include "trace.h"
 #include "tracking.h"
@@ -65,8 +66,10 @@ sheetplan::Pose PoseOf(const vr::HmdMatrix34_t &m) {
 }
 
 // How old the hands ft-handview draws are when they're seen: the cameras' pictures of them are, and a
-// model is drawn where the hand will be by then.
-int64_t HandsLate() { return handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? tracking::kCameraHandsNs : 0; }
+// model is drawn where the hand will be by then. Hands from SteamVR are another tracker's to draw.
+int64_t HandsLate(const handsin::HandsIn &hands) {
+    return hands.fromFeed() && handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? tracking::kCameraHandsNs : 0;
+}
 
 // The displays' clock, as SteamVR tells it.
 class Display {
@@ -105,6 +108,8 @@ int Run(const Ask &ask) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     auto show = backend::Make(ask.backend);
     if (!show) return std::fprintf(stderr, "space: no backend called %s (sheet or projection)\n", ask.backend.c_str()), 2;
+    handsin::From handsFrom = handsin::From::Auto;
+    if (!handsin::ParseFrom(ask.handsFrom, handsFrom)) return std::fprintf(stderr, "space: hands from auto, feed or steamvr, not %s\n", ask.handsFrom.c_str()), 2;
     meshgpu::Renderer renderer;
     solids::Shapes shapes(renderer, handsolids::Dir());
     world::World world(shapes);
@@ -149,9 +154,11 @@ int Run(const Ask &ask) {
         pace::Pace pace;
         double beganAt = 0;   // the last picture, seconds
         laser::Laser laser;
-        handsin::HandsIn hands;
+        handsin::HandsIn hands(fh::RuntimeDir(), handsFrom);
+        skeletons::Skeletons skeletons;
+        if (status == 0 && handsFrom != handsin::From::Feed) skeletons.Open();
         tracking::Tracking tracking;
-        tracking.Late(HandsLate());
+        tracking.Late(HandsLate(hands));
         panes::Panes panes;
         solids::Teller teller;
         trace::Trace trace;
@@ -193,7 +200,7 @@ int Run(const Ask &ask) {
             laser.Tick(panes.shown(), poses, looking.between, now);
             std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
-            hands.Tick(valid ? &hp.mDeviceToAbsoluteTracking : nullptr, now);
+            hands.Tick(valid ? &hp.mDeviceToAbsoluteTracking : nullptr, now, valid && hands.wantsSteamVR() ? skeletons.Read(poses, now) : nullptr);
             tracking.Tick(world, valid ? &hp.mDeviceToAbsoluteTracking : nullptr, hands.hands(), hands.sightings(), now);
             std::vector<input::Touch> touches = own.Touches();
             touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
@@ -256,11 +263,11 @@ int Run(const Ask &ask) {
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
-                tracking.Late(HandsLate());   // (the hands' look can be changed)
+                tracking.Late(HandsLate(hands));   // (the hands' look can be changed, and their tracker)
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
-                char text[280];
-                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; %zu things round the hands", listener.count(), world.Scenes().size(),
-                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), teller.told());
+                char text[400];
+                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands", listener.count(), world.Scenes().size(),
+                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
                 line = text;
                 if (ask.status > 0) std::printf("%s\n", text);
                 draws = 0, lastStatus = now, cpu0 = cpu1;

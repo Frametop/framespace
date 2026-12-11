@@ -184,7 +184,7 @@ The last two are the app's on visionOS as well, and Blocks does them with Apple'
 What was decided for it (2026-12-11):
 
 - **One server draws every app**, as on visionOS. Frametop brings a pinned copy and uses one that's installed already.
-- **Hands come from any tracker.** SteamVR's hands, which every tracker for the Frame gives (Frametop's, UmeFrame's), and a feed with the cameras' timing for trackers that publish one. Today only the second is read, in Frametop's form (`hands/frametop/`); SteamVR's hands are the next step.
+- **Hands come from any tracker.** A feed any tracker can write, with the cameras' timing (`hands/frametop/fh_hands.md`), and SteamVR's hand skeletons, which every tracker for the Frame gives (Frametop's, UmeFrame's), for one that doesn't (`hands/steamvr/`). Both are read ([hands/README.md](hands/README.md)). The second turned out to be much the weaker on the Frame: SteamVR gives apps no skeletons while its dashboard or its lasers are up, and its lasers are up whenever one of our windows is in sight. So the feed is the way that works everywhere, and a tracker that only talks to SteamVR (UmeFrame today) needs a bridge onto the feed, or to write it itself: open.
 - **FrameSpace draws no hands.** How a hand looks is its tracker's. What's round each hand goes to the tracker (`hands/solids/handsolids.h`), for it to hide its hand behind.
 - **No hand modes.** A hand close to something in the shared space touches it; anywhere else it has SteamVR's laser, for Steam's menu, SteamVR's panels and Frametop's.
 - **Modules of our own names**, which a build maps Apple's onto (`-module-alias SwiftUI=...`), so an app's sources stay as they are. Today the modules still have Apple's names (the open question above).

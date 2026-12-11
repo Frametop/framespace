@@ -36,7 +36,7 @@
  * Version 1 had only the pinches (192 bytes); version 2 adds the grips after them, version 3
  * the middle pinches after those, version 4 the producer's name after those. A reader of an
  * older version maps and copies the size it knows: the file only grows at the end. The whole
- * format, for other producers and readers: include/fh_gestures.md.
+ * format, for other producers and readers: fh_gestures.md beside this.
  */
 
 #pragma once

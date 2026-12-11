@@ -21,7 +21,7 @@ stb_fetch build/include stb_image_write.h
 cxx="g++ -std=c++17 -O2 -Wall -Wno-missing-field-initializers -Ibuild/include $(pkg-config --cflags egl glesv2 gbm libdrm)"
 objs=""
 for f in commands intake world apps meshgpu program drawlist twosheets backend bench modelscene admin chrome glow shape \
-         pick reach hold touch fingers steady pinching solids handsin tracking input panes laser space headless picture main; do
+         pick reach hold touch fingers steady pinching solids handsin skeletons tracking input panes laser space headless picture main; do
   obj $cxx -Wextra -c -o build/$f.o $f.cpp
   objs="$objs build/$f.o"
 done
@@ -34,6 +34,9 @@ for f in handcut handrender; do
   obj $cxx -c -o build/hands-$f.o ../hands/frametop/$f.cpp
   objs="$objs build/hands-$f.o"
 done
+obj $cxx -Wextra -c -o build/hands-steamvr.o ../hands/steamvr/input.cpp   # SteamVR's hands, and what tells SteamVR of them
+objs="$objs build/hands-steamvr.o"
+mkdir -p build/actions && cp ../hands/steamvr/actions/*.json build/actions/
 for f in ftspace shapes; do   # the apps' library (../sdk), for its own shapes and the demo
   obj gcc -std=c11 -O2 -Wall -Wextra -c -o build/c-$f.o ../sdk/Sources/CFTSpace/$f.c
 done

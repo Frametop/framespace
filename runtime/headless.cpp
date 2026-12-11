@@ -61,7 +61,7 @@ int Run(const space::Ask &ask, const std::string &out) {
             if (ask.demo) own.Demo(looking);
         }
         // hands from files as ft-hands', seen by the still head
-        handsin::HandsIn hands(ask.hands);
+        handsin::HandsIn hands(ask.hands, handsin::From::Feed);
         tracking::Tracking tracking;
         tracking.Late(tracking::kCameraHandsNs);   // as with the hands Frametop shows by default
         solids::Teller teller(ask.solids);

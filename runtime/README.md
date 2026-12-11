@@ -20,7 +20,7 @@ The trick that makes a flat overlay hold a 3D model came from Frametop: ft-avata
 ## Running it
 
 ```
-runtime/build/framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME]
+runtime/build/framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
 runtime/build/framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N]
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
@@ -30,6 +30,8 @@ runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGRE
 Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: Frametop's `ft-model-import` writes one from a VRM, glTF or FBX avatar. The model is drawn rigid, in its rest pose.
 
 With no headset on, `--headless` runs the whole shared space, apps and commands included, for a still head at the room's middle looking along -z, and draws every change to `OUT.png` (both eyes side by side, clear where nothing is), printing `drew N` each time. `runtime/build/framespace-demo` is an app to try it with ([../demo/framespace-demo.c](../demo/framespace-demo.c)): a textured base, a turning cube, a ball that changes colour when tapped and a cone that follows a drag.
+
+`--hands-from` says where the wearer's hands are taken from: the feed a tracker publishes, SteamVR's hand skeletons, or (`auto`, the default) the feed while one is published and SteamVR's otherwise. [../hands/README.md](../hands/README.md) says what each can do; `runtime/build.sh` puts the action manifest SteamVR's need in `build/actions/` beside the program, and `FRAMESPACE_ACTIONS` names another folder.
 
 `--hands DIR` reads hands from `DIR`, in the files ft-hands publishes: the testbench's fake hands write them (`../tests/test_space_hands.py`). `--bench N` ends by drawing what's there `N` times the way the live sheet does, and prints the milliseconds a picture takes (`bench.h`). Five sample apps at once, 2048 by 1920 an eye, on 2026-12-10: 2.04 ms of GPU and 0.27 of CPU. Of the GPU's, 0.8 goes on an empty picture that size, and edges smoothed with two samples a pixel instead of four take 0.99 in all.
 
@@ -126,6 +128,7 @@ Limits that stay with SteamVR's overlays:
 - `tests/world-test.cpp` (under the sanitizers): an app over a socket through the C library, the scene graph its commits build, and every message the server refuses.
 - `tests/input-test.cpp` (under the sanitizers): rays and fingertips against an app's target, its scene's bar and its close button: what's nearest, tap against drag, a drag's end when let go or when the ray goes, a scene carried and turned by its bar, closing only when let go on the button, and where the panes the laser lands on stand (`paneplan.h`).
 - `tests/touch-test.cpp`: hands at a window's buttons and a ball: each fingertip presses what it goes into, once a poke and only through a button's front, and a pinch carries a scene by its bar.
+- `tests/steamhands-test.cpp`: SteamVR's hands: a skeleton's bones as the feed's joints in the head's frame, pinches found from a thumb and a finger, and both read back through the one way hands come in.
 - `tests/solids-test.cpp`: the things ft-handview is told are round the hands, and their meshes' files.
 - `tests/place-test.cpp`, `tests/drawlist-test.cpp`, `tests/tracking-test.cpp`: where a new scene opens, what each eye's picture is drawn from and in what order, and which apps are told the head and hands.
 - `../tests/test_space_anchor.py`: what `anchor.py` makes of a trace.
