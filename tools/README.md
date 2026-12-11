@@ -42,6 +42,8 @@ It warns of what it can't bring: a package the project fetches (its sources woul
 The package holds copies. The app's own files aren't touched, and `port.json` in the package says which file each copy is of. A copy differs in two ways, both counted in what the tool prints:
 
 - **`#Preview` blocks are taken out.** It's a macro only Xcode has.
+The package also gives every file two modules it would otherwise have to import, since Apple's Foundation holds or passes on what's in them and Linux's doesn't: `Observation` (`@Observable`), and `FoundationNetworking` (`URLSession`, `URLRequest`) when the app loads URLs.
+
 - **`os(visionOS)` becomes `os(Linux)`.** The Swift compiler answers `#if os(visionOS)` by what it builds for, which here is Linux, so an app that asks would get its iPhone or Mac code. The copy says yes instead. This is the one place an app's sources can't be built as they are: see "Open" below.
 
 ### How it finds what's missing
@@ -65,7 +67,7 @@ Limits to know:
 
 ### Many apps at once
 
-`check` writes `report.json` beside the package. `count` adds several up, by how many apps need each thing: that's the order to add them to the SDK in.
+`check` writes `report.json` beside the package. `count` adds several up, by how many apps need each thing: that's the order to add them to the SDK in. [COUNT.md](COUNT.md) is the count over 126 open-source projects.
 
 ```
 for p in ~/src/*/; do tools/port.py check "$p" "build/port/count/$(basename "$p")" --sources-only --scratch build/port/.scratch; done

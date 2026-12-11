@@ -6,6 +6,7 @@ import re
 
 _PREVIEW = re.compile(r'^[ \t]*#Preview\b', re.M)
 _VISION = re.compile(r'\bos\(\s*visionOS\s*\)')
+_URL_LOADING = re.compile(r'\b(?:URLSession\w*|URLRequest|URLResponse|HTTPURLResponse|URLCache|URLCredential|HTTPCookie\w*)\b')
 _IMPORT = re.compile(r'^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]+)*import[ \t]+(?:(?:struct|class|enum|protocol|func|var|let|typealias)[ \t]+)?(\w+)', re.M)
 
 
@@ -23,6 +24,11 @@ def declared(text):
         if not _IMPORT.match(code, code.rfind('\n', 0, m.start()) + 1):
             found.setdefault(m.group(1), m.group(2) or '')
     return found
+
+
+def loads_urls(text):
+    """Whether a Swift file uses Foundation's URL loading, which is in a module of its own on Linux."""
+    return bool(_URL_LOADING.search(_blank(text)))
 
 
 def port(text):

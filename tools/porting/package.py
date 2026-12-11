@@ -47,6 +47,7 @@ class Made:
     fetched: list = field(default_factory=list)        # packages the project fetches: (name, url, wants)
     other_code: list = field(default_factory=list)     # compiled in Xcode, not Swift: left out
     gone: list = field(default_factory=list)           # files the project names that aren't there
+    implicit: list = field(default_factory=list)       # modules every file gets, as Apple's Foundation has what they hold
     previews: int = 0                                  # #Preview blocks taken out
     asked_vision: int = 0                              # `os(visionOS)` questions answered yes
     declared: dict = field(default_factory=dict)       # the app's own types -> what each says it is (sources.declared)
@@ -77,6 +78,7 @@ def make(project, target, out, resources=True):
                 other_code=[short(p) for p in target.other_code], gone=[short(p) for p in target.gone],
                 fetched=[(p.name, p.url, p.wants) for _, p in target.products if p and p.url])
     imported, declared = {}, {}
+    implicit = {'Observation'}   # @Observable: Apple's Foundation passes it on, Linux's doesn't
 
     with_resources = resources
 
@@ -94,6 +96,8 @@ def make(project, target, out, resources=True):
             made.files[dst.relative_to(out).as_posix()] = str(src)
             made.previews += previews
             made.asked_vision += asked
+            if sources.loads_urls(ported):
+                implicit.add('FoundationNetworking')   # URLSession and URLRequest: Foundation's own at Apple's
             for module in sources.imports(ported):
                 imported[module] = imported.get(module, 0) + 1
             declared.update({k: v for k, v in sources.declared(ported).items() if k not in declared})
@@ -134,6 +138,7 @@ def make(project, target, out, resources=True):
             f"// {module} has no module on the Frame. This empty one stands in for it, so a build names what the app\n"
             f"// uses from it (tools/port.py).\n")
     made.declared = dict(sorted(declared.items()))
+    made.implicit = sorted(implicit)
     (out / 'Package.swift').write_text(_manifest(made, target, targets, out))
     made.save()
     return made
@@ -151,6 +156,8 @@ def _manifest(made, target, targets, out):
         '',
         'let sdk: [Target.Dependency] = [' + ', '.join(f'.product(name: "{p}", package: "sdk")' for p in sdk_products()) + ']',
         'let standIns: [Target.Dependency] = [' + ', '.join(f'"{m}"' for m in made.stand_ins) + ']',
+        "// what Apple's Foundation holds, or passes on, that's a module of its own on Linux: every file gets it",
+        'let asFoundation: [SwiftSetting] = [.unsafeFlags([' + ', '.join(f'"-Xfrontend", "-import-module", "-Xfrontend", "{m}"' for m in made.implicit) + '])]',
         '',
         'let package = Package(',
         f'    name: "{made.module}",',
@@ -167,10 +174,11 @@ def _manifest(made, target, targets, out):
         if resources:
             lines.append('            resources: [' + ', '.join(f'.copy("{_quote(r)}")' for r in resources) + '],')
         if program:
+            lines.append('            swiftSettings: asFoundation,')
             lines.append('            // the Swift runtime goes beside the app, in lib/ (samples/bundle.sh)')
             lines.append('            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/lib"])]),')
         else:
-            lines[-1] = lines[-1].rstrip(',') + '),'
+            lines.append('            swiftSettings: asFoundation),')
     lines += ['    ],', f'    swiftLanguageModes: [{mode}]', ')', '']
     return '\n'.join(lines)
 

@@ -188,6 +188,7 @@ What was decided for it (2026-12-11):
 - **FrameSpace draws no hands.** How a hand looks is its tracker's. What's round each hand goes to the tracker (`hands/solids/handsolids.h`), for it to hide its hand behind.
 - **No hand modes.** A hand close to something in the shared space touches it; anywhere else it has SteamVR's laser, for Steam's menu, SteamVR's panels and Frametop's.
 - **Modules of our own names**, which a build maps Apple's onto (`-module-alias SwiftUI=...`), so an app's sources stay as they are. Today the modules still have Apple's names (the open question above).
+- **An app that asks `#if os(visionOS)` can't build as it is.** The compiler answers by what it builds for, which is Linux, so the app would get its iPhone or Mac code. `tools/port.py` builds a copy that asks `os(Linux)` there (3 of 126 open-source projects ask). Open: a toolchain that takes visionOS as its target, with FrameSpace's modules as its SDK.
 - **Apps open from menu entries** (`samples/run.sh NAME menu`): the desktop's menu, SteamVR's dashboard's list of programs and Frametop's menu all read them.
 - **Built on a Mac or the Frame**, in one container. Other PCs later.
 
@@ -211,6 +212,8 @@ What's Frametop's still, as copies here:
 | 7. Swift SDK | `SwiftUI`, `RealityKit`, `simd` modules (above) | `swift test` in the SDK container (`sdk/test.sh`: a stand-in framespace over a socket pair), the samples |
 | 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), and Apple's Hello World, visionOS sources unchanged; `samples/run.sh` opens one in the headset and `samples/bundle.sh` makes a folder that runs there | Each run on `framespace --headless` and pressed on with `point`, live captures |
 | 9. Hands and physics | Depth between hands and scenes, hands for apps (`ARKit`, `AnchorEntity`), collisions and physics | `tracking-test`, `test_space_hands.py`, `test_space_blocks.py` (an app played with by fake hands), `swift test` |
+
+What comes next is by count: `tools/port.py` builds real apps' Xcode projects against the SDK and lists what each lacks, and [tools/COUNT.md](tools/COUNT.md) adds that up over 126 open-source projects (16 build as they are; the model objects that come with Combine, `ObservableObject` and `@Published`, are what the most apps stop at).
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
 **Tier B** (partly here): transform animations, custom systems, `RealityView` attachments, hands and physics are in; particles, spatial audio, a model file's animations, ornaments and text meshes are later.

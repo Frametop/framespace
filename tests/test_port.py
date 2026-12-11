@@ -198,6 +198,8 @@ class PortTest(unittest.TestCase):
         self.assertEqual(sources.imports('// import Nope\nlet s = "import No"\nimport struct Foundation.URL\n'), {'Foundation'})
         self.assertEqual(sources.declared(VIEW), {'BigView': 'View', 'Model': ''})
         self.assertEqual(sources.declared('struct Box<T: Hashable>: Shape {}\nimport struct A.B\n'), {'Box': 'Shape'})
+        self.assertTrue(sources.loads_urls('let r = URLRequest(url: u)'))
+        self.assertFalse(sources.loads_urls('let u = URL(string: "URLSession")  // URLRequest'))
         self.assertEqual(sources.port('#Preview {\n    never closed\n')[1], 0, 'one it cannot find the end of stays')
 
     def test_the_package_it_writes(self):
@@ -216,7 +218,9 @@ class PortTest(unittest.TestCase):
         manifest = (out / 'Package.swift').read_text()
         for line in ('.target(name: "AVKit", path: "Stubs/AVKit"),',
                      'name: "Stuff", dependencies: [] + sdk + standIns, path: "Sources/Stuff",',
-                     'resources: [.copy("Stuff.rkassets")]),',
+                     'resources: [.copy("Stuff.rkassets")],',
+                     'let asFoundation: [SwiftSetting] = [.unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "Observation"])]',
+                     'swiftSettings: asFoundation),',
                      'name: "My_Thing", dependencies: ["Stuff"] + sdk + standIns, path: "Sources/My_Thing",',
                      'resources: [.copy("Assets.xcassets")],',
                      'swiftLanguageModes: [.v5]'):
