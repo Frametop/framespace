@@ -1,6 +1,5 @@
-// The wearer's hands as the shared space has them: held steady (space/steady.h), when they
-// pinch (space/pinching.h), and what goes over them (space/front.h). No SteamVR or GPU.
-#include "../front.h"
+// The wearer's hands as the shared space has them: held steady (space/steady.h), and when they
+// pinch (space/pinching.h). No SteamVR or GPU.
 #include "../pinching.h"
 #include "../steady.h"
 
@@ -117,33 +116,9 @@ static void pinched() {
     check("...nor when it's just done", !tick(0.03f, true, no) && !tick(0.03f, false, no) && tick(0.012f, true, no));
 }
 
-static void fronted() {
-    world::Draw d;
-    d.world = math34::YawAt(0.3, 2, 0, 1.4, -0.5);
-    for (int k = 0; k < 3; ++k) d.lo[k] = -0.05f, d.hi[k] = 0.05f;   // 20 cm, as it stands
-    const float eyes[2][3] = {{-0.03f, 1.6f, 0}, {0.03f, 1.6f, 0}};
-    auto before = [&](float x, float z) { return front::Before({hand(x, 1.2f, z, 0)}, {d}, eyes).size() == 1; };
-    check("a thing between a hand and the eyes may be over it", before(0, -0.8f));
-    check("...not one behind it", !before(0, -0.25f));
-    check("...nor one beside it", !before(0.5f, -0.8f));
-    check("no hands, nothing over them", front::Before({}, {d}, eyes).empty());
-
-    front::Hands h;
-    h.Tick({hand(0, 1, 0, 0)});
-    const uint64_t was = h.version();
-    check("a hand has a shape", !h.triangles().empty() && h.triangles().size() % 9 == 0);
-    h.Tick({hand(0.0004f, 1, 0, 0)});
-    check("...the same while it's still", h.version() == was);
-    h.Tick({hand(0.002f, 1, 0, 0)});
-    check("...and another as it moves", h.version() != was);
-    h.Tick({});
-    check("...and none once it's gone", h.triangles().empty());
-}
-
 int main() {
     held();
     pinched();
-    fronted();
     std::printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }

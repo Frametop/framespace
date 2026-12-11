@@ -4,7 +4,6 @@
 #include "../avatar/room/billboard.h"
 #include "../avatar/view/mirror.h"
 #include "../avatar/view/sheet.h"
-#include "front.h"
 #include "standing.h"
 
 #include <GLES2/gl2ext.h>
@@ -100,22 +99,13 @@ namespace {
 
 constexpr int kSamples = 4;   // a pixel, for smooth edges
 
-// Of the sheet's pixels, those the front has. It isn't smoothed: it's cut off at the hand's
-// outline in the middle of what lies on the sheet as well, and an edge's part-covered pixels,
-// averaged as they're coded and blended by SteamVR as light, come out dark: a line round the hand.
-constexpr int Fronts(int sheet) { return sheet * 3 / 4; }
-
-constexpr int kOverHands = 101;   // over the hands ft-handview draws (100), under the pointer (200)
-constexpr double kBlankFor = 1;   // seconds a front with nothing in it stays up: what's there goes and comes as a hand moves
-
 class SheetBackend : public Backend {
 public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
         if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, side, kSamples, true)) return false;
-        if (!front_.Make(maker, "frametop.space.front", "Frametop space", kOverHands, Fronts(side), Fronts(side), 1, true)) return false;
         std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
-        for (const vr::VROverlayHandle_t o : {sheet_.handle(), sheet_.spare(), front_.handle(), front_.spare()}) {
+        for (const vr::VROverlayHandle_t o : {sheet_.handle(), sheet_.spare()}) {
             // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
             vr::VROverlay()->SetOverlayFlag(o, vr::VROverlayFlags_IsPremultiplied, true);
             // It takes no laser (panes.h do), but the 3D mouse tests its ray against every overlay,
@@ -125,10 +115,9 @@ public:
         }
         return true;
     }
-    void Free(const vroutput::Maker &maker) override { sheet_.Free(maker), front_.Free(maker); }
+    void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
 
     bool Draw(const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
-        owes_ = false;
         if (!standing_.Stand(p.head, p.draws, side_, p.seconds)) return Hide(), false;
         meshgpu::Eye eyes[2];
         if (!Through(p.head, standing_.plan(), standing_.px(), eyes)) return Hide(), false;
@@ -138,50 +127,25 @@ public:
         vroutput::Buffer &into = sheet_.Next(&g, standing_.px().w, standing_.px().h);
         r.Draw(p.draws, eyes, 2, light);
         Done(maker, into);
-        Front(p, g, r, light, maker);
         return true;
     }
-    bool Show(const vroutput::Maker &maker) override {
-        front_.Show(maker);
-        return sheet_.Show(maker);
-    }
-    void Hide() override { sheet_.Hide(), front_.Hide(); }
+    bool Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
+    void Hide() override { sheet_.Hide(); }
     sheetplan::Pixels size() const override { return standing_.px(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
-    bool owes() const override { return owes_; }
-    bool front() const override { return front_.visible() && !blank_; }
     int stood() const override { return standing_.times(); }
 
 private:
-    // What's in front of the hands.
-    void Front(const Picture &p, const mirror::Glass &g, const meshgpu::Renderer &r, const float light[3], const vroutput::Maker &maker) {
-        const bool some = !p.front.empty() && !p.hands.empty(), up = front_.visible() || front_.drawing();
-        if (front_.drawing()) return void(owes_ = some || !blank_);
-        if (!some && (!up || blank_)) {
-            if (front_.visible() && p.seconds - blankAt_ > kBlankFor) front_.Hide();
-            return;
-        }
-        const sheetplan::Pixels px{Fronts(standing_.px().w), Fronts(standing_.px().h)};
-        meshgpu::Eye eyes[2];
-        if (!Through(p.head, standing_.plan(), px, eyes)) return;
-        vroutput::Buffer &into = front_.Next(&g, px.w, px.h);
-        r.Front(p.front, eyes, 2, light, p.hands, front::kNearer);
-        Done(maker, into);
-        blank_ = !some;
-        if (blank_) blankAt_ = p.seconds;
-    }
     void Done(const vroutput::Maker &maker, vroutput::Buffer &into) {
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
         vroutput::Fence(maker, into);
     }
 
-    sheet::Sheet sheet_, front_;
+    sheet::Sheet sheet_;
     standing::Standing standing_;
     int side_ = 0;
-    bool owes_ = false, blank_ = true;   // there's a front to draw yet; nothing's in the one last drawn
-    double blankAt_ = 0;
     PFNGLDISCARDFRAMEBUFFEREXTPROC discard_ = reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT"));
 };
 

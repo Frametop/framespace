@@ -5,7 +5,6 @@
 #include "../avatar/view/wearer.h"
 #include "apps.h"
 #include "backend.h"
-#include "backing.h"
 #include "../screens/handtiming.h"
 #include "admin.h"
 #include "gputime.h"
@@ -13,6 +12,7 @@
 #include "input.h"
 #include "laser.h"
 #include "panes.h"
+#include "solids.h"
 #include "tracking.h"
 #include "volume.h"
 
@@ -40,6 +40,7 @@ constexpr double kSharper = 2;            // pixels drawn for each SteamVR would
 constexpr int64_t kDrawNs = 10'000'000;   // a picture at most for every one the displays show, while each is cheap...
 constexpr int64_t kSlowNs = 22'000'000;   // ...or for every other: the headset has games to run
 constexpr double kCheapMs = 2;            // of the GPU's, a picture
+constexpr int64_t kCameraHandsNs = 36'000'000;   // a camera hand's picture, from the cameras to the displays (ft-handview's status has it)
 constexpr double kReadyS = 0.005;         // from drawing a picture to its being up
 constexpr auto kTick = std::chrono::microseconds(5555), kPoll = std::chrono::microseconds(2000), kIdle = std::chrono::microseconds(100000);
 
@@ -64,15 +65,9 @@ sheetplan::Pose PoseOf(const vr::HmdMatrix34_t &m) {
     return p;
 }
 
-// What may be in front of a hand, for a head's eyes.
-std::vector<world::Draw> Front(const front::Hands &hands, const std::vector<world::Draw> &draws, const backend::Head &head) {
-    float eyes[2][3];
-    for (int e = 0; e < 2; ++e) {
-        const sheetplan::Pose at = sheetplan::EyePose(head, e);
-        for (int k = 0; k < 3; ++k) eyes[e][k] = at.m[k][3];
-    }
-    return front::Before(hands.hands(), draws, eyes);
-}
+// How old the hands ft-handview draws are when they're seen: the cameras' pictures of them are, and a
+// model is drawn where the hand will be by then.
+int64_t HandsLate() { return handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? kCameraHandsNs : 0; }
 
 // Seconds from now till a picture drawn now is seen.
 class Ahead {
@@ -106,7 +101,8 @@ int Run(const Ask &ask) {
     auto show = backend::Make(ask.backend);
     if (!show) return std::fprintf(stderr, "space: no backend called %s (sheet or projection)\n", ask.backend.c_str()), 2;
     meshgpu::Renderer renderer;
-    world::World world(renderer);
+    solids::Shapes shapes(renderer, handsolids::Dir());
+    world::World world(shapes);
     admin::Looking looking;
     world.PlaceWith(admin::PlaceAhead, &looking);
     input::Input in(world);
@@ -143,13 +139,14 @@ int Run(const Ask &ask) {
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
         int64_t lastStatus = start, tickedAt = start, drawnAt = 0;
-        uint64_t drawnVersion = ~0ull, drawnInput = ~0ull, drawnHands = 0;
+        uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
         Ahead ahead;
         laser::Laser laser;
         handsin::HandsIn hands;
         tracking::Tracking tracking;
+        tracking.Late(HandsLate());
         panes::Panes panes;
-        backing::Teller behind;
+        solids::Teller teller;
         std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
         int draws = 0;
@@ -204,9 +201,8 @@ int Run(const Ask &ask) {
 
             show->Show(maker);
             gpu.Tick();
-            const bool moved = world.version() != drawnVersion || in.version() != drawnInput || show->owes() || volume::Moved(drawnFor, pose);
-            const bool handMoved = hands.front().version() != drawnHands;
-            if (valid && !show->drawing() && now - drawnAt >= (gpu.usual() <= kCheapMs ? kDrawNs : kSlowNs) && (moved || handMoved)) {
+            const bool moved = world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
+            if (valid && !show->drawing() && now - drawnAt >= (gpu.usual() <= kCheapMs ? kDrawNs : kSlowNs) && moved) {
                 // for where the head will be when it's seen
                 vr::TrackedDevicePose_t then;
                 vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, float(ahead.Seconds(now)), &then, 1);
@@ -214,32 +210,29 @@ int Run(const Ask &ask) {
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
-                const std::vector<world::Draw> over = Front(hands.front(), list, head);
-                drawnHands = hands.front().version();
-                // (a hand with nothing in front of it, and nothing there before, changes nothing)
-                if (moved || show->front() || !over.empty()) {
-                    gpu.Begin();
-                    if (show->Draw({head, list, over, hands.front().triangles(), double(now) / 1e9}, renderer, maker)) ++draws;
-                    gpu.End();
-                    std::memcpy(drawnFor, pose, sizeof drawnFor);
-                    drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
-                }
+                gpu.Begin();
+                if (show->Draw({head, list, double(now) / 1e9}, renderer, maker)) ++draws;
+                gpu.End();
+                std::memcpy(drawnFor, pose, sizeof drawnFor);
+                drawnVersion = world.version(), drawnInput = in.version(), drawnAt = now;
             }
 
-            // what's behind the hands, for ft-handview to draw them over
-            if (valid && show->visible() && !hands.front().hands().empty() && behind.Due(now)) {
+            // what's round the hands, for ft-handview to hide them behind
+            teller.See(valid && show->visible() ? hands.hands() : std::vector<handcut::Hand>(), now);
+            if (teller.Due(now)) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
-                std::vector<world::Draw> list = world.Draws();
-                in.AddDraws(list);
-                behind.Tell(backing::Outlines(hands.front().hands(), list, head, [&](uint32_t mesh) { return renderer.Corners(mesh); }), now);
+                std::vector<world::Draw> list;
+                if (valid && show->visible()) list = world.Draws(), in.AddDraws(list);
+                teller.Tell(shapes.session(), solids::Around(teller.hands(), list, head, shapes), now);
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
+                tracking.Late(HandsLate());   // (the hands' look can be changed)
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
                 char text[240];
-                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times", listener.count(), world.Scenes().size(),
-                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood());
+                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times; %zu things round the hands", listener.count(), world.Scenes().size(),
+                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), teller.told());
                 line = text;
                 if (ask.status > 0) std::printf("%s\n", text);
                 draws = 0, lastStatus = now, cpu0 = cpu1;

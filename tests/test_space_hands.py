@@ -2,12 +2,14 @@
 """Hands in the shared space (space/DESIGN.md), from the files ft-hands publishes to what an app
 hears and what's drawn: ft-space --headless reads the hands the testbench's fake tracker writes
 in a folder of the test's own. A fingertip that goes into the ball taps it, a pinch at the cone
-drags it, both hands at once, and a hand behind the volume has it drawn over it while one in
-front doesn't.
+drags it, both hands at once, and what's round a hand is told as ft-handview is told it.
 
 It runs the built programs (screens/build.sh) and is skipped where they aren't built, are older
 than their sources, or there is no GPU to draw on.
 Run: python3 space/tests/test_space_hands.py"""
+import select
+import socket
+import struct
 import sys
 import tempfile
 import time
@@ -33,7 +35,10 @@ class SpaceHandsTest(apps.SpaceAppsTest):
         made = tempfile.TemporaryDirectory(prefix='ft-space-hands-')
         self.addCleanup(made.cleanup)
         self.hands_dir = made.name
-        return ['--hands', made.name]
+        self.handview = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(self.handview.close)
+        self.handview.bind('\0ft_space_hands_test_' + made.name.rsplit('-', 1)[1])
+        return ['--hands', made.name, '--solids', self.handview.getsockname()[1:].decode()]
 
     def setUp(self):
         super().setUp()
@@ -83,16 +88,31 @@ class SpaceHandsTest(apps.SpaceAppsTest):
         self.show(0.2, right=cone(0.24, 'open'))
         self.said.wait(lambda line: line == 'drag 13 end')
 
-    def test_what_is_in_front_of_a_hand_goes_over_it(self):
-        def over():   # (at once: hands no one writes any more are soon gone)
-            picture = apps.read_png(str(self.picture) + '.front.png')
-            return self.colours(picture, 0)[3], self.colours(picture, 1)[3]
+    def around(self):
+        """The shared space's things as ft-handview would have them now: (flags, the middle, the radius) each."""
+        heard = None
+        while select.select([self.handview], [], [], 0)[0]:
+            heard = self.handview.recv(1 << 16)
+        self.assertIsNotNone(heard)
+        word, session, count, size = struct.unpack_from('<8sQII', heard)
+        self.assertEqual((word, size, len(heard)), (b'solids \0', 152, 24 + count * 152))
+        things = [struct.unpack_from('<4I34f', heard, 24 + k * 152) for k in range(count)]
+        for mesh, first, number, *_ in things:   # ...each with its shape there to be read
+            shape = Path(self.hands_dir, 'solids', f'{session}-{mesh}').read_bytes()
+            self.assertEqual(shape[:8], b'FTSOLID1')
+            self.assertLessEqual(first + number, struct.unpack_from('<2I', shape, 8)[1])
+        return [(thing[3], thing[-4:-1], thing[-1]) for thing in things]
 
-        self.show(0.4, right=(self.room(0, -0.06, 0.25), [9], 'open'))
-        self.assertEqual(over(), (0, 0))
-        self.show(0.4, right=(self.room(0, -0.22, -0.25), [9], 'open'))
-        for drawn in over():
-            self.assertGreater(drawn, 50)
+    def test_what_is_round_a_hand_is_told(self):
+        self.show(0.4, right=(self.room(0, -0.1, 0.2), [9], 'open'))
+        balls = [radius for flags, middle, radius in self.around() if flags & 1 and abs(middle[0] - self.at[0]) < 0.02]
+        self.assertTrue(balls)   # (by the ball, and as solid as it is)
+        self.show(0.4, right=(self.room(0.9, 0.3, 0.2), [9], 'open'))
+        self.assertEqual(self.around(), [])
+        self.show(0.4, right=(self.room(0, -0.1, 0.2), [9], 'open'))
+        self.assertTrue(self.around())
+        self.show(1.2)
+        self.assertEqual(self.around(), [])   # once there are no hands
 
 
 if __name__ == '__main__':

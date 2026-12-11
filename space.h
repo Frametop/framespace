@@ -18,6 +18,7 @@ struct Ask {
     std::string own = FT_SOCK_SPACE;       // this program's command socket
     std::string apps = FT_SOCK_SPACE_APP;  // ...and the apps'
     std::string hands;                     // headless: where the hands are read from (none when empty)
+    std::string solids;                    // headless: who's told what's round them, as ft-handview is (solids.h; nobody when empty)
     int bench = 0;                         // headless: time this many pictures at the end (bench.h)
     std::string backend = "sheet";         // how it shows the picture: "sheet" or "projection"
     bool demo = false;                     // a scene of three shapes from the start

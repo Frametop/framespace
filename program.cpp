@@ -147,20 +147,6 @@ void main() {
 }
 )";
 
-// A hand's shape: depth and no colour, uNearer metres nearer the eye than it is.
-const char *kHandVertex = R"(
-precision highp float;
-attribute vec3 aPos;
-uniform mat4 uClip;
-uniform vec3 uEye;
-uniform float uNearer;
-void main() { gl_Position = uClip * vec4(aPos + normalize(uEye - aPos) * uNearer, 1.0); }
-)";
-const char *kHandFragment = R"(
-precision mediump float;
-void main() { gl_FragColor = vec4(0.0); }
-)";
-
 GLuint Compile(GLenum kind, const std::string &text, const char *who) {
     GLuint s = glCreateShader(kind);
     const char *src = text.c_str();
@@ -215,7 +201,5 @@ void Program::Done() {
     if (id) glDeleteProgram(id);
     *this = Program();
 }
-
-GLuint Hand(const char *who) { return Link(kHandVertex, kHandFragment, who); }
 
 }  // namespace program

@@ -112,7 +112,8 @@ extension Entity {
     private var live: [ObjectIdentifier: Entity] = [:]
     private var now: [ObjectIdentifier: Entity] = [:]
     /// How far ahead a predicted anchor is put, past the age of what the cameras saw: the time
-    /// till ft-space has drawn it and the displays show it.
+    /// till ft-space has drawn it and the displays show it. Where the viewer sees their hand by
+    /// then is what it's to be on, so what the hand itself shows late comes off.
     private let ahead = 0.03
 
     /// The sync is at `e`, in an immersive space: one that follows something isn't shown until it's found.
@@ -172,7 +173,7 @@ extension Entity {
             var m = pose(location, hand).matrix
             if a.trackingMode == .predicted {
                 let age = time > hands.ns ? Double(time - hands.ns) / 1e9 : 0
-                m.columns.3 += SIMD4(hand.carried(age + ahead), 0)
+                m.columns.3 += SIMD4(hand.carried(age + ahead - hands.late), 0)
             }
             return m
         default: return nil

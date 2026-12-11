@@ -110,7 +110,19 @@ int main() {
         CHECK(Near(ev.head[3], 2) && Near(ev.head[7], 1.6f) && Near(ev.head[11], -1));
         CHECK(!r.Tick({Hand(0)}, 1, ev));                    // not seen again, and the head too soon
         CHECK(r.Tick({Hand(0)}, 1, ev, 12) && ev.flags == FT_TRACK_HEAD);
-        CHECK(r.Tick({}, 1, ev) && (ev.flags & FT_TRACK_HANDS) && !ev.hand[1].tracked);   // lost
+        // lost: still where it was for a moment, then not
+        CHECK(r.Tick({}, 1, ev) && (ev.flags & FT_TRACK_HANDS) && ev.hand[1].tracked && Near(ev.hand[1].joint[0].p[0], 2) && Near(ev.hand[1].velocity[0], 0));
+        CHECK(r.Tick({}, 2, ev, 300) && ev.hand[1].tracked && ev.hands_ns == 77);
+        CHECK(r.Tick({}, 2, ev, 100) && (ev.flags & FT_TRACK_HANDS) && !ev.hand[1].tracked);
+        CHECK(r.Tick({Hand(0.5f)}, 3, ev) && ev.hand[1].tracked && Near(ev.hand[1].velocity[0], 1));
+    }
+    {   // how late the viewer sees their hands
+        Rig r;
+        r.Scene(FT_IMMERSIVE);
+        r.Ask(FT_TRACK_HANDS);
+        CHECK(r.Tick({Hand(0)}, 1, ev) && ev.hands_late_ns == 0);
+        r.t.Late(36'000'000);
+        CHECK(r.Tick({Hand(0)}, 2, ev) && ev.hands_late_ns == 36'000'000);
     }
     {   // a hand with no skeleton isn't one
         Rig r;

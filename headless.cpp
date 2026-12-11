@@ -7,6 +7,7 @@
 #include "backend.h"
 #include "bench.h"
 #include "handsin.h"
+#include "solids.h"
 #include "tracking.h"
 
 #include <signal.h>
@@ -46,7 +47,8 @@ int Run(const space::Ask &ask, const std::string &out) {
     if (!canvas.Open(2 * side * canvas::kFine, side * canvas::kFine) || !renderer.Init("space")) return canvas.Close(), 1;
     int status = 0;
     {
-        world::World world(renderer);
+        solids::Shapes shapes(renderer, ask.solids.empty() || ask.hands.empty() ? std::string() : ask.hands + "/solids");
+        world::World world(shapes);
         admin::Looking looking;
         world.PlaceWith(admin::PlaceAhead, &looking);
         input::Input in(world);
@@ -61,13 +63,14 @@ int Run(const space::Ask &ask, const std::string &out) {
         // hands from files as ft-hands', seen by the still head
         handsin::HandsIn hands(ask.hands);
         tracking::Tracking tracking;
+        solids::Teller teller(ask.solids);
         handcut::Mat pose;
         std::memcpy(pose.m, head.pose.m, sizeof pose.m);
         const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
         in.SetEye(eye);
         const auto start = std::chrono::steady_clock::now();
         auto drawnAt = start - kDrawEvery, tickedAt = start;
-        uint64_t drawn = ~0ull, drawnInput = ~0ull, drawnHands = 0;
+        uint64_t drawn = ~0ull, drawnInput = ~0ull;
         int pictures = 0;
         while (status == 0 && !g_stop && !own.quit() &&
                (ask.seconds <= 0 || std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < ask.seconds)) {
@@ -83,7 +86,13 @@ int Run(const space::Ask &ask, const std::string &out) {
             in.Tick(own.Pointers(), touches, std::chrono::duration<double>(now - tickedAt).count(), hands.pinches());
             tickedAt = now;
             listener.Flush();
-            if ((world.version() != drawn || in.version() != drawnInput || hands.front().version() != drawnHands) && now - drawnAt >= kDrawEvery) {
+            teller.See(hands.hands(), MonoNs());
+            if (teller.Due(MonoNs())) {
+                std::vector<world::Draw> draws = world.Draws();
+                in.AddDraws(draws);
+                teller.Tell(shapes.session(), solids::Around(teller.hands(), draws, head, shapes), MonoNs());
+            }
+            if ((world.version() != drawn || in.version() != drawnInput) && now - drawnAt >= kDrawEvery) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
                 sheetplan::Plan plan;
@@ -104,14 +113,7 @@ int Run(const space::Ask &ask, const std::string &out) {
                     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
                 }
                 save(out);
-                if (!ask.hands.empty() && plan.any) {   // ...and what's over the hands
-                    float at[2][3], light[3];
-                    for (int e = 0; e < 2; ++e) std::memcpy(at[e], eyes[e].at, sizeof at[e]);
-                    backend::Light(light);
-                    renderer.Front(front::Before(hands.front().hands(), draws, at), eyes, 2, light, hands.front().triangles(), front::kNearer);
-                    save(out + ".front.png");
-                }
-                drawn = world.version(), drawnInput = in.version(), drawnHands = hands.front().version(), drawnAt = now, ++pictures;
+                drawn = world.version(), drawnInput = in.version(), drawnAt = now, ++pictures;
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
             std::this_thread::sleep_until(now + std::chrono::milliseconds(5));

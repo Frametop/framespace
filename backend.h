@@ -2,8 +2,7 @@
 //
 //  - Sheet (the default): one overlay, stood through the nearest scene facing the head, as big
 //    as what the eyes see of every scene and some to spare, each eye's half drawn as a view
-//    through it from that eye. It's left standing while it'll do (standing.h). A second one at
-//    the same place, over the hands, has what's in front of them (front.h).
+//    through it from that eye. It's left standing while it'll do (standing.h).
 //  - Projection: two projection overlays, one per eye, each showing its half of the picture at
 //    that eye's own pose and lens.
 //
@@ -27,9 +26,7 @@ using sheetplan::Head;
 struct Picture {
     const Head &head;
     const std::vector<world::Draw> &draws;
-    const std::vector<world::Draw> &front;   // of those, what may be in front of a hand (front::Before)...
-    const std::vector<float> &hands;         // ...and the hands' shapes (front::Hands)
-    double seconds;                          // now, by some clock
+    double seconds;   // now, by some clock
 };
 
 class Backend {
@@ -46,9 +43,7 @@ public:
     virtual void Hide() = 0;
     virtual sheetplan::Pixels size() const = 0;   // each eye's picture now
     virtual bool drawing() const = 0;             // Draw waits for Show
-    virtual bool owes() const { return false; }   // the last Draw couldn't draw all of it: do it again soon
     virtual int stood() const { return 0; }       // times it has been stood somewhere
-    virtual bool front() const { return false; }  // something may be over the hands now
     virtual bool visible() const = 0;
 };
 

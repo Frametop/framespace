@@ -3,6 +3,7 @@
 
 #include "../hands/include/fh_headpose.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace tracking {
@@ -37,12 +38,29 @@ void Put(const handcut::Hand &h, const world::M &to, ft_hand &out) {
 
 }  // namespace
 
+// The hands there are, and those just lost, still.
+std::vector<handcut::Hand> Tracking::Held(const std::vector<handcut::Hand> &hands, int64_t nowNs) {
+    std::vector<handcut::Hand> held = hands;
+    for (int side = 0; side < 2; ++side) {
+        Last &last = last_[side];
+        const auto here = std::find_if(hands.begin(), hands.end(), [&](const handcut::Hand &h) { return h.right == (side == 1); });
+        if (here != hands.end()) {
+            last.hand = *here, last.seenNs = nowNs;
+        } else if (nowNs - last.seenNs <= kHoldNs) {
+            for (float &v : last.hand.v) v = 0;
+            held.push_back(last.hand);
+        }
+    }
+    return held;
+}
+
 void Tracking::Tick(world::World &world, const handcut::Mat *head, const std::vector<handcut::Hand> &hands, uint64_t sightings, int64_t nowNs) {
     const std::vector<world::World::Watcher> watchers = world.Watchers();
-    // seen again, or lost since
-    const bool seen = sightings != sightings_ || hands.size() != hands_;
+    // seen again, or lost since, or lost for good
+    const std::vector<handcut::Hand> held = Held(hands, nowNs);
+    const bool seen = sightings != sightings_ || hands.size() != hands_ || held.size() != held_;
     if (watchers.empty() || (!seen && nowNs - toldNs_ < kHeadNs)) return;
-    sightings_ = sightings, hands_ = hands.size(), toldNs_ = nowNs;
+    sightings_ = sightings, hands_ = hands.size(), held_ = held.size(), toldNs_ = nowNs;
     for (const world::World::Watcher &w : watchers) {
         world::M to;
         if (!math34::Inverse(w.pose, to)) continue;
@@ -56,12 +74,13 @@ void Tracking::Tick(world::World &world, const handcut::Mat *head, const std::ve
             ev.flags |= FT_TRACK_HEAD, ev.head_ns = uint64_t(nowNs);
         }
         if ((w.flags & FT_TRACK_HANDS) && seen) {
-            ev.flags |= FT_TRACK_HANDS, ev.hands_ns = uint64_t(nowNs);
-            for (const handcut::Hand &h : hands) {
+            ev.flags |= FT_TRACK_HANDS, ev.hands_late_ns = uint64_t(lateNs_);
+            for (const handcut::Hand &h : held) {
                 if (!h.fit) continue;   // no skeleton: nothing says which way its joints turn
                 Put(h, to, ev.hand[h.right ? 1 : 0]);
-                ev.hands_ns = uint64_t(h.captureNs);
+                ev.hands_ns = std::max(ev.hands_ns, uint64_t(h.captureNs));
             }
+            if (!ev.hands_ns) ev.hands_ns = uint64_t(nowNs);   // (none)
         }
         if (ev.flags) world.Tracked(w.app, ev);
     }

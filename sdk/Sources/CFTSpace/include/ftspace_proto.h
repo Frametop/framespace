@@ -290,6 +290,7 @@ struct ft_ev_tracked {
     uint64_t hands_ns;        /* ...and when the cameras saw the hands */
     float head[12];           /* the headset's own space (-z ahead) -> the scene's */
     struct ft_hand hand[2];   /* left, right */
+    uint64_t hands_late_ns;   /* how old the hands the viewer sees are, as they see them */
 };
 
 struct ft_ev_error {

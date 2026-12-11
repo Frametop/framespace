@@ -20,8 +20,6 @@ void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs) {
     }
     pinching_.Tick(hands_.pinch(0), hands_.pinch(1), steady_.hands(), typing, nowNs);
     fingers_.Tick(seen_, hands_.frame(), typing);
-    // ...and what's over the hands goes by where the eyes will see them
-    front_.Tick(tracked ? hands_.shown() : none);
 }
 
 }  // namespace handsin

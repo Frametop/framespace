@@ -20,6 +20,9 @@ package struct TrackedHead: Sendable {
 /// The hands as the cameras saw them at a time; a hand that isn't seen is nil.
 package struct TrackedHands: Sendable {
     package let ns: UInt64
+    /// How old the hands the viewer sees are, as they see them, in seconds: nothing for drawn
+    /// ones, but a picture of the viewer's own is as old as the cameras took to show it.
+    package let late: Double
     package let left: TrackedHand?
     package let right: TrackedHand?
 }
@@ -68,7 +71,7 @@ package struct TrackedHands: Sendable {
             head = TrackedHead(ns: e.head_ns, pose: matrix34(withUnsafeBytes(of: &e.head) { Array($0.bindMemory(to: Float.self)) }))
         }
         if e.flags & FT_TRACK_HANDS.rawValue != 0 {
-            hands = TrackedHands(ns: e.hands_ns, left: TrackedHand(e.hand.0, right: false), right: TrackedHand(e.hand.1, right: true))
+            hands = TrackedHands(ns: e.hands_ns, late: Double(e.hands_late_ns) / 1e9, left: TrackedHand(e.hand.0, right: false), right: TrackedHand(e.hand.1, right: true))
         }
         run()
     }

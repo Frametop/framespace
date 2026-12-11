@@ -1,6 +1,7 @@
 // Physics and collisions: what falls, what's pushed and thrown, and what an app is told of it.
 // Each runs the simulation tick by tick, with no waiting.
 import CFTSpace
+import Dispatch
 import XCTest
 @testable import ARKit
 @testable import FTSpaceRuntime
@@ -289,6 +290,34 @@ final class PhysicsTests: XCTestCase {
             XCTAssertTrue(met.allSatisfy { $0 === along }, "only the one in the scene's physics")
             XCTAssertEqual(met.count, 1)
             sub.cancel()
+        }
+    }
+
+    /// A predicted anchor goes where the viewer will see their hand by the time it shows.
+    func testAPredictedAnchorIsWhereTheHandShows() {
+        onStage { fake in
+            let anchor = AnchorEntity(.hand(.right, location: .wrist), trackingMode: .predicted)
+            Stage.root.addChild(anchor)
+            spin { _ = fake.take(); return anchor.following != nil }
+            @MainActor func hand(late: UInt64) {
+                var e = ft_ev_tracked()
+                e.flags = FT_TRACK_HANDS.rawValue
+                e.hands_ns = DispatchTime.now().uptimeNanoseconds
+                e.hands_late_ns = late
+                e.hand.1.tracked = 1
+                e.hand.1.velocity = (1, 0, 0)
+                withUnsafeMutableBytes(of: &e.hand.1.joint) { raw in
+                    let j = raw.bindMemory(to: ft_joint.self)
+                    for i in 0..<21 { j[i] = ft_joint(p: (0.2, 1, 0), q: (0, 0, 0, 1)) }
+                }
+                fake.send(FT_EV_TRACKED, e)
+            }
+            hand(late: 0)
+            spin { anchor.following?.found == true }
+            XCTAssertGreaterThan(anchor.position.x, 0.225, "a drawn hand is drawn where it will be")
+            hand(late: 10_000_000_000)
+            spin { anchor.position.x < 0.201 }
+            XCTAssertEqual(anchor.position.x, 0.2, accuracy: 1e-4, "a picture of it was taken before")
         }
     }
 
