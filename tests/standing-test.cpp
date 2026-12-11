@@ -93,6 +93,31 @@ int main() {
         check("...and for long, it's made smaller", s.plan().width < wide);
     }
     {
+        // a window beside a table, nearly all that's seen of it past the edge of sight: looking from one to the other
+        standing::Standing s;
+        const std::vector<world::Draw> two = {box(0, 0.9, -0.9, 0.5f), box(1.2, 1.7, -0.6, 0.3f)};
+        bool all = true;
+        for (int i = 0; i < 1800; ++i) {
+            const double t = i / 90.0;
+            const sheetplan::Head h = head(0.05 * std::sin(t), 1.6, 0.05 * std::sin(0.8 * t), -30 + 35 * std::sin(0.9 * t), -25 + 15 * std::sin(1.3 * t));
+            all = all && s.Stand(h, two, 2048, t) && shows(s, h, two);
+        }
+        std::printf("      (%d, %d planes)\n", s.times(), s.planes());
+        check("more than the eyes see at once, it doesn't move as the head turns", all && s.times() <= 3 && s.planes() == 1);
+    }
+    {
+        // what outgrows it makes it bigger where it is: nothing that's seen moves
+        standing::Standing s;
+        std::vector<world::Draw> draws = {box(0, 1.6, -1.2, 0.2f)};
+        const sheetplan::Head h = head(0, 1.6, 0, 0);
+        s.Stand(h, draws, 2048, 0);
+        const sheetplan::Plan was = s.plan();
+        draws.push_back(box(0.9, 1.4, -0.9, 0.2f));
+        s.Stand(h, draws, 2048, 1);
+        check("outgrown, it's bigger in the same plane", s.times() == 2 && s.planes() == 1 && shows(s, h, draws) && std::fabs((s.plan().centre - was.centre).dot(was.out)) < 1e-9 &&
+                                                             (s.plan().out - was.out).norm() < 1e-9);
+    }
+    {
         // something just past the edge of sight makes it big, and would again
         standing::Standing s;
         const std::vector<world::Draw> apart = {box(0, 1.6, -1, 0.1f), box(1.3, 1.6, -0.95, 0.1f)};

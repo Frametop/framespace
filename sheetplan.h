@@ -18,8 +18,9 @@ using avatar::Vec;
 constexpr double kNear = 0.03, kFar = 60;         // what's drawn: metres from an eye
 constexpr double kMargin = 1.1;                   // the sheet may reach this much past what the eyes see
 constexpr double kPad = 0.02;                     // metres round what's drawn, for the edges' smoothing
-constexpr double kNearest = 0.3, kFarthest = 4;   // the sheet stands this near or far
+constexpr double kNearest = 0.8, kFarthest = 4;   // the sheet stands this near or far
 constexpr double kClip = 0.05;                    // metres ahead of an eye what's drawn begins to count
+constexpr double kWide = 2.3;                     // tangents: a sheet with room to spare takes in things this far off to a side
 constexpr double kLittle = 0.02;                  // tangents: anything less across counts as this
 constexpr int kStep = 128;                        // the picture's size goes in steps of this many pixels
 
@@ -77,6 +78,12 @@ struct Rect {
 // A head's axes, and where its eyes are.
 struct Look {
     Vec right, up, ahead, eye[2], between;
+    // The same eyes, turned to face `way`.
+    Look Toward(const Vec &way) const {
+        Look l = *this;
+        l.ahead = way.unit(), l.right = (right - l.ahead * right.dot(l.ahead)).unit(), l.up = l.right.cross(l.ahead);
+        return l;
+    }
     explicit Look(const Head &h) {
         auto col = [](const Pose &m, int c) { return Vec{m.m[0][c], m.m[1][c], m.m[2][c]}; };
         right = col(h.pose, 0).unit(), up = col(h.pose, 1).unit(), ahead = col(h.pose, 2).unit() * -1;
@@ -130,14 +137,30 @@ private:
     }
 };
 
-// Room to spare: how far past the lenses, and how much wider and taller than what's seen (in parts of it).
+// Room to spare.
 struct Spare {
-    double lens = kMargin, grow = 0;
+    bool wide = false;       // what's out of sight but near it's taken in too, as far as kWide, so the head can turn to it
+    double grow = 0;         // how much wider and taller than that, in parts of it...
+    double least = 0;        // ...and tangents, at least
 };
+
+// The way to the middle of what's within kWide of straight ahead.
+inline Vec Aim(const Look &look, const std::vector<world::Draw> &draws) {
+    const Rect wide{-kWide, kWide, -kWide, kWide};
+    Rect all;
+    for (const world::Draw &d : draws) {
+        const Sight s(d, look, 0, wide);
+        if (s.some()) all.Take(s.box.x0, s.box.y0), all.Take(s.box.x1, s.box.y1);
+    }
+    if (all.x1 < all.x0) return look.ahead;
+    const auto mid = [](double a, double b) { return std::tan((std::atan(a) + std::atan(b)) / 2); };
+    return look.ahead + look.right * mid(all.x0, all.x1) + look.up * mid(all.y0, all.y1);
+}
 
 inline Plan Place(const Head &h, const std::vector<world::Draw> &draws, const Spare &spare = {}) {
     Plan p;
-    const Look look(h);
+    const Look straight(h), look = spare.wide ? straight.Toward(Aim(straight, draws)) : straight;
+    const auto takes = [&](int e) { return spare.wide ? Rect{-kWide, kWide, -kWide, kWide} : Lens(h, e, kMargin); };
     const Vec &right = look.right, &up = look.up, &ahead = look.ahead, &between = look.between;
     Rect seen[2];
     // How far off: the middle of how far off what's seen is, the bigger things counting for more.
@@ -151,7 +174,7 @@ inline Plan Place(const Head &h, const std::vector<world::Draw> &draws, const Sp
         math34::Apply(d.world, mid, m);
         const double depth = (Vec{m[0], m[1], m[2]} - between).dot(ahead);
         for (int e = 0; e < 2; ++e) {
-            const Sight s(d, look, e, Lens(h, e, spare.lens));
+            const Sight s(d, look, e, takes(e));
             if (!s.some()) continue;
             seen[e].Take(s.box.x0, s.box.y0), seen[e].Take(s.box.x1, s.box.y1);
             if (s.nearest <= kClip && depth < kNearest) continue;   // it's all round the viewer, at no one distance
@@ -166,11 +189,11 @@ inline Plan Place(const Head &h, const std::vector<world::Draw> &draws, const Sp
         const Vec off = look.eye[e] - between;
         const double away = dist - off.dot(ahead), x = off.dot(right), y = off.dot(up);
         on.Take(x + seen[e].x0 * away - kPad, y + seen[e].y0 * away - kPad), on.Take(x + seen[e].x1 * away + kPad, y + seen[e].y1 * away + kPad);
-        const Rect lens = Lens(h, e, spare.lens);
+        const Rect lens = takes(e);
         most.Take(x + lens.x0 * away - kPad, y + lens.y0 * away - kPad), most.Take(x + lens.x1 * away + kPad, y + lens.y1 * away + kPad);
     }
     if (!on.some()) return p;
-    const double gx = (on.x1 - on.x0) * spare.grow / 2, gy = (on.y1 - on.y0) * spare.grow / 2;
+    const double gx = std::max((on.x1 - on.x0) * spare.grow / 2, spare.least * dist), gy = std::max((on.y1 - on.y0) * spare.grow / 2, spare.least * dist);
     on.x0 = std::max(on.x0 - gx, most.x0), on.x1 = std::min(on.x1 + gx, most.x1), on.y0 = std::max(on.y0 - gy, most.y0), on.y1 = std::min(on.y1 + gy, most.y1);
     p.width = on.x1 - on.x0, p.height = on.y1 - on.y0, p.away = dist;
     p.centre = between + ahead * dist + right * ((on.x0 + on.x1) / 2) + up * ((on.y0 + on.y1) / 2);
