@@ -1,7 +1,7 @@
 // When each of the wearer's hands pinches, for the shared space. It begins when ft-hands says it
 // does (its gestures file); it ends when ft-hands says so, or as soon as the thumb and finger
 // clearly part, which is sooner; and a hand out of the cameras' sight for a moment goes on
-// holding what it held. No SteamVR (tests/pinching-test.cpp).
+// holding what it held. No SteamVR (tests/hands-test.cpp).
 #pragma once
 
 #include "../screens/handcut.h"

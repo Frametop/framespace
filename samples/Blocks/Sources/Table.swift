@@ -8,11 +8,18 @@ extension CollisionGroup {
     static let fingers = CollisionGroup(rawValue: 1 << 3)
 }
 
-/// A block, where it belongs, and how it's held.
+/// A block, where it belongs, and what drags it.
 struct BlockComponent: Component {
+    enum Drag: Equatable {
+        case none
+        /// From where it's dragged by to its middle.
+        case byLaser(SIMD3<Float>)
+        case byHand
+        /// A drag that's nothing to it: a hand has it.
+        case refused
+    }
     let home: SIMD3<Float>
-    /// From the hand to the block's middle, while it's held.
-    var held: SIMD3<Float>?
+    var drag = Drag.none
 }
 
 /// A table with a wall of blocks on it, and the floor they fall on.
@@ -39,6 +46,7 @@ struct BlockComponent: Component {
     static func stack(_ root: Entity) {
         for block in root.children {
             guard let home = block.components[BlockComponent.self]?.home else { continue }
+            block.components[PhysicsBodyComponent.self]?.mode = .dynamic
             block.transform = Transform(translation: home)
             block.components.set(PhysicsMotionComponent())
         }

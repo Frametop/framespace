@@ -84,6 +84,19 @@ final class HandTests: XCTestCase {
         return rt
     }
 
+    /// A hand is carried on to where it will be when it shows, as fh_predict.h has it.
+    func testAHandIsCarriedOn() {
+        func hand(_ v: (Float, Float, Float)) -> TrackedHand {
+            var h = flat(SIMD3(0.2, 1, -0.3))
+            h.velocity = v
+            return TrackedHand(h, right: true)!
+        }
+        near(hand((0.04, 0, 0)).carried(0.06), .zero, "one that's nearly still isn't")
+        near(hand((1, 0, 0)).carried(0.06), [0.3 * (1 - exp(-0.2)), 0, 0], "one that moves is, less and less")
+        near(hand((1, 0, 0)).carried(1), hand((1, 0, 0)).carried(0.12), "and never far")
+        near(hand((1, 0, 0)).carried(-1), .zero, "nor back")
+    }
+
     private func tracked(_ ns: UInt64, left: ft_hand = ft_hand(), right: ft_hand = ft_hand()) -> ft_ev_tracked {
         var e = ft_ev_tracked()
         e.flags = FT_TRACK_HANDS.rawValue

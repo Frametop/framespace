@@ -2,7 +2,7 @@
 // hands ft-handview draws are over everything, as they are over the displays; ft-space draws
 // what stands between them and the eyes once more, on an overlay of its own over the hands. This
 // works out which things those may be, and the hands' shapes that cut them to just what's nearer
-// than the hand (meshgpu.h, Renderer::Front). No SteamVR or GPU (tests/front-test.cpp).
+// than the hand (meshgpu.h, Renderer::Front). No SteamVR or GPU (tests/hands-test.cpp).
 #pragma once
 
 #include "../screens/handcut.h"

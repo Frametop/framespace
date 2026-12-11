@@ -12,7 +12,7 @@ struct PanelView: View {
             Text("Blocks")
                 .font(.largeTitle)
             if out {
-                Text(score.handsAllowed ? "Push with your fingers. Pinch one to pick it up, and let go to throw it."
+                Text(score.handsAllowed ? "Push with your hands. Take one between your thumb and a finger, and let go to throw it."
                                         : "Without your hands, pull a block along with the laser.")
                 HStack(spacing: 28) {
                     Text("Pushed: \(score.pushed)")

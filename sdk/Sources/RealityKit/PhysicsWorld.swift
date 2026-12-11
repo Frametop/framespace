@@ -212,8 +212,7 @@ struct PhysicsMake: Equatable {
             if kinematic && dt == nil { continue }
             if moved {
                 (b.pos, b.rot) = (t.translation, t.rotation)
-                // (a hand that's back after being lost somewhere else doesn't sweep the room on its way)
-                if kinematic, let dt, far < 0.25 {
+                if kinematic, let dt, far < b.entity.reach(dt) {
                     ftp_carry(world, id, b.pos.array, b.rot.array, dt)
                     b.carried = true
                 } else {
@@ -302,6 +301,20 @@ struct PhysicsMake: Equatable {
         return buf[..<Int(n)].compactMap { h in
             bodies[h.id].map { Hit(entity: $0.entity, position: SIMD3(h.pos.0, h.pos.1, h.pos.2), normal: SIMD3(h.normal.0, h.normal.1, h.normal.2), at: h.at) }
         }
+    }
+}
+
+extension Entity {
+    /// How far it may be carried in a step. One that goes further is put there, and hits nothing
+    /// on its way: a hand that's back after being lost somewhere else doesn't sweep the room,
+    /// and a joint that's been mistaken for a moment doesn't knock what's round it flying.
+    fileprivate func reach(_ dt: Float) -> Float {
+        var e: Entity? = self
+        while let c = e {
+            if c.following != nil { return 5 * dt }   // (a fast swat's fingertips go at 4 m/s)
+            e = c.parent
+        }
+        return 0.25
     }
 }
 

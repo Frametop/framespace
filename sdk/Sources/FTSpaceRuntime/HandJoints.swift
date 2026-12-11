@@ -9,6 +9,7 @@
 // same turned half round, so its +x runs out along the fingers and its +y out of the palm. Apple's
 // pages don't say so: it's from an answer on its forums (developer.apple.com/forums/thread/752795).
 import CFTSpace
+import Foundation
 import simd
 
 /// A hand's joints, in visionOS's order.
@@ -58,6 +59,16 @@ package struct TrackedHand: Sendable {
     package let palm: JointPose
 
     package subscript(_ j: HandJoint) -> JointPose { joints[j.rawValue] }
+
+    /// How much further on its way it is `seconds` after it was seen. As Frametop's own hands are
+    /// carried on (hands/include/fh_predict.h, Carry): a hand that's nearly still isn't, the
+    /// motion dies away, and it's never carried on for longer than 120 ms.
+    package func carried(_ seconds: Double) -> SIMD3<Float> {
+        let still: Float = 0.05, settle = 0.3
+        let believed = Swift.min(Swift.max((length(velocity) - still) / still, 0), 1)
+        let lead = settle * (1 - exp(-Swift.min(Swift.max(seconds, 0), 0.12) / settle))
+        return velocity * believed * Float(lead)
+    }
 
     /// The turn from ft-space's axes to visionOS's.
     package static func axes(right: Bool) -> simd_quatf {

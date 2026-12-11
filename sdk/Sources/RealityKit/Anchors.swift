@@ -111,8 +111,9 @@ extension Entity {
     static let shared = Anchors()
     private var live: [ObjectIdentifier: Entity] = [:]
     private var now: [ObjectIdentifier: Entity] = [:]
-    /// How far ahead a predicted anchor is put, past the age of what the cameras saw: a picture's time.
-    private let ahead = 0.016
+    /// How far ahead a predicted anchor is put, past the age of what the cameras saw: the time
+    /// till ft-space has drawn it and the displays show it.
+    private let ahead = 0.03
 
     /// The sync is at `e`, in an immersive space: one that follows something isn't shown until it's found.
     func visit(_ e: Entity) {
@@ -171,7 +172,7 @@ extension Entity {
             var m = pose(location, hand).matrix
             if a.trackingMode == .predicted {
                 let age = time > hands.ns ? Double(time - hands.ns) / 1e9 : 0
-                m.columns.3 += SIMD4(hand.velocity * Float(Swift.min(age + ahead, 0.05)), 0)
+                m.columns.3 += SIMD4(hand.carried(age + ahead), 0)
             }
             return m
         default: return nil

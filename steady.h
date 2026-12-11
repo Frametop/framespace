@@ -5,7 +5,7 @@
 // joint that jumps stays where it was until it's seen there twice. Tuned on a recording of a
 // person at the Blocks sample (2026-12-10, Frametop's own hand tracking): a fingertip at rest
 // wanders 0.75 mm rms rather than 2.26, and a fast hand's is 4.5 mm behind. No SteamVR
-// (tests/steady-test.cpp).
+// (tests/hands-test.cpp).
 #pragma once
 
 #include "../screens/handcut.h"

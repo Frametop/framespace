@@ -83,15 +83,27 @@ class SpaceBlocksTest(hands.SpaceHandsTest):
             self.show(0.03, right=(self.block(2, z=0.1 - 0.01 * k), [hands.INDEX], 'point'))
         self.said.wait(lambda line: line == 'pushed a block', 3)
 
+    def test_a_thumb_and_a_finger_take_one_by_its_sides(self):
+        ends = [hands.INDEX, hands.THUMB]
+        for k in range(6):   # 5 cm apart: one above a block, one below it
+            self.show(0.05, right=(self.block(4, z=0.2 - 0.04 * k), ends, 'reach'))
+        self.said.wait(lambda line: line == 'picked up a block', 3)
+        for k in range(10):
+            self.show(0.03, right=(self.block(4, y=0.01 * k), ends, 'reach'))
+        with self.assertRaises(AssertionError, msg='held all the while'):
+            self.said.wait(lambda line: line == 'let go of a block', 0.05)
+        self.show(0.1, right=(self.block(4, y=0.1), ends, 'open'))
+        self.said.wait(lambda line: line == 'let go of a block', 3)
+
     def test_a_pinch_picks_one_up_and_throws_it(self):
         ends = [hands.INDEX, hands.THUMB]
-        for k in range(6):   # from above, a thumb and a finger either side of it
-            self.show(0.05, right=(self.block(4, y=0.1 - 0.02 * k), ends, 'reach'))
-        self.show(0.2, right=(self.block(4), ends, 'pinch'))
+        for k in range(12):   # from above, not to touch it: that would push it, or take it by its sides
+            self.show(0.03, right=(self.block(4, y=0.09 - 0.005 * k), ends, 'open'))
+        self.show(0.2, right=(self.block(4, y=0.035), ends, 'pinch'))
         for k in range(10):
-            self.show(0.03, right=(self.block(4, y=0.01 * k), ends, 'pinch'))
+            self.show(0.03, right=(self.block(4, y=0.035 + 0.01 * k), ends, 'pinch'))
         self.said.wait(lambda line: line == 'picked up a block', 3)
-        self.show(0.1, right=(self.block(4, y=0.1), ends, 'open'))
+        self.show(0.1, right=(self.block(4, y=0.15), ends, 'open'))
         self.said.wait(lambda line: line == 'let go of a block', 3)
 
 

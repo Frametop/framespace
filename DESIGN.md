@@ -40,12 +40,14 @@
 
 ## How ft-space draws: the view sheet
 
-The default backend draws everything onto **one world-locked sheet** placed at the head pose of each draw:
+The default backend draws everything onto **one world-locked sheet**:
 
-- The sheet is a plane facing the head, through the nearest scene, as big as what the eyes see of every scene (`sheetplan.h`). What is behind you or out of sight doesn't count, and one scene can't make the sheet larger than the field of view plus a margin.
+- The sheet is a plane facing the head, through the nearest scene, as big as what the eyes see of every scene and somewhat more (`sheetplan.h`). What is behind you or out of sight doesn't count, and one scene can't make the sheet larger than the field of view plus a margin.
+- **It stands still** (`standing.h`). A new picture changes only the picture: SteamVR doesn't always take an overlay's place, size and picture in the same frame, and the sheet that moved with each draw jumped and flashed (2026-12-10). It's stood afresh only when what's seen has outgrown it, when the viewer has come 30% nearer, gone 45% farther or a quarter of a right angle round it, or when it's long been far too big. `--status` counts the times.
+- Stood afresh, its next picture loads on a second overlay, out of sight, which then takes over from the first (`seamless`, `avatar/view/sheet.h`), so nothing blinks.
 - Each eye's half is drawn as a view through that sheet from the eye's real position (`mirror::Window`, an off-axis frustum). Content has true depth in front of and behind it, the same trick as ft-avatars' mirror.
 - One depth buffer serves all scenes, so apps hide each other correctly.
-- SteamVR reprojects the sheet as a plane, exactly as it would a projection layer, so a late draw under a turning head stays put.
+- SteamVR reprojects the sheet as a plane, exactly as it would a projection layer, so a late draw under a turning head stays put. The views are from where the eyes will be when the picture is seen.
 - Its picture is as many pixels as that size takes: twice what SteamVR would have an app draw for the same patch of view (what it asks for goes easy on the displays), in steps of 128, at most `--side`. The buffers stay at `--side`; a smaller picture fills a corner of one, and the overlay's texture bounds follow it. SteamVR cuts the bounds in half for the two eyes, so the eyes' pictures sit side by side with nothing between.
 - Edges are smoothed with 4 samples a pixel, kept in the GPU's tile memory (`EXT_multisampled_render_to_texture`, `avatar/view/sheet.cpp`). The overlay counts as premultiplied, or smoothed edges would have dark rims. Textures get mipmaps and anisotropic filtering, so text doesn't crawl as the head moves.
 - On the Frame (2026-12-10) Hello World's window takes 1280x896 an eye and about 1.6 ms of GPU a picture, 1.1 without the smoothing. `--status` prints both.
@@ -53,7 +55,7 @@ The default backend draws everything onto **one world-locked sheet** placed at t
 
 `--backend projection` uses two projection overlays instead, one per eye with its half of the texture, at the eye's own raw tangents. It's opt-in until a person confirms it stays aligned.
 
-Both backends redraw only when something changed: a scene committed, a hover changed, or the head moved enough to move an eye 0.5 mm. At most one draw every 22 ms.
+Both backends redraw only when something changed: a scene committed, a hover changed, or the head moved enough to move an eye 0.5 mm. At most one draw every 10 ms, or 22 where the GPU takes more than 2 ms for one.
 
 ## The protocol
 
@@ -105,7 +107,11 @@ Open: the panes don't depend on the backend, but pointing with the projection on
 
 ## Hands and depth
 
-**A hand hides what's behind it, and is hidden by what's in front** (`veil.h`). The sheet and the hands ft-handview draws are flat overlays, one wholly over the other. While a hand is within 10 cm of a scene, the sheet goes over the hands and the shared pass draws the hand's shape as a hole: the hand shows through it. With no hand near, nothing changes and nothing is drawn for it.
+**A hand hides what's behind it, and is hidden by what's in front** (`front.h`). The hands are ft-handview's, over the sheet as they are over Frametop's displays, so they look the same on both. What stands between a hand and the eyes is drawn once more, on a second overlay over the hands (`frametop.space.front`), cut to the parts at least 1.5 cm nearer than the hand. With nothing in front of a hand, that overlay is hidden.
+
+Until 2026-12-10 the sheet itself went over the hands whenever one was near a scene, with the hand's shape cut out of it as capsules. That looked worse than the hands over the displays, and the change of order flashed.
+
+**Hands are held steady for touching** (`steady.h`): a fingertip at rest wanders 0.75 mm rather than 2.26, and one that jumps isn't believed until it's seen there twice. A pinch ends as soon as its fingers part, and outlasts half a second out of sight (`pinching.h`).
 
 **Apps see hands as on Vision Pro:** only while they have an immersive space, and only once the viewer has said yes (`tracking.h`, `FT_TRACK`, `FT_EV_TRACKED`). The SDK asks in a window of the app's and keeps the answer in `~/.config/frametop/space-permissions.json`, which the viewer can edit. That answer is a courtesy, not a barrier: ft-space tells hands to any app of this user's that asks, and an `AnchorEntity` follows a hand whether or not the app asked the viewer. Two ways to have them:
 
@@ -125,7 +131,8 @@ What it does: static, kinematic and dynamic bodies; boxes, balls, capsules, hull
 - A `CollisionComponent` with no body is passed through, and still tells its collisions. A body with no `CollisionComponent` meets nothing.
 - A hand anchor has a simulation of its own unless its `physicsSimulation` is `.none`, as on visionOS: an app sets that for fingers to push things.
 - A body that goes from kinematic to dynamic keeps the speed it was carried at over the last tenth of a second, so letting go throws.
-- A kinematic body that jumps 25 cm or more in a tick is put there rather than swept through what's between.
+- A kinematic body that jumps 25 cm or more in a tick is put there rather than swept through what's between. Under a hand anchor, so is one that goes faster than 5 m/s: the tracker has mistaken it, and it would knock what's there flying.
+- A hand anchor whose tracking is `.predicted` (the default) is where the hand will be when it shows, as `fh_predict.h` has it. On a recording of a person at the Blocks sample, a fast fingertip is then 20 mm (median) from where it turns out to be, and 49 without.
 - The default material (friction 0.6, bounce 0.2) and damping (0.05) are our choice: Apple doesn't publish its own.
 
 Not there: joints, `inertia` and `centerOfMass` (kept and not used), and turning a held thing with the hand. Measured on the Frame: 200 blocks in a heap take 0.76 ms a step (worst 2.17).

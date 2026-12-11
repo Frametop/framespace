@@ -292,6 +292,53 @@ final class PhysicsTests: XCTestCase {
         }
     }
 
+    /// A hand that jumps (a mistake of the tracker's) knocks nothing flying; one that swats does.
+    func testAHandThatJumpsHitsNothing() {
+        onStage { fake in
+            let anchor = AnchorEntity(.hand(.right, location: .wrist), trackingMode: .continuous, physicsSimulation: .none)
+            let tip = Entity()
+            tip.components.set([CollisionComponent(shapes: [.generateSphere(radius: 0.01)]), PhysicsBodyComponent(mode: .kinematic)])
+            anchor.addChild(tip)
+            Stage.root.addChild(anchor)
+            var ns: UInt64 = 1
+            @MainActor func hand(_ x: Float) {
+                var e = ft_ev_tracked()
+                e.flags = FT_TRACK_HANDS.rawValue
+                e.hands_ns = ns
+                ns += 1
+                e.hand.1.tracked = 1
+                withUnsafeMutableBytes(of: &e.hand.1.joint) { raw in
+                    let j = raw.bindMemory(to: ft_joint.self)
+                    for i in 0..<21 { j[i] = ft_joint(p: (x, 1, 0), q: (0, 0, 0, 1)) }
+                }
+                fake.send(FT_EV_TRACKED, e)
+                spin { abs(anchor.position.x - x) < 1e-4 && anchor.following?.found == true }
+            }
+            @MainActor func block() -> ModelEntity {
+                let b = box([0.1, 0.1, 0.1], at: [0, 1, 0], .dynamic)
+                b.components[PhysicsBodyComponent.self]!.isAffectedByGravity = false
+                return b
+            }
+            spin { _ = fake.take(); return anchor.following != nil }
+            hand(-0.1)
+            let jumped = block()
+            run(0.1)
+            hand(0.1)
+            run(0.3)
+            XCTAssertEqual(jumped.position.x, 0, accuracy: 0.001, "over it, not through it")
+            jumped.removeFromParent()
+            let swatted = block()
+            hand(-0.08)
+            run(0.1)
+            for k in 1...4 {
+                hand(-0.08 + 0.025 * Float(k))
+                Physics.shared.tick(1.0 / 90)
+            }
+            run(0.2)
+            XCTAssertGreaterThan(swatted.position.x, 0.1, "knocked away")
+        }
+    }
+
     /// Two hundred blocks in a heap, and how long a step takes.
     func testAHeapKeepsUp() {
         onStage { _ in

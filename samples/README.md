@@ -9,7 +9,7 @@ visionOS apps for the shared space ([../README.md](../README.md)). Their sources
 | [Viewer](Viewer/) | A lantern from the app's own USDZ, in a window as a `Model3D` and in a volume as entities. It circles, and a tap puts its light out. | `Model3D`, `Entity(named:)` from the bundle, `OrbitAnimation`, `UnlitMaterial`, collision shapes from a model, `TapGesture`, state driving `RealityView`'s `update` |
 | [Orbits](Orbits/) | A sun with planets in a volume. A SwiftUI panel above adds planets; a tap on one shows its name over it. | A custom `Component` and `System` (`registerComponent`, `registerSystem`, `EntityQuery`), `RealityView` attachments, a SwiftUI button and text in the room |
 | [TouchBoard](TouchBoard/) | Ten keys, five for each hand, and buttons from 24 to 84 mm: which are down, the most at once, and how often each was pressed. | A `ButtonStyle` that shows `isPressed`, `onChange`, `ForEach` |
-| [Blocks](Blocks/) | A table of blocks in the room: push them with your fingers, pinch one to pick it up, let go to throw it. | `ImmersiveSpace`, `AnchorEntity` on fingertips with `SpatialTrackingSession`, physics bodies and `CollisionEvents`, `DragGesture` with `handActivationBehavior(.pinch)` |
+| [Blocks](Blocks/) | A table of blocks in the room: push them with your hands, take one between your thumb and a finger (or pinch it), let go to throw it. | `ImmersiveSpace`, `AnchorEntity` on a hand's joints with `SpatialTrackingSession`, physics bodies and `CollisionEvents`, `DragGesture` with `handActivationBehavior(.pinch)` |
 
 `Viewer/make-model.py` writes `Viewer/Sources/Lantern.usdz` (it's committed; run it again after changing the model).
 
