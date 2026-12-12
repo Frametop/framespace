@@ -52,6 +52,26 @@ class InstallTest(unittest.TestCase):
         env = {'HOME': str(self.home), 'PATH': os.environ['PATH']}
         return subprocess.run([str(script), *args], env=env, capture_output=True, text=True)
 
+    def test_only_units_from_this_install_stop(self):
+        # Simulate the systemd user manager, including a legacy unit and a
+        # second installation returned by the same list-units call.
+        ctl = self.tmp / 'systemctl'
+        ctl.write_text("""#!/bin/bash
+case "$2" in
+  list-units) printf '%s\n' mine-server.service framespace-app-A.service other-server.service ;;
+  show)
+    root=$TEST/mine
+    if [[ ${!#} == other-server.service ]]; then root=$TEST/other; fi
+    echo "{ path=$root/bin/framespace-open ; argv[]=... ; }" ;;
+  stop) echo "$3" >> "$TEST/stops" ;;
+esac
+""")
+        ctl.chmod(0o755)
+        env = dict(os.environ, TEST=str(self.tmp), PATH=str(self.tmp) + ':' + os.environ['PATH'])
+        subprocess.run(['bash', '-ec', '. "$1"; stop_framespace_units "$TEST/mine"',
+                        'stop', REPO / 'install/stop.sh'], env=env, check=True)
+        self.assertEqual((self.tmp / 'stops').read_text().splitlines(), ['mine-server.service', 'framespace-app-A.service'])
+
     def test_installs_and_uninstalls(self):
         first = pack(self.tmp / 'pack1', {'Blocks': True, 'Hidden': False, 'Gone': True})
         done = self.run_in_home(first / 'install.sh')

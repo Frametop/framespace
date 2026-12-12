@@ -2,7 +2,7 @@
 # Include earlier versions' app units, but only when launched by this copy.
 stop_framespace_units() {
   local prefix=$1 group unit command
-  command -v systemctl >/dev/null && [ -S "/run/user/$(id -u)/bus" ] || return 0
+  command -v systemctl >/dev/null || return 0
   local -x XDG_RUNTIME_DIR=/run/user/$(id -u)
   local -x DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
   group=$(printf %s "$prefix/bin" | sha256sum)

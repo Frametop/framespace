@@ -47,9 +47,12 @@ case ${2:-open} in
   serve)
     # systemd arbitrates simultaneous starts. Only the winning unit rotates
     # the trace. A server finishing idle shutdown may still own its unit.
+    starts=0
     until ready; do
         (( SECONDS < 20 )) || fail "The shared space didn't start: journalctl --user -t framespace-app"
         if ! systemctl --user is-active --quiet "$group-server"; then
+            (( starts < 2 )) || fail "The server stopped during startup. See journalctl --user -t framespace-app"
+            ((++starts))
             "${run[@]}" --unit "$group-server" -p TimeoutStopSec=2s "$here/framespace-open" server server || true
         fi
         sleep 0.2
