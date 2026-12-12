@@ -144,7 +144,7 @@ vroutput::Buffer &Sheet::Next(const mirror::Glass *at) {
 }
 
 bool Sheet::Show(const vroutput::Maker &maker) {
-    if (drawing_ < 0 || !vroutput::Passed(maker, out_[drawing_])) return false;
+    if (drawing_ < 0 || vroutput::Check(maker, out_[drawing_]) != vroutput::Result::Passed) return false;
     overlay_.Tell(out_[drawing_], view_[drawing_]);
     before_ = shown_, shown_ = drawing_, drawing_ = -1;
     overlay_.Show(true);

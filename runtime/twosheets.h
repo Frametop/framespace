@@ -35,9 +35,9 @@ public:
     void Next(const Place &at);
     // One fence covers all views of the same pose in this GL context.
     void Submit(const vroutput::Maker &maker);
-    // Pictures the GPU has finished go up, and a change of places goes on. True when one did. Call
+    // Pictures the GPU has finished go up, and a change of places goes on. Passed when one did. Call
     // it often.
-    bool Show(const vroutput::Maker &maker);
+    vroutput::Result Show(const vroutput::Maker &maker);
     // Out of sight until the next picture is up.
     void Hide();
 

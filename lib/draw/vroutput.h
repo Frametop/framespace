@@ -8,6 +8,7 @@
 #pragma once
 
 #include "gpuctx.h"
+#include "fencecheck.h"
 
 #include <openvr.h>
 
@@ -24,6 +25,7 @@ struct Buffer {
     EGLImageKHR image = EGL_NO_IMAGE_KHR;
     GLuint rb = 0, fbo = 0;
     vr::SharedTextureHandle_t handle = 0;   // what SetOverlayTexture takes (TextureType_SharedTextureHandle)
+    Deadline deadline;
     EGLSyncKHR fence = EGL_NO_SYNC_KHR;     // the GPU is still drawing it
 };
 
@@ -45,9 +47,9 @@ bool Make(const Maker &m, int w, int h, Buffer &out);
 // Lets go of everything the buffer holds (SteamVR's import too). Safe on one never made.
 void Free(const Maker &m, Buffer &b);
 
-// After the last draw call into it: the GPU is told to get on with it, and Passed says when it
-// has finished (blocking only if EGL fails). A buffer goes to SteamVR once it has passed.
+// After the last draw call into it: the GPU is told to get on with it, and Check reports progress.
+// Only a passed fence permits publication. A failed one requires teardown.
 void Fence(const Maker &m, Buffer &b);
-bool Passed(const Maker &m, Buffer &b);
+Result Check(const Maker &m, Buffer &b);
 
 }  // namespace vroutput

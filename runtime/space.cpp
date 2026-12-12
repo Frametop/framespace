@@ -218,11 +218,17 @@ int Run(const Ask &ask) {
             listener.Flush();   // what this tick told the apps: a tick sooner than the next one's would
 
             const auto put = [&] {
-                if (!show->Show(maker)) return;
+                const auto result = show->Show(maker);
+                if (result == vroutput::Result::Failed) {
+                    std::fprintf(stderr, "space: GPU fence failed or pending for 250 ms. Closing without publishing. Relaunch the app.\n");
+                    status = 1;
+                }
+                if (result != vroutput::Result::Passed) return;
                 const double at = double(MonoNs()) / 1e9;
                 pace.Up(at - beganAt), trace.Up(at, show->face(), show->changing());
             };
             put();
+            if (status) break;
             gpu.Tick();
             display.Look(pace);
             if (valid && trace.on()) {
@@ -276,7 +282,7 @@ int Run(const Ask &ask) {
             // with nothing to show there is nothing to keep up with; a picture goes up as soon as it's drawn
             const double rest = std::max(0.0, pace.Sleep(double(MonoNs()) / 1e9, kTickS));
             const auto until = world.Scenes().empty() && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
-            while (show->drawing() && std::chrono::steady_clock::now() + kPoll < until) std::this_thread::sleep_for(kPoll), put();
+            while (!status && show->drawing() && std::chrono::steady_clock::now() + kPoll < until) std::this_thread::sleep_for(kPoll), put();
             std::this_thread::sleep_until(until);
         }
         panes.Free();

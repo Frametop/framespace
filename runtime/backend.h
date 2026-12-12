@@ -44,8 +44,8 @@ public:
     virtual bool ScreensChanged(double) { return false; }
     // Draws a picture into the next buffer. False when nothing was drawn (then it hides).
     virtual bool Draw(const Picture &picture, const meshgpu::Renderer &r, const vroutput::Maker &maker) = 0;
-    // A finished picture goes up. True when one did. Call it often.
-    virtual bool Show(const vroutput::Maker &maker) = 0;
+    // A finished picture goes up. Passed when one did. Call it often.
+    virtual vroutput::Result Show(const vroutput::Maker &maker) = 0;
     virtual void Hide() = 0;
     virtual sheetplan::Pixels size() const = 0;   // each eye's picture now
     virtual bool drawing() const = 0;             // Draw waits for Show

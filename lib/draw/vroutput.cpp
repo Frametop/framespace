@@ -83,18 +83,17 @@ void Free(const Maker &m, Buffer &o) {
 void Fence(const Maker &m, Buffer &o) {
     if (o.fence != EGL_NO_SYNC_KHR) m.egl.destroySync(m.dpy, o.fence);
     o.fence = m.egl.createSync(m.dpy, EGL_SYNC_FENCE_KHR, nullptr);
-    if (o.fence == EGL_NO_SYNC_KHR) glFinish();   // never publish an unfenced draw
-    else glFlush();
+    o.deadline.started = Deadline::Clock::now();
+    glFlush();
 }
 
-bool Passed(const Maker &m, Buffer &o) {
-    if (o.fence == EGL_NO_SYNC_KHR) return true;
+Result Check(const Maker &m, Buffer &o) {
+    if (o.fence == EGL_NO_SYNC_KHR) return Result::Failed;
     const EGLint result = m.egl.clientWaitSync(m.dpy, o.fence, 0, 0);
-    if (result == EGL_TIMEOUT_EXPIRED_KHR) return false;
-    if (result != EGL_CONDITION_SATISFIED_KHR) glFinish();
+    if (result == EGL_TIMEOUT_EXPIRED_KHR) return o.deadline.Check(Result::Pending, Deadline::Clock::now());
     m.egl.destroySync(m.dpy, o.fence);
     o.fence = EGL_NO_SYNC_KHR;
-    return true;
+    return result == EGL_CONDITION_SATISFIED_KHR ? Result::Passed : Result::Failed;
 }
 
 }  // namespace vroutput

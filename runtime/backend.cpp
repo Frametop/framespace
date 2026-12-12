@@ -165,7 +165,7 @@ public:
         sheet_.Submit(maker);
         return true;
     }
-    bool Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
+    vroutput::Result Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
     void Hide() override { sheet_.Hide(); }
     sheetplan::Pixels size() const override { return standing_.px(); }
     bool drawing() const override { return sheet_.drawing(); }
@@ -253,8 +253,10 @@ public:
         return true;
     }
 
-    bool Show(const vroutput::Maker &maker) override {
-        if (drawing_ < 0 || !vroutput::Passed(maker, out_[drawing_])) return false;
+    vroutput::Result Show(const vroutput::Maker &maker) override {
+        if (drawing_ < 0) return vroutput::Result::Pending;
+        const auto result = vroutput::Check(maker, out_[drawing_]);
+        if (result != vroutput::Result::Passed) return result;
         vr::Texture_t tex = {&out_[drawing_].handle, vr::TextureType_SharedTextureHandle, vr::ColorSpace_Gamma};
         for (int e = 0; e < 2; ++e) {
             vr::VROverlay()->SetOverlayTransformProjection(overlay_[e], vr::TrackingUniverseStanding, &eyeAt_[drawing_][e], &raw_[drawing_][e], vr::EVREye(e));
@@ -264,7 +266,7 @@ public:
         if (!visible_)
             for (auto o : overlay_) vr::VROverlay()->ShowOverlay(o);
         visible_ = true;
-        return true;
+        return vroutput::Result::Passed;
     }
     void Hide() override {
         if (visible_)

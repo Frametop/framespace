@@ -55,12 +55,15 @@ void Sheet::Submit(const vroutput::Maker &maker) {
     vroutput::Fence(maker, out_[last_]);
 }
 
-bool Sheet::Show(const vroutput::Maker &maker) {
+vroutput::Result Sheet::Show(const vroutput::Maker &maker) {
     const double now = Now();
     if (turn_.Goes(now)) overlay_[turn_.other()].Show(false);
     // During a handoff, publish the two pictures together, after the last
     // draw completes. The first may have finished a compositor frame earlier.
-    if (turn_.drawing() && !vroutput::Passed(maker, out_[last_])) return false;
+    if (turn_.drawing()) {
+        const auto result = vroutput::Check(maker, out_[last_]);
+        if (result != vroutput::Result::Passed) return result;
+    }
     bool up = false;
     for (int f = 0; f < 2; ++f) {
         const changeover::Face &face = turn_.face(f);
@@ -75,7 +78,7 @@ bool Sheet::Show(const vroutput::Maker &maker) {
         upAt_[f] = now, up = true;
     }
     if (turn_.TakesOver(now)) overlay_[turn_.seen()].Stand(place_[turn_.seen()].at);
-    return up;
+    return up ? vroutput::Result::Passed : vroutput::Result::Pending;
 }
 
 void Sheet::Hide() {
