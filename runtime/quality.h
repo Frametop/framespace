@@ -25,6 +25,9 @@ struct Request {
             if (value == Name(m)) return mode = m, specified = true;
         return false;
     }
+    // A small shift toward a finer mip for tagged text. Leave the reference
+    // and the projection backend unchanged.
+    float textBias() const { return mode == Mode::Baseline ? 0.f : -.125f; }
     int cap(bool bench = false) const {
         const int limit = mode == Mode::Uniform ? 2560 : 2048;
         return side ? std::clamp(side, bench ? 64 : 256, limit) : specified || bench ? limit : 1024;

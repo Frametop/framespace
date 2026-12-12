@@ -121,7 +121,7 @@ static void bleed(uint8_t *rgba, int w, int h) {
     }
 }
 
-int ftui_layer_show(ftui_layer *l, cairo_t *cr) {
+static int show(ftui_layer *l, cairo_t *cr, uint32_t hint) {
     cairo_destroy(cr);
     if (l->shown >= 0 && fts_commits(l->c) == l->shownAt) {
         errno = EBUSY;
@@ -151,7 +151,7 @@ int ftui_layer_show(ftui_layer *l, cairo_t *cr) {
     const uint32_t id = next ? (l->id | FTUI_ALT) : l->id;
     struct ft_material m;
     fts_material_default(&m, id);
-    m.flags = FT_MAT_UNLIT | FT_MAT_BLEND;
+    m.flags = FT_MAT_UNLIT | FT_MAT_BLEND | hint;
     m.base_tex = id;
     if (fts_texture(l->c, id, (uint32_t)l->pw, (uint32_t)l->ph, FT_RGBA8_SRGB, l->rgba) || fts_material(l->c, &m) || fts_model(l->c, l->id, l->id, 1, &id))
         return -1;
@@ -162,6 +162,9 @@ int ftui_layer_show(ftui_layer *l, cairo_t *cr) {
     l->shown = next, l->shownAt = fts_commits(l->c);
     return 0;
 }
+
+int ftui_layer_show(ftui_layer *l, cairo_t *cr) { return show(l, cr, 0); }
+int ftui_layer_show_text(ftui_layer *l, cairo_t *cr) { return show(l, cr, FT_MAT_TEXT); }
 
 int ftui_layer_point(const ftui_layer *l, const float local[3], float *x, float *y) {
     *x = local[0] * 1000 + l->w / 2;

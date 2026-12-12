@@ -28,7 +28,7 @@ struct Eye {
 class Renderer : public world::Gpu, public world::TextureStream {
 public:
     // False with a line on stderr starting with `who` when the GPU can't.
-    bool Init(const char *who, bool chartBias = false);
+    bool Init(const char *who, float textBias = 0);
     void Done();
     bool anyMips() const { return anyMips_; }
     float anisotropy() const { return aniso_; }
@@ -57,6 +57,7 @@ private:
     program::Program programs_[program::kKinds];
     GLuint white_ = 0, flat_ = 0;
     bool anyMips_ = false;   // makes mipmaps for a texture of any size
+    float textBias_ = 0;  // unlit text layers only
     float aniso_ = 1;        // samples along the slant of a texture seen on one
     uint32_t next_ = 1;
     std::map<uint32_t, GpuMesh> meshes_;

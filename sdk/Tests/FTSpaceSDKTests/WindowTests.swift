@@ -125,8 +125,8 @@ final class WindowTests: XCTestCase {
     }
 
     /// Opens `group` on a new fake and returns it once `ready` holds for what was sent.
-    @MainActor private func open<S: SwiftUI.Scene>(_ group: S, until ready: ([Message]) -> Bool) -> (FakeSpace, [Message]) {
-        let fake = FakeSpace()
+    @MainActor private func open<S: SwiftUI.Scene>(_ group: S, capabilities: UInt16 = 0, until ready: ([Message]) -> Bool) -> (FakeSpace, [Message]) {
+        let fake = FakeSpace(capabilities: capabilities)
         _ = fake.take()
         let rt = AppRuntime(app: (), specs: sceneSpecs(group))
         AppRuntime.shared = rt
@@ -159,6 +159,20 @@ final class WindowTests: XCTestCase {
         e.gesture = gesture
         return e
     }
+
+    private func checkLabel(capabilities: UInt16, expected: Bool) {
+        MainActor.assumeIsolated {
+            let (_, sent) = open(WindowGroup(id: "w") { Text("Read me") }, capabilities: capabilities) {
+                $0.contains { $0.is(FT_MATERIAL) }
+            }
+            let flags = sent.filter { $0.is(FT_MATERIAL) }.map { $0.read(ft_material.self).flags }
+            XCTAssertFalse(flags.isEmpty)
+            XCTAssertEqual(flags.contains { $0 & FT_MAT_TEXT.rawValue != 0 }, expected)
+        }
+    }
+
+    func testLabelHint() { checkLabel(capabilities: UInt16(FT_CAP_TEXT), expected: true) }
+    func testLabelOnOldServer() { checkLabel(capabilities: 0, expected: false) }
 
     func testPressStartsZeroDistanceDragOnce() {
         MainActor.assumeIsolated {

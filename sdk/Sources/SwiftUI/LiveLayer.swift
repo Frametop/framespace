@@ -63,7 +63,9 @@ import Glibc
             self.ops = ops
             guard let cr = ftui_layer_draw(layer) else { return }
             draw(ops, on: cr)
-            Space.shared.call(ftui_layer_show(layer, cr))
+            let label = ops.contains { if case .text = $0 { true } else { false } }
+                && !ops.contains { if case .image = $0 { true } else { false } }
+            Space.shared.call(label ? ftui_layer_show_text(layer, cr) : ftui_layer_show(layer, cr))
         }
     }
 

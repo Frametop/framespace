@@ -41,15 +41,16 @@ bool PowerOfTwo(int n) { return n > 0 && (n & (n - 1)) == 0; }
 
 }  // namespace
 
-bool Renderer::Init(const char *who, bool chartBias) {
+bool Renderer::Init(const char *who, float textBias) {
     who_ = who;
+    textBias_ = textBias;
     const char *ext = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
     if (!ext || !std::strstr(ext, "GL_OES_element_index_uint"))
         return std::fprintf(stderr, "%s: the GPU has no GL_OES_element_index_uint\n", who), false;
     anyMips_ = std::strstr(ext, "GL_OES_texture_npot") != nullptr;
     if (std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso_), aniso_ = std::min(aniso_, 4.f);
     for (int kind = 0; kind < program::kKinds; ++kind)
-        if (!programs_[kind].Make(kind, who, chartBias)) return false;
+        if (!programs_[kind].Make(kind, who)) return false;
     const uint8_t white[4] = {255, 255, 255, 255}, flat[4] = {128, 128, 255, 255};
     white_ = Pixel(white), flat_ = Pixel(flat);
     return true;
@@ -176,7 +177,7 @@ void Renderer::Dress(const program::Program &p, int kind, const drawlist::Item &
     glUniform4fv(p.uBase, 1, m.m.base);
     glUniform3fv(p.uEmissive, 1, m.m.emissive);
     glUniform4f(p.uPbr, m.m.metallic, m.m.roughness, m.normal ? m.m.normal_scale : 0.f, m.m.cutoff);
-    glUniform4f(p.uLook, 0, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, it.draw->opacity, it.blend ? 1.f : 0.f);
+    glUniform4f(p.uLook, (m.m.flags & FT_MAT_TEXT) ? textBias_ : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, it.draw->opacity, it.blend ? 1.f : 0.f);
     auto tex = [&](GLenum unit, uint32_t h, GLuint fallback) {
         const auto t = textures_.find(h);
         glActiveTexture(unit), glBindTexture(GL_TEXTURE_2D, t == textures_.end() ? fallback : t->second);

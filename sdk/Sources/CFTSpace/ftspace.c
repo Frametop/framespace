@@ -17,6 +17,7 @@
 
 struct fts_conn {
     int fd;
+    uint16_t capabilities;
     struct fts_message early[8]; /* what came while waiting for the welcome */
     int nearly;
     uint64_t commits;
@@ -63,6 +64,7 @@ static int read_msg(fts_conn *c, struct fts_message *out, int timeout_ms) {
     memcpy(&h, buf, sizeof h);
     if (h.size != (size_t)n - sizeof h || h.size > sizeof out->u) return -1;
     if (h.type == FT_EV_WELCOME && h.size != sizeof(struct ft_ev_welcome)) return -1;
+    if (h.type == FT_EV_WELCOME) c->capabilities = h.pad;
     memset(out, 0, sizeof *out);
     out->type = h.type;
     memcpy(&out->u, buf + sizeof h, h.size);
@@ -210,7 +212,11 @@ void fts_material_default(struct ft_material *m, uint32_t id) {
     m->roughness = 0.6f, m->cutoff = 0.5f, m->normal_scale = 1;
 }
 
-int fts_material(fts_conn *c, const struct ft_material *m) { return send_msg(c, FT_MATERIAL, m, sizeof *m, -1); }
+int fts_material(fts_conn *c, const struct ft_material *m) {
+    struct ft_material wire = *m;
+    if (!(c->capabilities & FT_CAP_TEXT)) wire.flags &= ~FT_MAT_TEXT;
+    return send_msg(c, FT_MATERIAL, &wire, sizeof wire, -1);
+}
 
 int fts_free(fts_conn *c, uint32_t kind, uint32_t id) {
     struct ft_free f = {kind, id};

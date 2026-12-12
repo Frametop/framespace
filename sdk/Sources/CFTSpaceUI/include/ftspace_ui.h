@@ -48,6 +48,8 @@ cairo_t *ftui_layer_draw(ftui_layer *l);
  * in place of the one before. -1 with EBUSY when no commit came since the last one: commit
  * between two pictures of one layer. */
 int ftui_layer_show(ftui_layer *l, cairo_t *cr);
+/* As above, for a layer with text and no images. The hint lasts one picture. */
+int ftui_layer_show_text(ftui_layer *l, cairo_t *cr);
 
 /* Where an event's `local` (FT_EV_EVENT, in the layer's space) is on the layer, in points from
  * its top left. 1 when it's on the layer, 0 when it's outside it. */

@@ -41,12 +41,15 @@ def resource(client, kind, header, data):
         os.close(fd)
 
 
-def show(client, name):
+def show(client, name, text=False):
     client.settimeout(4)
     client.connect('\0' + name)
     client.send(packet(1, struct.pack('I64s', 1, b'OpticalCard')))
-    if struct.unpack_from('H', client.recv(4096))[0] != 101:
+    event, features = struct.unpack_from('HH', client.recv(4096))
+    if event != 101:
         raise RuntimeError('No welcome from FrameSpace')
+    if text and not features & 1:
+        raise RuntimeError('Server does not support text filtering')
     client.send(packet(2, struct.pack('IIfff64s', 1, 3, 8, 8, 8, b'Chart')))
     # At a standing eye height of 1.6 m. The wide black surround forces a
     # pixel-limited fit even at 2560 and keeps other content off the chart.
@@ -58,7 +61,8 @@ def show(client, name):
                        0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 0, 12, 0)
     resource(client, 4, (1, 8, 12, 1), mesh)
     resource(client, 5, (1, SIDE, SIDE, 1), texture())
-    client.send(packet(6, struct.pack('II11f4I', 1, 3, *([1]*4), *([0]*7), 1, 0, 0, 0)))
+    flags = 3 | (16 if text else 0)  # FT_MAT_UNLIT | FT_MAT_DOUBLE_SIDED, optionally FT_MAT_TEXT
+    client.send(packet(6, struct.pack('II11f4I', 1, flags, *([1]*4), *([0]*7), 1, 0, 0, 0)))
     client.send(packet(8, struct.pack('3I64s', 1, 1, 0, b'Card')))
     client.send(packet(11, struct.pack('67I', 1, 1, 1, 1, *([0]*63))))
     client.send(packet(15))

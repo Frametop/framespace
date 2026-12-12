@@ -71,7 +71,7 @@ enum ft_type {
 
 struct ft_head {
     uint16_t type;   /* enum ft_type */
-    uint16_t pad;
+    uint16_t pad;    /* FT_EV_WELCOME only: optional FT_CAP_* bits. Zero on older servers. */
     uint32_t size;   /* of what follows: the struct for the type */
 };
 
@@ -136,7 +136,8 @@ enum ft_material_flags {
     FT_MAT_DOUBLE_SIDED = 2,
     FT_MAT_BLEND = 4,         /* see-through by its opacity and alpha */
     FT_MAT_MASK = 8,          /* cut out where alpha is under `cutoff` */
-    FT_MAT_KNOWN = 15,
+    FT_MAT_TEXT = 16,         /* unlit label texture. Only send with FT_CAP_TEXT. */
+    FT_MAT_KNOWN = 31,
 };
 
 /* A material: physically based lite. Each colour is linear; a texture id of 0 is none. The
@@ -224,6 +225,9 @@ struct ft_track {
 };
 
 /* ---- server -> app ---- */
+
+/* Version 1 readers ignore the header padding. A capability never changes the body size. */
+#define FT_CAP_TEXT 1u
 
 struct ft_ev_welcome {
     uint32_t version;

@@ -56,6 +56,11 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     const auto look = sheetplan::Look(head);
     std::printf("bench: visible %.3f x %.3f m, eyes %.3f/%.3f m from plane\n", need.rect.x1 - need.rect.x0,
                 need.rect.y1 - need.rect.y0, (look.eye[0]-p.centre).dot(p.out), (look.eye[1]-p.centre).dot(p.out));
+    int labels = 0;
+    for (const auto &draw : draws)
+        for (const auto &mat : draw.mats)
+            if (mat.m.flags & FT_MAT_TEXT) ++labels;
+    std::printf("bench: %d text materials, mip bias %.3f\n", labels, request.textBias());
     sheetplan::Plan previous;
     sheetplan::Pixels oldPx;
     int overlap = 0, pairs = 0;

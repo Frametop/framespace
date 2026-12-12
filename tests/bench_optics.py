@@ -1,4 +1,4 @@
-"""Capture the same bar chart at two sheet caps during a guarded, unworn Frametop run."""
+"""Capture the same bar chart at two sheet caps or two filtering settings during a guarded, unworn Frametop run."""
 import argparse
 import json
 import os
@@ -29,7 +29,7 @@ def check_mode(mode, line):
         raise RuntimeError(f'Cannot credit {mode} for this capture. {line}')
 
 
-def capture(verify, mode):
+def capture(verify, label, mode):
     name = 'card-' + uuid.uuid4().hex[:12]
     env = dict(os.environ, FRAMESPACE_INSTANCE='.' + name)
     verify('guard')
@@ -48,11 +48,11 @@ def capture(verify, mode):
                     time.sleep(.05)
             verify('guard')
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
-                optical_card.show(client, name+'-apps')
+                optical_card.show(client, name+'-apps', text=label == 'text')
                 time.sleep(.8)
                 before = status(name)
                 check_mode(mode, before)
-                result = json.loads(verify('snapshot', mode, '--capture'))
+                result = json.loads(verify('snapshot', label, '--capture'))
                 time.sleep(.3)
                 after = status(name)
                 check_mode(mode, after)
@@ -74,7 +74,7 @@ def compare(shots):
         image = apps.read_png(path)
         results[mode] = [optical_card.measure(image, eye) for eye in (0, 1)]
     for eye in (0, 1):
-        a, b = (results[k][eye]['width'] for k in ('fitted', 'uniform'))
+        a, b = (results[k][eye]['width'] for k in shots)
         if abs(a/b - 1) > .02:
             raise ValueError(f'eye {eye}: chart moved between captures')
     return results
@@ -85,16 +85,17 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--frametop', type=Path, help='existing verification run, fixed 1.6 m pose, headset off')
     source.add_argument('--read', type=Path, help='measure a previous verification run offline')
+    parser.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
     args = parser.parse_args()
-    modes = ('fitted', 'uniform')
+    modes = {'plain': 'fitted', 'text': 'fitted'} if args.text else {'fitted': 'fitted', 'uniform': 'uniform'}
     if args.read:
         shots = {}
-        for mode in modes:
-            folder = args.read / mode
+        for label, mode in modes.items():
+            folder = args.read / label
             before, after = (folder/'sheet.txt').read_text().splitlines()
             check_mode(mode, before)
             check_mode(mode, after)
-            shots[mode] = folder/'capture/stereo.png'
+            shots[label] = folder/'capture/stereo.png'
     else:
         root = args.frametop.resolve()
         tool = root/'.claude/skills/verify-frametop/scripts/verify-frametop'
@@ -103,7 +104,7 @@ def main():
             return subprocess.check_output([tool, *command], cwd=root, text=True, timeout=80)
 
         apps.built()
-        shots = {mode: capture(verify, mode) for mode in modes}
+        shots = {label: capture(verify, label, mode) for label, mode in modes.items()}
     print(json.dumps(compare(shots), indent=2))
 
 

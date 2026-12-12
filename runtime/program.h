@@ -22,7 +22,7 @@ struct Program {
     GLint uGlow = -1, uSpot = -1, uScene = -1, uSceneLo = -1, uSceneHi = -1;
 
     // Attributes 0 position, 1 normal, 2 texture place. False with a line on stderr starting with `who`.
-    bool Make(int kind, const char *who, bool chartBias = false);
+    bool Make(int kind, const char *who);
     void Done();
 };
 

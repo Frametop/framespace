@@ -65,7 +65,7 @@ struct Score {
     }
 };
 
-bool Cards(const Gl &gl, meshgpu::Renderer &renderer, int ink, double height, bool bias, int width) {
+bool Cards(const Gl &gl, meshgpu::Renderer &renderer, int ink, double height, float bias, int width) {
     const int high = width / 2;
     Target target;
     if (!target.Make(gl, 2 * width, high, 2)) return false;
@@ -86,7 +86,7 @@ bool Cards(const Gl &gl, meshgpu::Renderer &renderer, int ink, double height, bo
     d.parts = {{0,6,0}};
     d.hi[0] = 30, d.lo[1] = -3;
     world::Material mat;
-    mat.m.flags = FT_MAT_UNLIT | FT_MAT_DOUBLE_SIDED;
+    mat.m.flags = FT_MAT_UNLIT | FT_MAT_DOUBLE_SIDED | FT_MAT_TEXT;
     for (auto &v : mat.m.base) v = 1;
     mat.base = renderer.Texture(Pattern(ink, bar));
     if (!mat.base || !d.mesh) return false;
@@ -114,8 +114,8 @@ bool Cards(const Gl &gl, meshgpu::Renderer &renderer, int ink, double height, bo
         if (!s.whites || !s.blacks || !s.count) return false;
         const double l = s.light/s.whites, b = s.dark/s.blacks;
         if (!(l > b)) return false;
-        std::printf("chart: eye %d ink %d projected %.3f bias %.1f modulation %.4f rms %.4f shimmer %.4f\n",
-                    e, ink, height * width/320, bias ? -.5 : 0., (l-b)/(l+b),
+        std::printf("chart: eye %d ink %d projected %.3f bias %.3f modulation %.4f rms %.4f shimmer %.4f\n",
+                    e, ink, height * width/320, bias, (l-b)/(l+b),
                     std::sqrt(s.reference/s.count), std::sqrt(s.change*8/(s.count*7)));
     }
     return glGetError() == GL_NO_ERROR;
@@ -182,11 +182,14 @@ int Chart() {
     const bool timing = timer.Open();
     std::printf("chart: 64-bit timing %s\n", timing ? "yes" : "no");
     bool ok = gl.all();
-    for (bool bias : {false, true}) {
+    for (float bias : {0.f, -.125f, -.25f, -.375f, -.5f}) {
         meshgpu::Renderer renderer;
         ok = ok && renderer.Init("chart", bias);
         for (int width : {320, 400}) for (int ink : {14, 20})
             ok = ok && Cards(gl, renderer, ink, ink == 14 ? 8.1 : 5.7, bias, width);
+        // Dicer's median lowercase height on the longer walk, and the same
+        // geometry under the higher cap.
+        for (int width : {320, 400}) ok = ok && Cards(gl, renderer, 20, 4., bias, width);
         if (ok && !bias) {
             std::printf("chart: NPOT mips %s, anisotropy %.1fx\n", renderer.anyMips() ? "yes" : "no", renderer.anisotropy());
             ok = Silhouette(gl, renderer, 2);

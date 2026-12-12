@@ -128,7 +128,7 @@ int Run(const Ask &ask) {
     maker.gbm = rendernode::Acquire("space");
     gputime::Timer gpu;
     const int order = std::min(std::max(ask.order, 0), 99);
-    int status = maker.gbm && gpuctx::Open("space", maker.gbm, maker.egl, gpuctx::kDestroyImage, &maker.dpy, &ctx) && renderer.Init("space") ? 0 : 1;
+    int status = maker.gbm && gpuctx::Open("space", maker.gbm, maker.egl, gpuctx::kDestroyImage, &maker.dpy, &ctx) && renderer.Init("space", ask.backend == "sheet" ? ask.quality.textBias() : 0.f) ? 0 : 1;
     if (!status && !gpu.Open()) trial.Lower("GPU timing unavailable");
     if (!status && !show->Make(maker, trial.cap, order)) status = 1;
     {

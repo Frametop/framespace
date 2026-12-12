@@ -32,12 +32,12 @@ func floats<T>(_ tuple: T) -> [Float] {
     private let fd: Int32
 
     /// Connects the SDK's Space to a new fake, as `app`.
-    init(app: String = "Test") {
+    init(app: String = "Test", capabilities: UInt16 = 0) {
         var fds: [Int32] = [0, 0]
         precondition(socketpair(AF_UNIX, Int32(SOCK_SEQPACKET.rawValue) | Int32(SOCK_CLOEXEC.rawValue), 0, &fds) == 0)
         fd = fds[0]
         // the welcome waits in the socket for fts_adopt, which reads it before returning
-        send(FT_EV_WELCOME, ft_ev_welcome(version: UInt32(FT_PROTO_VERSION)))
+        send(FT_EV_WELCOME, ft_ev_welcome(version: UInt32(FT_PROTO_VERSION)), capabilities: capabilities)
         precondition(Space.shared.adopt(fd: fds[1], app: app), "the SDK didn't take the welcome")
     }
 
@@ -46,8 +46,8 @@ func floats<T>(_ tuple: T) -> [Float] {
     /// Hangs up, as framespace does when it ends.
     func hangUp() { shutdown(fd, Int32(SHUT_RDWR)) }
 
-    func send<T>(_ type: ft_type, _ body: T) {
-        var head = ft_head(type: UInt16(type.rawValue), pad: 0, size: UInt32(MemoryLayout<T>.size))
+    func send<T>(_ type: ft_type, _ body: T, capabilities: UInt16 = 0) {
+        var head = ft_head(type: UInt16(type.rawValue), pad: capabilities, size: UInt32(MemoryLayout<T>.size))
         var body = body
         var packet = [UInt8](withUnsafeBytes(of: &head) { Array($0) })
         packet += withUnsafeBytes(of: &body) { Array($0) }

@@ -43,7 +43,7 @@ int Run(const space::Ask &ask, const std::string &out) {
     const int side = std::min(std::max(ask.quality.side ? ask.quality.side : 512, 64), 1024);
     canvas::Canvas canvas;
     meshgpu::Renderer renderer;
-    if (!canvas.Open(2 * side * canvas::kFine, side * canvas::kFine) || !renderer.Init("space")) return canvas.Close(), 1;
+    if (!canvas.Open(2 * side * canvas::kFine, side * canvas::kFine) || !renderer.Init("space", ask.quality.textBias())) return canvas.Close(), 1;
     int status = 0;
     {
         solids::Shapes shapes(renderer, ask.solids.empty() || ask.hands.empty() ? std::string() : ask.hands + "/solids");

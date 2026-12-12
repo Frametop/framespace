@@ -40,7 +40,7 @@ void main() {
 }
 )";
 
-// uPbr: metallic, roughness, normal scale, cut-off. uLook.yzw: cut out, opacity, see-through. uGlow: hover, press,
+// uPbr: metallic, roughness, normal scale, cut-off. uLook: text mip bias, cut out, opacity, see-through. uGlow: hover, press,
 // the light's reach; uSpot its middle (world::Draw).
 const char *kFragment = R"(
 #ifdef MAPS
@@ -78,10 +78,10 @@ void main() {
     // only what's inside its scene's bounds (world::Bounds)
     if (any(lessThan(vScene, uSceneLo)) || any(greaterThan(vScene, uSceneHi))) discard;
 #endif
-#ifdef CHART_BIAS
-    vec4 bt = texture2D(tBase, vUv, -0.5);
-#else
+#ifdef LIT
     vec4 bt = texture2D(tBase, vUv);
+#else
+    vec4 bt = texture2D(tBase, vUv, uLook.x);
 #endif
     vec4 base = uBase * vec4(lin(bt.rgb), bt.a);
     float alpha = uLook.w > 0.5 ? base.a * uLook.z : 1.0;   // what's solid is solid, whatever its picture's alpha
@@ -185,9 +185,8 @@ GLuint Link(const std::string &vertex, const std::string &fragment, const char *
 
 }  // namespace
 
-bool Program::Make(int kind, const char *who, bool chartBias) {
+bool Program::Make(int kind, const char *who) {
     std::string has;
-    if (chartBias) has += "#define CHART_BIAS\n";
     if (kind & kLit) has += "#define LIT\n";
     if (kind & kCut) has += "#define CUT\n";
     if (kind & kMaps) has += "#define MAPS\n";

@@ -37,7 +37,14 @@ class QualityTest(unittest.TestCase):
                 fields = line.split()
                 cards[int(fields[2]), int(fields[4]), float(fields[6]), float(fields[8])] = (
                     float(fields[10]), float(fields[12]), float(fields[14]))
-        self.assertEqual(len(cards), 16)
+        self.assertEqual(len(cards), 60)
+        for eye in [0, 1]:
+            for ink, height in [(14, 8.1), (20, 5.7), (20, 4.)]:
+                old = cards[eye, ink, height, 0.]
+                label = cards[eye, ink, height, -.125]
+                self.assertGreater(label[0], old[0] * 1.08)
+                self.assertLess(label[1], old[1])
+                self.assertLessEqual(label[2], old[2])
         for eye in [0, 1]:
             for ink, height in [(14, 8.1), (20, 5.7)]:
                 normal = cards[eye, ink, height, 0.]
