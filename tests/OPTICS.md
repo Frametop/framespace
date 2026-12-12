@@ -21,3 +21,16 @@ On 2026-12-12 an obstruction covered the lower right of both eyes facing forward
 | Uniform right | 609 | 0.9131 | 0.5071 | 0.1629 |
 
 The finer grid retained more contrast at all three frequencies in both eyes. A few pixels of uncertainty in locating the rim can affect the exact scores, especially at 90 cycles. Neither run sustained a moving scene. Each server drew one picture, and both pictures missed the initial submission deadline. The test therefore provides no evidence of sustained GPU headroom. It also cannot establish whether finer text stays readable through the lenses during head motion.
+
+## Comparing only the label filter
+
+Use `--text` with either capture or offline analysis. It records `plain` and `text` in fitted mode, changing only the material hint on the card. The client checks the server's FT_CAP_TEXT bit first. On 2026-12-12, facing 180° away from the desktop, both images were unobstructed. Both held 2048 × 1664 and 435 pixels per tangent. The isolated test server left hand occlusion to the running game server.
+
+| Filter and eye | Inner width (px) | 20 cycles | 54 cycles | 90 cycles |
+| --- | ---: | ---: | ---: | ---: |
+| Plain left | 606 | 0.9197 | 0.5385 | 0.2037 |
+| Plain right | 608 | 0.9245 | 0.5484 | 0.2136 |
+| Text left | 606 | 0.9348 | 0.6034 | 0.2811 |
+| Text right | 607 | 0.9387 | 0.6171 | 0.2991 |
+
+Compare within a run. A different session at the same cap can have a different sampling phase. Neither the absolute scores nor the relative gains are a measurement of a person's reading ability.
