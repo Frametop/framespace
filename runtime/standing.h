@@ -65,7 +65,8 @@ public:
         // across a screen edge doesn't keep changing overlays.
         const double slide = screenfit::Slide(p, h, draws, screens);
         if (slide > 0) screenfit::Bring(p, h, slide), plane = false;
-        const auto choice = Choose(p, h, draws, screens, grow_, most, fitted_ && tighten_ && grow_ < 0.8, shrink);
+        // Freeze the 2048 control aperture for the larger sampling grid.
+        const auto choice = Choose(p, h, draws, screens, grow_, std::min(most, 2048), fitted_ && tighten_ && grow_ < 0.8, shrink);
         if (shrink && fitted_) {
             const auto actual = Needed(choice.plan, h, draws);
             if (!plane || !actual.fits || !Within(actual.rect, choice.plan) ||
@@ -74,6 +75,10 @@ public:
             if (calm) ++recovered_;
         }
         px_ = choice.px, p = choice.plan, arm_ = choice.arm;
+        if (most > 2048) {
+            const double factor = std::min(h.sharp / choice.density(), double(most) / std::max(px_.w, px_.h));
+            px_ = {int(std::round(px_.w * factor)), int(std::round(px_.h * factor))};
+        }
         plan_ = p, stoodAt_ = seconds, roomySince_ = -1;
         if (!plane) from_ = sheetplan::Look(h).between - p.centre, at_ = p.centre, ++planes_;
         ++times_;

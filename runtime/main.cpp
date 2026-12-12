@@ -15,8 +15,8 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
-                 "       framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
+                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
+                 "       framespace --headless OUT.png [--quality baseline|fitted|uniform] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
     bool snapshot = false;
     std::string headlessOut;
     int i = 1;
-    if (argc >= 3 && !std::strcmp(argv[1], "--headless")) headlessOut = argv[2], i = 3, live.side = 512;
+    if (argc >= 3 && !std::strcmp(argv[1], "--headless")) headlessOut = argv[2], i = 3;
     if (argc >= 4 && !std::strcmp(argv[1], "--snapshot")) snapshot = true, picture.out = argv[2], picture.model = argv[3], i = 4;
     for (; i < argc; ++i) {
         const std::string opt = argv[i];
@@ -55,8 +55,15 @@ int main(int argc, char **argv) {
             (opt == "--socket" ? live.own : opt == "--apps" ? live.apps : opt == "--trace" ? live.trace : opt == "--hands-from" ? live.handsFrom : live.backend) = val;
             continue;
         }
+        if (!snapshot && opt == "--quality") {
+            if (!live.quality.Parse(val)) return Usage();
+            continue;
+        }
         if (!spacecmd::Number(val, n)) return Usage();
-        if (!snapshot && (opt == "--side" || (opt == "--size" && !headlessOut.empty()))) live.side = int(n);
+        if (!snapshot && (opt == "--side" || (opt == "--size" && !headlessOut.empty()))) {
+            if (n < 1 || n > 65536 || n != int(n)) return Usage();
+            live.quality.side = int(n);
+        }
         else if (!snapshot && opt == "--order" && headlessOut.empty()) live.order = int(n);
         else if (opt == "--bench" && !headlessOut.empty()) live.bench = int(n);
         else if (!snapshot && opt == "--idle" && n >= 0) live.idle = n;

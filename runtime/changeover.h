@@ -34,12 +34,30 @@ public:
     int Next(int f) {
         // SteamVR gives no release fence. Use the least recently drawn free
         // buffer, including the spare three between changes of plane.
+        if (face_[f].drawing >= 0) return -1;
         int pick = -1;
         for (int i = 0; i < kBuffers; ++i)
-            if (!face_[0].has(i) && !face_[1].has(i) && (pick < 0 || used_[i] < used_[pick])) pick = i;
+            if (!retired_.has(i) && !face_[0].has(i) && !face_[1].has(i) && (pick < 0 || used_[i] < used_[pick])) pick = i;
+        if (pick < 0) return -1;
         used_[pick] = ++sequence_;
         return face_[f].drawing = pick;
     }
+    // Reserve first, before either face is drawn. A cleared spare may still
+    // be in use by the compositor. It stays out of the free list for kTaken.
+    bool Reserve(bool pair, double now) {
+        if (drawing()) return false;
+        if (now >= releaseAt_) retired_ = Face();
+        if ((pair && retired_.any()) || Next(seen_) < 0) return false;
+        if (pair && Next(other()) < 0) return face_[seen_].drawing = -1, false;
+        return true;
+    }
+    void AbortSpare(double clearedAt) {
+        retired_ = face_[other()];
+        releaseAt_ = clearedAt + kTaken;
+        Hidden();
+    }
+    double releaseAt() const { return releaseAt_; }
+
     // A face's picture is finished, and goes up.
     void Up(int f, double now) {
         Face &face = face_[f];
@@ -63,7 +81,8 @@ public:
     void Hidden() { face_[other()] = Face(), leaving_ = false; }
 
 private:
-    Face face_[2];
+    Face face_[2], retired_;
+    double releaseAt_ = 0;
     unsigned long long used_[kBuffers] = {}, sequence_ = 0;
     int seen_ = 0;
     bool leaving_ = false;   // the other face is the one that was seen till now

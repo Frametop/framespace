@@ -26,6 +26,9 @@ public:
     }
     // Seconds from NOW to the photons of a picture begun now.
     double Photons(double now) const { return known_ ? handtiming::Photons(Then(now), Takes()) : 0; }
+    double Deadline(double now) const {
+        return known_ ? now + handtiming::NextVsync(Then(now), Takes()) - handtiming::kComposeS : 0;
+    }
     void Began(double now) { drawnAt_ = now, drawn_ = known_ ? Refresh(now) : 0; }
     // A picture's up, this long after it was begun.
     void Up(double took) { ready_.Add(took); }

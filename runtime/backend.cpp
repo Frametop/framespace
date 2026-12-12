@@ -123,9 +123,16 @@ std::vector<screenfit::Screen> Screens() {
 
 class SheetBackend : public Backend {
 public:
+    explicit SheetBackend(quality::Session &trial) : trial_(trial), standing_(trial.mode != quality::Mode::Baseline) {}
     bool Make(const vroutput::Maker &maker, int side, int order) override {
-        side_ = side;
-        if (!sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, side, kSamples)) return false;
+        auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
+        if (side > 2048) {
+            if (!sheet_.Admit(side, kSamples) || !make() || !sheet_.Verified(side, kSamples)) {
+                sheet_.Free(maker);
+                trial_.Lower("large pool unavailable");
+                if (!make()) return false;
+            }
+        } else if (!make()) return false;
         std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
         for (const vr::VROverlayHandle_t o : {sheet_.handle(0), sheet_.handle(1)}) {
             // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
@@ -153,11 +160,30 @@ public:
     }
 
     bool Draw(const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
-        if (!sheet_.changing() && !standing_.Stand(p.head, p.draws, side_, p.seconds, screens_)) return Hide(), false;
+        if (!sheet_.changing()) {
+            trial_.pending = false;
+            if (!standing_.Stand(p.head, p.draws, trial_.cap, p.seconds, screens_)) return Hide(), false;
+            trial_.wake = standing_.wake();
+            trial_.arm = standing_.arm(), trial_.recovered = standing_.recoveries();
+        }
+        const auto &plan = standing_.plan();
+        trial_.density = standing_.px().w * (sheetplan::Look(p.head).between - plan.centre).dot(plan.out) / plan.width;
         const twosheets::Place to{GlassOf(standing_.plan()), standing_.px().w, standing_.px().h};
         const twosheets::Place *still = sheet_.Still(to);
-        if (!One(to, p, r)) return Hide(), false;
-        if (still) One(*still, p, r);
+        meshgpu::Eye next[2], old[2];
+        if (!Through(p.head, to.at, {to.w, to.h}, next)) return Hide(), false;
+        if (still && !Through(p.head, still->at, {still->w, still->h}, old)) {
+            // The old plane is now behind both eyes.
+            sheet_.Hide();
+            still = nullptr;
+        }
+        if (!sheet_.Reserve(to)) {
+            trial_.wake = std::max(p.seconds + .001, sheet_.retry());
+            return false;
+        }
+        trial_.Begin(still || sheet_.changing());
+        One(to, next, p, r);
+        if (still) One(*still, old, p, r);
         // Leave the multisample target before fencing its resolved image.
         // End the timer in this same batch, before the fence flushes it.
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -165,8 +191,16 @@ public:
         sheet_.Submit(maker);
         return true;
     }
-    vroutput::Result Show(const vroutput::Maker &maker) override { return sheet_.Show(maker); }
-    void Hide() override { sheet_.Hide(); }
+    vroutput::Result Show(const vroutput::Maker &maker) override {
+        const auto result = sheet_.Show(maker);
+        if (sheet_.retry() > lastRetry_) {
+            lastRetry_ = sheet_.retry();
+            trial_.Lower("spare overlay rejected");
+            trial_.wake = lastRetry_;
+        }
+        return result;
+    }
+    void Hide() override { trial_.wake = std::numeric_limits<double>::infinity(); sheet_.Hide(); }
     sheetplan::Pixels size() const override { return standing_.px(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
@@ -177,25 +211,22 @@ public:
     const sheetplan::Plan *plan() const override { return standing_.plan().any ? &standing_.plan() : nullptr; }
 
 private:
-    // A picture for a place. False when nothing's seen through it from here.
-    bool One(const twosheets::Place &at, const Picture &p, const meshgpu::Renderer &r) {
-        meshgpu::Eye eyes[2];
-        if (!Through(p.head, at.at, {at.w, at.h}, eyes)) return false;
+    void One(const twosheets::Place &at, const meshgpu::Eye eyes[2], const Picture &p, const meshgpu::Renderer &r) {
         float light[3];
         Light(light);
         sheet_.Next(at);
-        p.gpu.Begin();   // the second view continues the same query
+        p.gpu.Begin(trial_.last);   // the second view continues the same query
         r.Draw(p.draws, eyes, 2, light);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
-        return true;
     }
 
+    double lastRetry_ = 0;
+    quality::Session &trial_;
     twosheets::Sheet sheet_;
     standing::Standing standing_;
     std::vector<screenfit::Screen> screens_;
     double checkAt_ = 0;
-    int side_ = 0;
     PFNGLDISCARDFRAMEBUFFEREXTPROC discard_ = reinterpret_cast<PFNGLDISCARDFRAMEBUFFEREXTPROC>(eglGetProcAddress("glDiscardFramebufferEXT"));
 };
 
@@ -289,8 +320,8 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Backend> Make(const std::string &name) {
-    if (name == "sheet") return std::make_unique<SheetBackend>();
+std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial) {
+    if (name == "sheet") return std::make_unique<SheetBackend>(trial);
     if (name == "projection") return std::make_unique<ProjectionBackend>();
     return nullptr;
 }

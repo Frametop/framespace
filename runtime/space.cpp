@@ -106,7 +106,8 @@ int Run(const Ask &ask) {
     signal(SIGINT, Stop);
     signal(SIGTERM, Stop);
     setvbuf(stdout, nullptr, _IOLBF, 0);
-    auto show = backend::Make(ask.backend);
+    quality::Session trial(ask.quality, ask.backend == "sheet");
+    auto show = backend::Make(ask.backend, trial);
     if (!show) return std::fprintf(stderr, "space: no backend called %s (sheet or projection)\n", ask.backend.c_str()), 2;
     handsin::From handsFrom = handsin::From::Auto;
     if (!handsin::ParseFrom(ask.handsFrom, handsFrom)) return std::fprintf(stderr, "space: hands from auto, feed or steamvr, not %s\n", ask.handsFrom.c_str()), 2;
@@ -125,16 +126,16 @@ int Run(const Ask &ask) {
     EGLContext ctx = EGL_NO_CONTEXT;
     maker.who = "space", maker.egl = gpuctx::Load(), maker.modifiers = vroutput::Modifiers();
     maker.gbm = rendernode::Acquire("space");
-    const int side = std::min(std::max(ask.side, 256), 2048), order = std::min(std::max(ask.order, 0), 99);
-    int status = maker.gbm && gpuctx::Open("space", maker.gbm, maker.egl, gpuctx::kDestroyImage, &maker.dpy, &ctx) && renderer.Init("space") &&
-                         show->Make(maker, side, order)
-                     ? 0
-                     : 1;
+    gputime::Timer gpu;
+    const int order = std::min(std::max(ask.order, 0), 99);
+    int status = maker.gbm && gpuctx::Open("space", maker.gbm, maker.egl, gpuctx::kDestroyImage, &maker.dpy, &ctx) && renderer.Init("space") ? 0 : 1;
+    if (!status && !gpu.Open()) trial.Lower("GPU timing unavailable");
+    if (!status && !show->Make(maker, trial.cap, order)) status = 1;
     {
         apps::Listener listener(world);
         if (status == 0 && !listener.Open(ask.apps)) status = 1;
         if (status == 0) {
-            std::printf("framespace: the shared space, %dx%d an eye, %s; commands on @%s, apps on @%s\n", side, side, ask.backend.c_str(), ask.own.c_str(),
+            std::printf("framespace: the shared space, %dx%d an eye, %s; commands on @%s, apps on @%s\n", trial.cap, trial.cap, ask.backend.c_str(), ask.own.c_str(),
                         ask.apps.c_str());
         }
         backend::Head head;
@@ -144,8 +145,7 @@ int Run(const Ask &ask) {
         uint32_t wide = 0, tall = 0;
         if (status == 0) vr::VRSystem()->GetRecommendedRenderTargetSize(&wide, &tall);
         if (wide && head.raw[0][1] > head.raw[0][0]) head.sharp = kSharper * wide / (head.raw[0][1] - head.raw[0][0]);
-        gputime::Timer gpu;
-        if (status == 0) gpu.Open(), std::printf("SteamVR draws %ux%u an eye; sharp at %.0f pixels a tangent\n", wide, tall, head.sharp);
+        if (status == 0) std::printf("%s\n", trial.Status().c_str()), std::printf("SteamVR draws %ux%u an eye; sharp at %.0f pixels a tangent\n", wide, tall, head.sharp);
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
         int64_t lastStatus = start, tickedAt = start;
@@ -220,16 +220,17 @@ int Run(const Ask &ask) {
             const auto put = [&] {
                 const auto result = show->Show(maker);
                 if (result == vroutput::Result::Failed) {
-                    std::fprintf(stderr, "space: GPU fence failed. Closing without publishing. Relaunch the app.\n");
+                    std::fprintf(stderr, "space: GPU fence or overlay submission failed. Relaunch with --quality baseline.\n");
                     status = 1;
                 }
                 if (result != vroutput::Result::Passed) return;
                 const double at = double(MonoNs()) / 1e9;
+                trial.Presented(at);
                 pace.Up(at - beganAt), trace.Up(at, show->face(), show->changing());
             };
             put();
             if (status) break;
-            gpu.Tick();
+            gpu.Tick(trial);
             display.Look(pace);
             if (valid && trace.on()) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
@@ -239,11 +240,13 @@ int Run(const Ask &ask) {
             }
             const bool screensChanged = valid && !show->drawing() && !show->changing() && show->ScreensChanged(double(now) / 1e9);
             if (screensChanged) drawnVersion = ~0ull;
-            const bool moved = world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
-            if (valid && !show->drawing() && moved && pace.Due(double(MonoNs()) / 1e9, gpu.usual() <= kCheapMs ? 1 : 2)) {
+            const bool refit = !show->changing() && trial.Due(double(now) / 1e9);
+            const bool moved = refit || world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
+            if (valid && !show->drawing() && moved && pace.Due(double(MonoNs()) / 1e9, gpu.usual() > 0 && gpu.usual() <= kCheapMs ? 1 : 2)) {
                 // for where the head will be when it's seen
                 beganAt = double(MonoNs()) / 1e9;
                 const double till = pace.Photons(beganAt);
+                trial.deadline = pace.Deadline(beganAt);
                 pace.Began(beganAt);
                 vr::TrackedDevicePose_t then;
                 vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, float(till), &then, 1);
@@ -276,7 +279,8 @@ int Run(const Ask &ask) {
                 std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands", listener.count(), world.Scenes().size(),
                               show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
                 line = text;
-                if (ask.status > 0) std::printf("%s\n", text);
+                if (ask.backend == "sheet") line += "; " + trial.Status();
+                if (ask.status > 0) std::printf("%s\n", line.c_str());
                 draws = 0, lastStatus = now, cpu0 = cpu1;
             }
             // with nothing to show there is nothing to keep up with; a picture goes up as soon as it's drawn

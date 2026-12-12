@@ -8,8 +8,8 @@
 
 namespace bench {
 
-// With the GPU's context current. `side`: an eye's picture, pixels at most each way. One line on
+// With the GPU's context current. `request`: an eye's picture, pixels at most each way. One line on
 // stdout; false with one on stderr when it can't.
-bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, int side, int pictures);
+bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, quality::Request request, int pictures);
 
 }  // namespace bench

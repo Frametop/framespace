@@ -78,6 +78,21 @@ int main() {
     check("the outgoing overlay keeps both buffers through the overlap",
           c.TakesOver(3.06) && c.face(c.other()).has(previous) && c.face(c.other()).has(pending));
     check("the next draw leaves both alone", !c.face(c.other()).has(c.Next(c.seen())));
+    changeover::Changeover trial;
+    trial.Reserve(false, 0);
+    trial.Up(0, 0);
+    for (int i = 1; i <= 12; ++i) {
+        check("reserve both before drawing", trial.Reserve(true, i));
+        const int aborted = trial.face(trial.other()).drawing;
+        check("don't reserve a live slot twice", trial.Next(trial.other()) < 0);
+        trial.Up(trial.seen(), i);
+        const int front = trial.face(trial.seen()).shown;
+        trial.AbortSpare(i);
+        check("retain accepted front and cancel takeover", !trial.TakesOver(i + .02) && trial.face(trial.seen()).shown == front);
+        check("delay retries", !trial.Reserve(true, i + .03) && !trial.drawing());
+        check("front can refresh without the rejected slot", trial.Reserve(false, i + .03) && trial.face(trial.seen()).drawing != aborted);
+        trial.Up(trial.seen(), i + .03);
+    }
     std::printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }

@@ -73,6 +73,9 @@ int main() {
     std::vector<world::Draw> wide{make(0,1.6,-1,4,3,0,0)};
     assert(trial.Stand(h, wide, 2560, 0));
     const auto first = trial.plan();
+    standing::Standing control(true);
+    assert(control.Stand(h, wide, 2048, 0));
+    assert(control.plan().width == first.width && control.plan().height == first.height);
     assert(trial.px().w == 2560 && trial.Stand(h, wide, 2048, 1));
     assert(trial.px().w == 2048 && first.width == trial.plan().width);
     assert((first.centre - trial.plan().centre).norm() == 0);

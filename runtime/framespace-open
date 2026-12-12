@@ -47,7 +47,7 @@ case ${2:-open} in
     if [[ -f $trace ]]; then mv "$trace" "$trace.before"; fi
     read -ra extra <<< "${FRAMESPACE_ARGS:-}"
     export FRAMESPACE_INSTANCE=$suffix
-    exec "$space" --order 23 --side 2048 --status 5 --trace "$trace" "${extra[@]}" \
+    exec "$space" --order 23 --quality baseline --status 5 --trace "$trace" "${extra[@]}" \
         --socket "framespace$suffix" --apps "$socket" --idle 10 ;;
   serve)
     # systemd arbitrates simultaneous starts. Only the winning unit rotates

@@ -23,7 +23,6 @@ namespace headless {
 
 namespace {
 
-constexpr int kBenchSide = 2048;   // the live picture's, as ../samples/run.sh opens it
 constexpr auto kDrawEvery = std::chrono::milliseconds(50);
 
 volatile sig_atomic_t g_stop = 0;
@@ -41,7 +40,7 @@ int Run(const space::Ask &ask, const std::string &out) {
     signal(SIGINT, Stop);
     signal(SIGTERM, Stop);
     setvbuf(stdout, nullptr, _IOLBF, 0);
-    const int side = std::min(std::max(ask.side, 64), 1024);
+    const int side = std::min(std::max(ask.quality.side ? ask.quality.side : 512, 64), 1024);
     canvas::Canvas canvas;
     meshgpu::Renderer renderer;
     if (!canvas.Open(2 * side * canvas::kFine, side * canvas::kFine) || !renderer.Init("space")) return canvas.Close(), 1;
@@ -124,7 +123,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         if (status == 0 && ask.bench > 0) {
             std::vector<world::Draw> draws = world.Draws();
             in.AddDraws(draws);
-            if (!bench::Run(renderer, head, draws, kBenchSide, ask.bench)) status = 1;
+            if (!bench::Run(renderer, head, draws, ask.quality, ask.bench)) status = 1;
         }
         in.Free();
         world.Clear();

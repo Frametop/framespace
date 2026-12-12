@@ -1,0 +1,41 @@
+"""Exercise mode selection at the actual executable and launcher boundaries."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import test_space_apps as apps
+
+
+class QualityTest(unittest.TestCase):
+    def test_benchmark_cap_is_independent_of_canvas(self):
+        apps.built()
+        with tempfile.TemporaryDirectory() as tmp:
+            picture = Path(tmp) / 'picture.png'
+            for args, canvas, cap, fitted in [
+                (['--quality', 'uniform'], 512, 2560, 1920),
+                (['--size', '1536', '--quality', 'uniform'], 1024, 1536, 1280),
+                (['--quality', 'baseline', '--quality', 'uniform', '--side', '640'], 640, 640, 640),
+            ]:
+                with self.subTest(args=args):
+                    cmd = [apps.SPACE, '--headless', picture, '--demo', '--seconds', '.2', '--bench', '3',
+                           '--socket', f'qcmd-{os.getpid()}', '--apps', f'qapp-{os.getpid()}', *args]
+                    out = subprocess.check_output(cmd, text=True, timeout=15)
+                    self.assertIn(f'headless, {canvas}x{canvas} an eye', out)
+                    self.assertIn(f'quality uniform cap {cap} ', out)
+                    self.assertIn('3 valid', out)
+                    self.assertIn(f'bench: {fitted}x', out)
+
+    def test_launcher_does_not_cap_uniform(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / 'server'
+            stub.write_text('#!/bin/bash\necho "$@"\n')
+            stub.chmod(0o755)
+            env = dict(os.environ, FRAMESPACE_SERVER=str(stub), FRAMESPACE_ARGS='--quality uniform')
+            args = subprocess.check_output([apps.REPO / 'runtime/framespace-open', 'Demo', 'server'],
+                                           env=env, text=True).split()
+            self.assertEqual([args[i+1] for i, a in enumerate(args) if a == '--quality'], ['baseline', 'uniform'])
+            self.assertNotIn('--side', args)
+            # The private server creates only an empty trace directory for this stub.
+            Path(args[args.index('--trace') + 1]).parent.rmdir()

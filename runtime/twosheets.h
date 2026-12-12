@@ -23,6 +23,8 @@ public:
     // Overlays `key` and `key`.spare called `name`, each eye's picture `side` pixels square at
     // most, sorted at `order` among the overlays, with smooth edges where the GPU can. False with
     // a line on stderr when they can't be made.
+    static bool Admit(int side, int samples);
+    bool Verified(int side, int samples);
     bool Make(const vroutput::Maker &maker, const char *key, const char *name, int order, int side, int samples);
     void Free(const vroutput::Maker &maker);
 
@@ -32,7 +34,9 @@ public:
     // The buffer to draw a picture for a place in, bound: the place it's to be at, or Still's.
     // Each eye's picture goes in the buffer's first rows, the left's in its first columns and the
     // right's straight after.
+    bool Reserve(const Place &at);
     void Next(const Place &at);
+    double retry() const { return turn_.releaseAt(); }
     // One fence covers all views of the same pose in this GL context.
     void Submit(const vroutput::Maker &maker);
     // Pictures the GPU has finished go up, and a change of places goes on. Passed when one did. Call
@@ -58,6 +62,7 @@ private:
     sheet::Buffers out_;
     Place place_[2];   // each face's
     changeover::Changeover turn_;
+    bool failed_ = false, retried_ = false;
     int last_ = -1;   // the last buffer drawn in this submission
     double upAt_[2] = {}, changeAt_ = 0, longest_ = 0;   // seconds
 };

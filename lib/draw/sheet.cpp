@@ -97,30 +97,40 @@ void Overlay::Free() {
     *this = Overlay();
 }
 
-void Overlay::Stand(const mirror::Glass &at) {
+bool Overlay::Stand(const mirror::Glass &at) {
     vr::HmdMatrix34_t pose;
     mirror::Pose(at, pose.m);
-    vr::VROverlay()->SetOverlayWidthInMeters(overlay_, float(at.width));
-    vr::VROverlay()->SetOverlayTransformAbsolute(overlay_, vr::TrackingUniverseStanding, &pose);
+    if (vr::VROverlay()->SetOverlayWidthInMeters(overlay_, float(at.width)) ||
+        vr::VROverlay()->SetOverlayTransformAbsolute(overlay_, vr::TrackingUniverseStanding, &pose))
+        return told_ = View{0, 0}, false;
     told_.at = at, told_.stands = true;
+    return true;
 }
 
-void Overlay::Tell(vroutput::Buffer &buffer, const View &view) {
+bool Overlay::Tell(vroutput::Buffer &buffer, const View &view) {
     if (view.u != told_.u || view.v != told_.v) {
         const vr::VRTextureBounds_t bounds = {0, 0, view.u, view.v};
-        vr::VROverlay()->SetOverlayTextureBounds(overlay_, &bounds);
+        if (vr::VROverlay()->SetOverlayTextureBounds(overlay_, &bounds)) return told_ = View{0, 0}, false;
         told_.u = view.u, told_.v = view.v;
     }
-    if (view.stands && !(told_.stands && Same(told_.at, view.at))) Stand(view.at);
+    if (view.stands && !(told_.stands && Same(told_.at, view.at)) && !Stand(view.at)) return false;
     vr::Texture_t tex = {&buffer.handle, vr::TextureType_SharedTextureHandle, vr::ColorSpace_Gamma};
-    vr::VROverlay()->SetOverlayTexture(overlay_, &tex);
+    if (vr::VROverlay()->SetOverlayTexture(overlay_, &tex)) return told_ = View{0, 0}, false;
+    return true;
 }
 
-void Overlay::Show(bool on) {
-    if (on == shown_) return;
-    if (on) vr::VROverlay()->ShowOverlay(overlay_);
-    else vr::VROverlay()->HideOverlay(overlay_);
+bool Overlay::Show(bool on) {
+    if (on == shown_) return true;
+    if (on ? vr::VROverlay()->ShowOverlay(overlay_) : vr::VROverlay()->HideOverlay(overlay_)) return false;
     shown_ = on;
+    return true;
+}
+
+bool Overlay::Clear() {
+    told_ = View{0, 0};
+    if (vr::VROverlay()->HideOverlay(overlay_)) return false;
+    shown_ = false;
+    return !vr::VROverlay()->ClearOverlayTexture(overlay_);
 }
 
 bool Sheet::Make(const vroutput::Maker &maker, const char *key, const char *name, int order, int w, int h) {
@@ -147,9 +157,8 @@ vroutput::Result Sheet::Show(const vroutput::Maker &maker) {
     if (drawing_ < 0) return vroutput::Result::Pending;
     const auto result = vroutput::Check(maker, out_[drawing_]);
     if (result != vroutput::Result::Passed) return result;
-    overlay_.Tell(out_[drawing_], view_[drawing_]);
+    if (!overlay_.Tell(out_[drawing_], view_[drawing_]) || !overlay_.Show(true)) return vroutput::Result::Failed;
     before_ = shown_, shown_ = drawing_, drawing_ = -1;
-    overlay_.Show(true);
     return vroutput::Result::Passed;
 }
 

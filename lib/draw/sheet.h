@@ -48,9 +48,10 @@ class Overlay {
 public:
     bool Make(const vroutput::Maker &maker, const char *key, const char *name, int order);
     void Free();
-    void Stand(const mirror::Glass &at);
-    void Tell(vroutput::Buffer &buffer, const View &view);   // shows a buffer; SteamVR is told no more than has changed
-    void Show(bool on);
+    bool Stand(const mirror::Glass &at);
+    bool Tell(vroutput::Buffer &buffer, const View &view);   // shows a buffer; SteamVR is told no more than has changed
+    bool Show(bool on);
+    bool Clear();
     bool shown() const { return shown_; }
     vr::VROverlayHandle_t handle() const { return overlay_; }
 

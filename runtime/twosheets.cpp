@@ -1,6 +1,10 @@
 // The sheet the shared space is shown on (twosheets.h).
 #include "twosheets.h"
 
+#include <gbm.h>
+#include <unistd.h>
+#include <cstdio>
+#include <fstream>
 #include <algorithm>
 #include <chrono>
 #include <string>
@@ -19,6 +23,50 @@ bool Same(const Place &a, const Place &b) {
     auto same = [](const mirror::Vec &p, const mirror::Vec &q) { return p.x == q.x && p.y == q.y && p.z == q.z; };
     return a.w == b.w && a.h == b.h && same(a.at.centre, b.at.centre) && same(a.at.right, b.at.right) && same(a.at.up, b.at.up) &&
            a.at.width == b.at.width && a.at.height == b.at.height;
+}
+
+// The trial must fit alongside the compositor and apps. The target allowance
+// includes one shared multisample depth buffer and extra space for driver metadata.
+bool Sheet::Admit(int side, int samples) {
+    GLint tex = 0, rb = 0, view[2]{};
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &tex);
+    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &rb);
+    glGetIntegerv(GL_MAX_VIEWPORT_DIMS, view);
+    if (std::min({tex, rb, view[0]}) < side * 2 || view[1] < side) return false;
+    std::ifstream mem("/proc/meminfo");
+    std::string key, unit;
+    uint64_t kb = 0;
+    while (mem >> key >> kb >> unit) {
+        if (key == "MemAvailable:") return kb >= 1024 * 1024 &&
+            8ULL * side * side * (changeover::kBuffers + samples) <= (480ULL << 20);
+    }
+    return false;
+}
+
+bool Sheet::Verified(int side, int samples) {
+    if (!smooth()) return false;
+    uint64_t bytes = 8ULL * side * side * samples;
+    for (int i = 0; i < changeover::kBuffers; ++i) {
+        auto &image = out_[i];
+        glBindFramebuffer(GL_FRAMEBUFFER, image.fbo);
+        GLint actual = 0;
+        glGetIntegerv(GL_SAMPLES, &actual);
+        if (actual != samples || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+        const int planes = gbm_bo_get_plane_count(image.bo);
+        if (planes < 1 || planes > 4) return false;
+        for (int j = 0; j < planes; ++j) {
+            const int fd = gbm_bo_get_fd_for_plane(image.bo, j);
+            if (fd < 0) return false;
+            const auto size = lseek(fd, 0, SEEK_END);
+            close(fd);
+            if (size <= 0) return false;
+            // Counting a shared backing once per plane is conservative.
+            bytes += uint64_t(size);
+        }
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    std::printf("space: stereo targets %.1f MiB, %dx samples\n", double(bytes) / (1 << 20), samples);
+    return bytes <= (480ULL << 20) && glGetError() == GL_NO_ERROR;
 }
 
 bool Sheet::Make(const vroutput::Maker &maker, const char *key, const char *name, int order, int side, int samples) {
@@ -44,10 +92,14 @@ const Place *Sheet::Still(const Place &to) const {
     return visible() && !Same(seen, to) ? &seen : nullptr;
 }
 
+bool Sheet::Reserve(const Place &at) {
+    return turn_.Reserve(Still(at) != nullptr, Now());
+}
+
 void Sheet::Next(const Place &at) {
     const int face = Still(at) ? turn_.other() : turn_.seen();
     place_[face] = at;
-    last_ = turn_.Next(face);
+    last_ = turn_.face(face).drawing;
     glBindFramebuffer(GL_FRAMEBUFFER, out_[last_].fbo);
 }
 
@@ -57,7 +109,7 @@ void Sheet::Submit(const vroutput::Maker &maker) {
 
 vroutput::Result Sheet::Show(const vroutput::Maker &maker) {
     const double now = Now();
-    if (turn_.Goes(now)) overlay_[turn_.other()].Show(false);
+    if (failed_ || (turn_.Goes(now) && !overlay_[turn_.other()].Show(false))) return vroutput::Result::Failed;
     // During a handoff, publish the two pictures together, after the last
     // draw completes. The first may have finished a compositor frame earlier.
     if (turn_.drawing()) {
@@ -65,24 +117,33 @@ vroutput::Result Sheet::Show(const vroutput::Maker &maker) {
         if (result != vroutput::Result::Passed) return result;
     }
     bool up = false;
-    for (int f = 0; f < 2; ++f) {
+    for (int f : {turn_.seen(), turn_.other()}) {
         const changeover::Face &face = turn_.face(f);
         if (face.drawing < 0) continue;
         const bool first = face.shown < 0;
-        overlay_[f].Tell(out_[face.drawing], ViewOf(place_[f]));
+        if (!overlay_[f].Tell(out_[face.drawing], ViewOf(place_[f])) ||
+            (f != turn_.seen() && first && vr::VROverlay()->SetOverlayWidthInMeters(overlay_[f].handle(), kUnseen)) ||
+            !overlay_[f].Show(true)) {
+            if (f == turn_.seen() || !overlay_[f].Clear() || retried_) return vroutput::Result::Failed;
+            turn_.AbortSpare(Now());
+            retried_ = true;
+            std::fprintf(stderr, "space: spare overlay rejected. Holding the current face until retry.\n");
+            break;
+        }
         turn_.Up(f, now);
         if (f != turn_.seen() && first) changeAt_ = now;
-        if (f != turn_.seen() && first) vr::VROverlay()->SetOverlayWidthInMeters(overlay_[f].handle(), kUnseen);
-        overlay_[f].Show(true);
         if (f == turn_.seen() && turn_.changing()) longest_ = std::max(longest_, now - std::max(upAt_[f], changeAt_));
         upAt_[f] = now, up = true;
     }
-    if (turn_.TakesOver(now)) overlay_[turn_.seen()].Stand(place_[turn_.seen()].at);
+    if (turn_.TakesOver(now)) {
+        if (!overlay_[turn_.seen()].Stand(place_[turn_.seen()].at)) return vroutput::Result::Failed;
+        retried_ = false;
+    }
     return up ? vroutput::Result::Passed : vroutput::Result::Pending;
 }
 
 void Sheet::Hide() {
-    for (sheet::Overlay &o : overlay_) o.Show(false);
+    for (sheet::Overlay &o : overlay_) if (!o.Show(false)) failed_ = true;
     turn_.Hidden();
 }
 
