@@ -33,7 +33,7 @@ Shape ShapeOf(const world::MeshData &m);
 // then has it in a file until the mesh is gone.
 class Shapes : public world::Gpu {
 public:
-    // `dir`: where the files go; made, and cleared of what's there. Empty: none are kept.
+    // `dir`: where the files go, locked for the sole publisher. Empty: none are kept.
     Shapes(world::Gpu &gpu, const std::string &dir);
     ~Shapes() override;
 
@@ -43,6 +43,7 @@ public:
     void FreeMesh(uint32_t handle) override;
     void FreeTexture(uint32_t handle) override { gpu_.FreeTexture(handle); }
 
+    bool publishing() const { return owner_ >= 0; }
     uint64_t session() const { return session_; }
     // Where a part of a mesh is in its file, writing that first if it's yet to be. False when it can't be had.
     bool Part(uint32_t mesh, const ft_part &part, Run *run);
@@ -56,6 +57,7 @@ private:
 
     world::Gpu &gpu_;
     std::string dir_;
+    int owner_ = -1;
     uint64_t session_ = 0;
     std::map<uint32_t, Kept> kept_;
 };

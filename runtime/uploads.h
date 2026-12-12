@@ -60,8 +60,9 @@ public:
         width_ = int(t.width);
         height_ = int(t.height);
         row_ = 0;
-        source_ = std::move(source);
-        return handle_ = gpu.Begin(width_, height_);
+        handle_ = gpu.Begin(width_, height_);
+        if (handle_) source_ = std::move(source);
+        return handle_;
     }
     bool pending() const { return bool(source_); }
     bool Step(UploadBudget &budget) {

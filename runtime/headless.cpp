@@ -89,7 +89,7 @@ int Run(const space::Ask &ask, const std::string &out) {
             tickedAt = now;
             listener.Flush();
             teller.See(hands.hands(), MonoNs());
-            if (teller.Due(MonoNs())) {
+            if (shapes.publishing() && teller.Due(MonoNs())) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
                 teller.Tell(shapes.session(), solids::Around(teller.hands(), draws, head, shapes), nullptr, MonoNs());
@@ -118,7 +118,7 @@ int Run(const space::Ask &ask, const std::string &out) {
                 drawn = world.version(), drawnInput = in.version(), drawnAt = now, ++pictures;
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
-            std::this_thread::sleep_until(now + std::chrono::milliseconds(5));
+            std::this_thread::sleep_until(now + std::chrono::milliseconds(listener.uploading() ? 1 : 5));
         }
         if (status == 0 && ask.bench > 0) {
             std::vector<world::Draw> draws = world.Draws();

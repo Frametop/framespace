@@ -11,6 +11,16 @@ namespace meshgpu {
 
 namespace {
 
+// The renderer and each client's uploads share a GL context. Keep a
+// prior draw's errors out of another client's upload result.
+void BeforeUpload() {
+    for (int i = 0; i < 16; ++i) {
+        const GLenum error = glGetError();
+        if (error == GL_NO_ERROR) break;
+        std::fprintf(stderr, "space: GL error 0x%x before texture upload\n", error);
+    }
+}
+
 GLuint Pixel(const uint8_t rgba[4]) {
     GLuint t;
     glGenTextures(1, &t);
@@ -84,6 +94,7 @@ uint32_t Renderer::Texture(const world::TextureData &t) {
 }
 
 uint32_t Renderer::Begin(int width, int height) {
+    BeforeUpload();
     GLuint id = 0;
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_2D, id);
@@ -97,6 +108,7 @@ uint32_t Renderer::Begin(int width, int height) {
 }
 
 bool Renderer::Rows(uint32_t handle, int width, int y, int count, const uint8_t *pixels) {
+    BeforeUpload();
     glBindTexture(GL_TEXTURE_2D, textures_.at(handle));
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, width, count, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
@@ -104,6 +116,7 @@ bool Renderer::Rows(uint32_t handle, int width, int y, int count, const uint8_t 
 }
 
 bool Renderer::Finish(uint32_t handle, int width, int height) {
+    BeforeUpload();
     glBindTexture(GL_TEXTURE_2D, textures_.at(handle));
     // Smaller copies for seeing it from further off, or text crawls as the head moves. GLES 2 makes
     // them only for a power-of-two texture; a newer GPU's for any. Only a power-of-two one repeats.

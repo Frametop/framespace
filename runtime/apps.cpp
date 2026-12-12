@@ -66,7 +66,7 @@ bool Pump(int fd, world::App &app, std::string &why, world::Upload *upload, worl
     // Never process another packet for a client with an incomplete texture.
     // Peers can still send control messages when this tick's upload budget is gone.
     if (upload && !budget) return why = "upload needs a budget", false;
-    for (int i = 0; i < (budget ? 256 : 4096); ++i) {
+    for (int i = 0; i < 4096; ++i) {
         uint16_t type = FT_TEXTURE;
         if (upload && upload->pending()) {
             pollfd peer{fd, 0, 0};

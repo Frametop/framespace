@@ -40,6 +40,10 @@ public:
         if (count() || !emptySince_) emptySince_ = nowNs;
         return seconds > 0 && double(nowNs - emptySince_) / 1e9 >= seconds;
     }
+    bool uploading() const {
+        for (const auto &c : conns_) if (c.upload.pending()) return true;
+        return false;
+    }
     size_t count() const { return conns_.size(); }
 
 private:

@@ -214,7 +214,9 @@ private:
     uint32_t tracks_ = 0;
     size_t bytes_ = 0;
     std::map<uint32_t, Mesh> meshes_;
-    std::map<uint32_t, Tex> textures_;
+    // A committed material can name an ID before its texture arrives.
+    // Only textures_ is visible to the renderer, even while peers redraw.
+    std::map<uint32_t, Tex> textures_, incomingTextures_;
     std::map<uint32_t, Material> materials_;
     std::map<uint32_t, Entity> entities_;
     // Scenes the viewer closed, until the app hears and sends SCENE_GONE, and the entities that

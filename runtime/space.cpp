@@ -220,7 +220,7 @@ int Run(const Ask &ask) {
             const auto put = [&] {
                 const auto result = show->Show(maker);
                 if (result == vroutput::Result::Failed) {
-                    std::fprintf(stderr, "space: GPU fence failed or pending for 250 ms. Closing without publishing. Relaunch the app.\n");
+                    std::fprintf(stderr, "space: GPU fence failed. Closing without publishing. Relaunch the app.\n");
                     status = 1;
                 }
                 if (result != vroutput::Result::Passed) return;
@@ -259,7 +259,7 @@ int Run(const Ask &ask) {
 
             // what's round the hands, for ft-handview to hide them behind
             teller.See(valid && show->visible() ? hands.hands() : std::vector<handcut::Hand>(), now);
-            if (teller.Due(now)) {
+            if (shapes.publishing() && teller.Due(now)) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list;
@@ -281,9 +281,10 @@ int Run(const Ask &ask) {
             }
             // with nothing to show there is nothing to keep up with; a picture goes up as soon as it's drawn
             const double rest = std::max(0.0, pace.Sleep(double(MonoNs()) / 1e9, kTickS));
-            const auto until = world.Scenes().empty() && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
+            auto until = world.Scenes().empty() && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
+            if (listener.uploading()) until = std::min(until, tick + std::chrono::milliseconds(1));
             while (!status && show->drawing() && std::chrono::steady_clock::now() + kPoll < until) std::this_thread::sleep_for(kPoll), put();
-            std::this_thread::sleep_until(until);
+            if (!status) std::this_thread::sleep_until(until);
         }
         panes.Free();
         show->Free(maker);

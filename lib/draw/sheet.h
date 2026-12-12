@@ -72,8 +72,8 @@ public:
     // The buffer to draw next, bound: neither the one shown nor the one before it. `at`: where
     // the sheet is to be once this picture is up (for one that moves with what it shows).
     vroutput::Buffer &Next(const mirror::Glass *at = nullptr);
-    // A buffer the GPU has finished goes up, and the sheet is shown if it wasn't. True when one did.
-    bool Show(const vroutput::Maker &maker);
+    // A buffer the GPU has finished goes up, and the sheet is shown if it wasn't. Passed when one did.
+    vroutput::Result Show(const vroutput::Maker &maker);
     // Out of sight until the next picture is up.
     void Hide() { overlay_.Show(false); }
 

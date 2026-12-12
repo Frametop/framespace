@@ -115,8 +115,8 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd, Uplo
             if (!sized(sizeof(ft_texture))) return refuse("a bad TEXTURE");
             ft_texture h;
             std::memcpy(&h, body, sizeof h);
-            if (!h.id || textures_.count(h.id)) return refuse("TEXTURE " + std::to_string(h.id) + ": 0 or in use");
-            if (textures_.size() >= FT_MAX_TEXTURES) return refuse("too many textures");
+            if (!h.id || textures_.count(h.id) || incomingTextures_.count(h.id)) return refuse("TEXTURE " + std::to_string(h.id) + ": 0 or in use");
+            if (textures_.size() + incomingTextures_.size() >= FT_MAX_TEXTURES) return refuse("too many textures");
             if (!h.width || !h.height || h.width > FT_MAX_TEXTURE_SIDE || h.height > FT_MAX_TEXTURE_SIDE || (h.format != FT_RGBA8_SRGB && h.format != FT_RGBA8_LINEAR))
                 return refuse("TEXTURE " + std::to_string(h.id) + ": a size or format out of range");
             const size_t want = size_t(h.width) * h.height * 4;
@@ -136,7 +136,7 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd, Uplo
             if (!x.handle) return "TEXTURE " + std::to_string(h.id) + ": the GPU can't take it";
             x.bytes = want;
             bytes_ += want;
-            textures_[h.id] = x;
+            incomingTextures_[h.id] = x;
             return "";
         }
         case FT_MATERIAL: {
@@ -186,6 +186,9 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd, Uplo
 }
 
 std::string App::Commit() {
+    // The listener serializes Commit with all draws. A failed commit
+    // disconnects this app before the next draw. FREE may refer to a new ID.
+    textures_.merge(incomingTextures_);
     std::vector<Pending> todo = std::move(pending_);
     pending_.clear();
     for (const Pending &p : todo) {
@@ -417,6 +420,8 @@ std::string App::Apply(const Pending &p) {
 
 void App::FreeAll() {
     for (auto &m : meshes_) world_.gpu_.FreeMesh(m.second.handle);
+    for (auto &t : incomingTextures_) world_.gpu_.FreeTexture(t.second.handle);
+    incomingTextures_.clear();
     for (auto &t : textures_) world_.gpu_.FreeTexture(t.second.handle);
     meshes_.clear(), textures_.clear(), materials_.clear(), entities_.clear(), scenes_.clear(), closed_.clear(), gone_.clear();
     bytes_ = 0;

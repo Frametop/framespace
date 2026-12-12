@@ -82,6 +82,10 @@ static void around(const std::string &dir) {
     handsolids::Mesh back;
     check("...and its shape is in its file", files(dir) == 1 && handsolids::DecodeMesh(text(dir + "/" + handsolids::MeshName(shapes.session(), mesh)), &back) &&
                                                   back.pos == cube().pos && back.idx == cube().idx);
+    {
+        solids::Shapes other(gpu, dir);
+        check("a second server leaves the publisher and its files alone", shapes.publishing() && !other.publishing() && files(dir) == 1);
+    }
     struct stat st;
     check("...which no one else can read", stat((dir + "/" + handsolids::MeshName(shapes.session(), mesh)).c_str(), &st) == 0 && (st.st_mode & 077) == 0);
     check("one far off isn't", of({box(mesh, 0.8f, 1.6f, -0.6f, 0.05f)}).empty());

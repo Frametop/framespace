@@ -143,12 +143,14 @@ vroutput::Buffer &Sheet::Next(const mirror::Glass *at) {
     return out_[pick];
 }
 
-bool Sheet::Show(const vroutput::Maker &maker) {
-    if (drawing_ < 0 || vroutput::Check(maker, out_[drawing_]) != vroutput::Result::Passed) return false;
+vroutput::Result Sheet::Show(const vroutput::Maker &maker) {
+    if (drawing_ < 0) return vroutput::Result::Pending;
+    const auto result = vroutput::Check(maker, out_[drawing_]);
+    if (result != vroutput::Result::Passed) return result;
     overlay_.Tell(out_[drawing_], view_[drawing_]);
     before_ = shown_, shown_ = drawing_, drawing_ = -1;
     overlay_.Show(true);
-    return true;
+    return vroutput::Result::Passed;
 }
 
 }  // namespace sheet

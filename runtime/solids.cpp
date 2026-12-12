@@ -3,6 +3,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -155,12 +156,23 @@ Shapes::Shapes(world::Gpu &gpu, const std::string &dir) : gpu_(gpu), dir_(dir) {
     session_ = uint64_t(t.tv_sec) * 1'000'000'000 + uint64_t(t.tv_nsec);
     if (dir_.empty()) return;
     mkdir(dir_.c_str(), 0700);
+    // Handview consumes one stream. A second server can still take hand
+    // input, but must neither replace that stream nor remove its mesh files.
+    owner_ = open(dir_.c_str(), O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+    if (owner_ < 0 || flock(owner_, LOCK_EX | LOCK_NB) != 0) {
+        if (owner_ >= 0) close(owner_);
+        owner_ = -1;
+        dir_.clear();
+        std::fprintf(stderr, "space: hand mesh directory unavailable or already in use, disabling hand occlusion for this session\n");
+        return;
+    }
     Empty(dir_);
 }
 
 Shapes::~Shapes() {
     for (const auto &k : kept_)
         if (k.second.file == Kept::kWritten) unlink(File(k.first).c_str());
+    if (owner_ >= 0) close(owner_);
 }
 
 uint32_t Shapes::Mesh(const world::MeshData &m) {
