@@ -27,6 +27,25 @@ class QualityTest(unittest.TestCase):
                     self.assertIn('3 valid', out)
                     self.assertIn(f'bench: {fitted}x', out)
 
+    def test_optical_reference(self):
+        apps.built()
+        log = subprocess.check_output([apps.SPACE, '--quality-test'], text=True, timeout=20)
+        self.assertIn('edge: 2 samples', log)
+        cards = {}
+        for line in log.splitlines():
+            if line.startswith('chart: eye '):
+                fields = line.split()
+                cards[int(fields[2]), int(fields[4]), float(fields[6]), float(fields[8])] = (
+                    float(fields[10]), float(fields[12]), float(fields[14]))
+        self.assertEqual(len(cards), 16)
+        for eye in [0, 1]:
+            for ink, height in [(14, 8.1), (20, 5.7)]:
+                normal = cards[eye, ink, height, 0.]
+                large = cards[eye, ink, height*1.25, 0.]
+                self.assertGreater(large[0], 1.1 * normal[0])
+                self.assertLess(large[1], normal[1])
+                self.assertLessEqual(large[2], normal[2])
+
     def test_launcher_does_not_cap_uniform(self):
         with tempfile.TemporaryDirectory() as tmp:
             stub = Path(tmp) / 'server'

@@ -1,4 +1,5 @@
 """Replay both release apps offscreen, snapshot the scene and time full stereo draws."""
+import argparse
 import contextlib
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ import test_space_apps as apps
 import test_space_blocks as blocks
 
 
-def trial(mode):
+def trial(mode, motion):
     apps.built()
     with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as cleanup:
         case = blocks.SpaceBlocksTest()
@@ -20,7 +21,7 @@ def trial(mode):
         allowed.write_text('{"hands":{"Blocks":true}}')
         env = dict(os.environ, FRAMESPACE_SOCKET=case.apps, FRAMESPACE_PERMISSIONS=str(allowed))
         server = subprocess.Popen([apps.SPACE, '--headless', Path(tmp) / 'scene.png', '--quality', mode,
-                                   '--socket', case.own, '--apps', case.apps, '--seconds', '45', '--bench', '300'],
+                                   '--socket', case.own, '--apps', case.apps, '--seconds', '45', '--bench-motion' if motion else '--bench', '900' if motion else '300'],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         cleanup.callback(apps.stop, server)
         if not server.stdout.readline().startswith('framespace: headless'):
@@ -47,9 +48,12 @@ def trial(mode):
         case.ask('quit')
         log = server.communicate(timeout=30)[0]
         print('\n'.join(line for line in log.splitlines() if not line.startswith('drew ')), flush=True)
-        assert server.returncode == 0 and '300 valid' in log
+        assert server.returncode == 0 and ('900 valid' if motion else '300 valid') in log
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--motion', action='store_true')
+    args = parser.parse_args()
     for quality in ['baseline', 'fitted', 'uniform']:
-        trial(quality)
+        trial(quality, args.motion)

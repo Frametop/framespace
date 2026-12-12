@@ -28,8 +28,10 @@ struct Eye {
 class Renderer : public world::Gpu, public world::TextureStream {
 public:
     // False with a line on stderr starting with `who` when the GPU can't.
-    bool Init(const char *who);
+    bool Init(const char *who, bool chartBias = false);
     void Done();
+    bool anyMips() const { return anyMips_; }
+    float anisotropy() const { return aniso_; }
 
     uint32_t Mesh(const world::MeshData &m) override;
     world::TextureStream *Stream() override { return this; }

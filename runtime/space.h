@@ -21,6 +21,7 @@ struct Ask {
     std::string hands;                     // headless: where the hands' feed is read from (none when empty)
     std::string handsFrom = "auto";        // the headset's: "auto", "feed" or "steamvr" (handsin.h)
     std::string solids;                    // headless: who's told what's round them, as ft-handview is (solids.h; nobody when empty)
+    bool motion = false;                   // synthetic head turns in the headless benchmark
     int bench = 0;                         // headless: time this many pictures at the end (bench.h)
     std::string backend = "sheet";         // how it shows the picture: "sheet" or "projection"
     std::string trace;                     // a file what's drawn is traced in (trace.h; none when empty)

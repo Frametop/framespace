@@ -39,6 +39,10 @@ public:
         if (active_) end_(GL_TIME_ELAPSED_EXT), active_ = false, ++used_;
     }
     void Tick(quality::Session &session) {
+        Read([&](quality::Picture picture, double ms) { session.Timed(picture, ms); });
+    }
+    template<class Receive>
+    void Read(Receive receive) {
         while (used_) {
             GLuint ready = 0;
             ready_(query_[first_], GL_QUERY_RESULT_AVAILABLE_EXT, &ready);
@@ -51,7 +55,7 @@ public:
             --used_;
             if (slot.epoch != epoch_ || !ns) continue;
             const double ms = ns / 1e6;
-            session.Timed(slot.picture, ms);
+            receive(slot.picture, ms);
             total_ += ms, ++count_;
             usual_ = usual_ > 0 ? usual_ + (ms - usual_) * 0.05 : ms;
         }

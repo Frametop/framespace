@@ -41,7 +41,7 @@ bool PowerOfTwo(int n) { return n > 0 && (n & (n - 1)) == 0; }
 
 }  // namespace
 
-bool Renderer::Init(const char *who) {
+bool Renderer::Init(const char *who, bool chartBias) {
     who_ = who;
     const char *ext = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
     if (!ext || !std::strstr(ext, "GL_OES_element_index_uint"))
@@ -49,7 +49,7 @@ bool Renderer::Init(const char *who) {
     anyMips_ = std::strstr(ext, "GL_OES_texture_npot") != nullptr;
     if (std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso_), aniso_ = std::min(aniso_, 4.f);
     for (int kind = 0; kind < program::kKinds; ++kind)
-        if (!programs_[kind].Make(kind, who)) return false;
+        if (!programs_[kind].Make(kind, who, chartBias)) return false;
     const uint8_t white[4] = {255, 255, 255, 255}, flat[4] = {128, 128, 255, 255};
     white_ = Pixel(white), flat_ = Pixel(flat);
     return true;

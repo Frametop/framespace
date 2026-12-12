@@ -123,7 +123,7 @@ int Run(const space::Ask &ask, const std::string &out) {
         if (status == 0 && ask.bench > 0) {
             std::vector<world::Draw> draws = world.Draws();
             in.AddDraws(draws);
-            if (!bench::Run(renderer, head, draws, ask.quality, ask.bench)) status = 1;
+            if (!bench::Run(renderer, head, draws, ask.quality, ask.bench, ask.motion)) status = 1;
         }
         in.Free();
         world.Clear();
