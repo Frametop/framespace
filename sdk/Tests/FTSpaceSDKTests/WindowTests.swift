@@ -187,6 +187,8 @@ final class WindowTests: XCTestCase {
         XCTAssertEqual(track.sample(1.95), middle)
         XCTAssertFalse(track.moving(3))
         XCTAssertEqual(track.sample(3), 0)
+        track.set(720, animation: .bouncy(duration: 1, extraBounce: -0.3), now: 4)
+        XCTAssertEqual(track.sample(4.9999), 720, accuracy: 0.001)
     }
 
     func testADragWhoseLayerWentGoesOn() {

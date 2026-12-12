@@ -118,7 +118,8 @@ int Run(const space::Ask &ask, const std::string &out) {
                 drawn = world.version(), drawnInput = in.version(), drawnAt = now, ++pictures;
                 std::printf("drew %llu\n", static_cast<unsigned long long>(drawn));
             }
-            std::this_thread::sleep_until(now + std::chrono::milliseconds(listener.uploading() ? 1 : 5));
+            if (listener.uploading()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            else std::this_thread::sleep_until(now + std::chrono::milliseconds(5));
         }
         if (status == 0 && ask.bench > 0) {
             std::vector<world::Draw> draws = world.Draws();

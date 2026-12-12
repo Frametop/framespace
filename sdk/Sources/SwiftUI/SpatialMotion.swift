@@ -83,7 +83,9 @@ final class SpatialTrack {
         // envelope fixed as bounce changes and settle at the deadline.
         let x = 7 * t
         let phase = x * sqrt(1 - curve.damping * curve.damping) / curve.damping
-        let progress = 1 - exp(-x) * (cos(phase) + x * (phase == 0 ? 1 : sin(phase) / phase))
+        let residual = exp(-x) * (cos(phase) + x * (phase == 0 ? 1 : sin(phase) / phase))
+        let fade = min(1, (1 - t) * 5)
+        let progress = 1 - residual * fade * fade * (3 - 2 * fade)
         return from + (target - from) * progress
     }
 }

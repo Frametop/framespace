@@ -17,7 +17,7 @@ void BeforeUpload() {
     for (int i = 0; i < 16; ++i) {
         const GLenum error = glGetError();
         if (error == GL_NO_ERROR) break;
-        std::fprintf(stderr, "space: GL error 0x%x before texture upload\n", error);
+        std::fprintf(stderr, "space: GL error 0x%x before GPU upload\n", error);
     }
 }
 
@@ -65,6 +65,7 @@ void Renderer::Done() {
 }
 
 uint32_t Renderer::Mesh(const world::MeshData &m) {
+    BeforeUpload();
     const size_t n = m.pos.size() / 3;
     std::vector<float> v(n * 8);
     for (size_t i = 0; i < n; ++i) {
