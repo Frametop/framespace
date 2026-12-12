@@ -2,6 +2,7 @@
 // images. Coordinates here are local to an eye, in its existing GL row order.
 #pragma once
 
+#include <array>
 #include "sheetplan.h"
 #include "../lib/draw/viewmath.h"
 
@@ -72,28 +73,47 @@ inline viewmath::Mat4 Remap(viewmath::Mat4 m, int w, int h, Crop c) {
 // Avoid shading the large empty margin reserved for head turns. A box
 // crossing the eye plane can have unbounded projection, so use the whole
 // view in that case. The extra texels cover the base reconstruction filter.
-inline Crop Occupied(const viewmath::Mat4 &clip, int w, int h, const std::vector<world::Draw> &draws) {
+inline Crop Bounds(const viewmath::Mat4 &clip, int w, int h, const world::Draw &d) {
     double left = 1, right = -1, bottom = 1, top = -1;
-    for (const auto &d : draws) {
-        for (int i = 0; i < 8; ++i) {
-            float v[3];
-            for (int k = 0; k < 3; ++k) v[k] = (i & (1 << k)) ? d.hi[k] : d.lo[k];
-            math34::Apply(d.world, v, v);
-            auto row = [&](int j) {
-                const auto *m = clip.m+j;
-                return m[0]*v[0] + m[4]*v[1] + m[8]*v[2] + m[12];
-            };
-            const double z = row(3);
-            if (!(z > 0)) return {0,0,w,h};
-            const double x = row(0)/z, y = row(1)/z;
-            if (!std::isfinite(x) || !std::isfinite(y)) return {0,0,w,h};
-            left = std::min(left,x), right = std::max(right,x);
-            bottom = std::min(bottom,y), top = std::max(top,y);
-        }
+    for (int i = 0; i < 8; ++i) {
+        float v[3];
+        for (int k = 0; k < 3; ++k) v[k] = (i & (1 << k)) ? d.hi[k] : d.lo[k];
+        math34::Apply(d.world, v, v);
+        auto row = [&](int j) {
+            const auto *m = clip.m+j;
+            return m[0]*v[0] + m[4]*v[1] + m[8]*v[2] + m[12];
+        };
+        const double z = row(3);
+        if (!(z > 0)) return {0,0,w,h};
+        const double x = row(0)/z, y = row(1)/z;
+        if (!std::isfinite(x) || !std::isfinite(y)) return {0,0,w,h};
+        left = std::min(left,x), right = std::max(right,x);
+        bottom = std::min(bottom,y), top = std::max(top,y);
     }
     auto pixel = [](double v, int n) { return int((std::clamp(v,-1.,1.)+1)*.5*n); };
     const int x = std::max(0,pixel(left,w)-4), y = std::max(0,pixel(bottom,h)-4);
     return {x,y,std::min(w,pixel(right,w)+5)-x,std::min(h,pixel(top,h)+5)-y};
+}
+
+// Keep the empty space above and below each part of a wide scene out of
+// the resolve. Disjoint integer columns share exact boundaries in both triangles.
+constexpr int kColumns = 16;
+inline std::array<Crop, kColumns> Occupied(const viewmath::Mat4 &clip, int w, int h, const std::vector<world::Draw> &draws) {
+    std::array<Crop, kColumns> result{};
+    for (const auto &draw : draws) {
+        const auto box = Bounds(clip,w,h,draw);
+        for (int i = 0; i < kColumns; ++i) {
+            const int x = std::max(box.x, i*w/kColumns), end = std::min(box.x+box.w, (i+1)*w/kColumns);
+            if (x >= end) continue;
+            auto &r = result[i];
+            if (!r.any()) r = {x,box.y,end-x,box.h};
+            else {
+                const int left = std::min(x,r.x), bottom = std::min(box.y,r.y);
+                r = {left,bottom,std::max(end,r.x+r.w)-left,std::max(box.y+box.h,r.y+r.h)-bottom};
+            }
+        }
+    }
+    return result;
 }
 
 }  // namespace focus

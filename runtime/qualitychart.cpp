@@ -194,7 +194,7 @@ int Chart() {
         for (int width : {320, 400}) ok = ok && Cards(gl, renderer, 20, 4., bias, width);
         if (ok && !bias) {
             std::printf("chart: NPOT mips %s, anisotropy %.1fx\n", renderer.anyMips() ? "yes" : "no", renderer.anisotropy());
-            ok = Silhouette(gl, renderer, 2);
+            ok = FocusChart(renderer) && Silhouette(gl, renderer, 2);
             GLint maxSamples = 0;
             glGetIntegerv(GL_MAX_SAMPLES_EXT, &maxSamples);
             if (maxSamples >= 4) ok = ok && Silhouette(gl, renderer, 4);

@@ -129,9 +129,15 @@ public:
         auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
         if (side > 2048) {
             const auto extra = trial_.mode == quality::Mode::Focus ? focus::Pass::bytes : 0;
-            if (!sheet_.Admit(side, kSamples, extra) || !make() || !sheet_.Verified(side, kSamples, extra) ||
-                (extra && !(focus_ = std::make_unique<focus::Pass>())->Make()) ||
-                !sheet_.Probe(maker, session::OverlayKey())) {
+            auto prepare = [&] {
+                if (!sheet_.Admit(side, kSamples, extra) || !make() || !sheet_.Verified(side, kSamples, extra)) return false;
+                if (extra) {
+                    focus_ = std::make_unique<focus::Pass>();
+                    if (!focus_->Make()) return false;
+                }
+                return sheet_.Probe(maker, session::OverlayKey());
+            };
+            if (!prepare()) {
                 focus_.reset();
                 sheet_.Free(maker);
                 trial_.Lower("large pool unavailable");

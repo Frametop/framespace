@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -46,14 +47,18 @@ def trial(mode, motion):
         assert {'volume', 'immersive'} <= case.scenes().keys()
         print(mode, case.ask('scenes'), flush=True)
         case.ask('quit')
-        log = server.communicate(timeout=30)[0]
+        log = server.communicate(timeout=60)[0]
         print('\n'.join(line for line in log.splitlines() if not line.startswith('drew ')), flush=True)
         assert server.returncode == 0 and ('900 valid' if motion else '300 valid') in log
+        if mode == 'focus':
+            assert re.findall(r'bench: quality (\w+)', log) == ['fitted', 'uniform', 'focus']
+            assert re.search(r'bench: focus [1-9]\d* stereo pairs', log), 'No measured stereo detail'
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--motion', action='store_true')
     args = parser.parse_args()
-    for quality in ['baseline', 'fitted', 'uniform']:
+    # Focus repeats fitted and uniform on its exact scene snapshot.
+    for quality in ['baseline', 'focus']:
         trial(quality, args.motion)

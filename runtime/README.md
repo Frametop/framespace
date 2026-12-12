@@ -20,8 +20,8 @@ The trick that makes a flat overlay hold a 3D model came from Frametop: ft-avata
 ## Running it
 
 ```
-runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
-runtime/build/framespace --headless OUT.png [--demo] [--quality baseline|fitted|uniform] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N|--bench-motion N]
+runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform|focus] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
+runtime/build/framespace --headless OUT.png [--demo] [--quality baseline|fitted|uniform|focus] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N|--bench-motion N]
 runtime/build/framespace --quality-test
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
@@ -33,21 +33,26 @@ runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGRE
 The first launch chooses the quality for every app in that server. For a fresh checkout session with the release bundles already built, run the following from the repository root.
 
 ```sh
-FRAMESPACE_ARGS='--quality uniform' runtime/framespace-open samples/Blocks/.build/bundle/Blocks
-FRAMESPACE_ARGS='--quality uniform' runtime/framespace-open samples/Dicer/.build/bundle/Dicer
+FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Blocks/.build/bundle/Blocks
+FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Dicer/.build/bundle/Dicer
 ```
 
 Close both apps and allow ten idle seconds for the server to exit before comparing modes. Omit the environment variable to return to the default. A server already running keeps its own settings.
 
 - `baseline` keeps the broad sheet and a 2048 ceiling per eye. The launcher requests this. Direct invocation without quality or size flags keeps its 1024 default.
 - `fitted` also caps at 2048. It can recover spare area after a burst of refits and accepts tighter framing only when both eyes remain covered with at least 15% greater density.
-- `uniform` keeps the fitted physical bounds and allows up to 2560 per eye. The server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. A runtime downgrade keeps the allocated buffers until exit. The projection backend keeps baseline. None of these modes reads gaze.
+- `uniform` keeps the fitted physical bounds and allows up to 2560 per eye.
+- `focus` uses the same fitted plane and 2560 ceiling with head-directed foveated rendering. A 512-pixel square at full detail follows the direction the headset faces. At the outer edges the image can look softer, particularly if you look sideways with just your eyes. The renderer uses a 1280-pixel peripheral view per eye and blends over 64 pixels. A sheet that fits within 2048 renders directly.
 
-Fitted and uniform can tighten the picture 250 ms after a turn or a change in visible bounds settles. This is a check, not a fixed delay on new content. The server only takes the tighter framing if it gives at least 60% more pixels per metre in the same plane and covers both lenses now and through a turn to either side. The next fast recovery must wait two seconds. Smaller savings still use the ordinary three- and six-second checks.
+For uniform and focus the server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. A runtime downgrade keeps the allocated buffers until exit. The projection backend keeps baseline. None of these modes reads gaze.
+
+Fitted, uniform and focus can tighten the picture 250 ms after a turn or a change in visible bounds settles. This is a check, not a fixed delay on new content. The server only takes the tighter framing if it gives at least 60% more pixels per metre in the same plane and covers both lenses now and through a turn to either side. The next fast recovery must wait two seconds. Smaller savings still use the ordinary three- and six-second checks.
 
 An explicit `--side` can lower the ceiling. The status line shows requested/effective mode, reason, cap, normal density, fit (0 broad, 1 smaller margin, 2 shorter look-ahead, 3 recovery after a turn), handoffs, recoveries, recent GPU percentiles in milliseconds and late publications against the predicted compositor deadline. SteamVR can still miss a refresh after publication.
 
-`--quality-test` draws only synthetic letters, bars and sloped edges offscreen. The chart compares five mip settings. In fitted and uniform modes, an SDK layer with text and no images requests a slightly finer mip (−0.125). The server advertises support in the welcome header. Older servers receive the original material and older clients retain the original filtering. [The supervised optical test](../tests/OPTICS.md) compares the two filters through SteamVR. `--bench-motion N` replays a head turn and lean with the final app snapshot at 90 simulated samples per second. Both benchmarks use the standing sheet, a 1203 pixels-per-tangent reference and a separate target from the PNG preview. The preview remains square, 512 per eye by default and at most 1024. In headless runs `--size` and `--side` both limit the preview and benchmark.
+In focus mode look for `quality focus/focus` and `last detail`. The detail count advances once per stereo pair. `last base` means the server used only the peripheral image during a handoff or when either projection missed. `last direct` can mean a small sheet. `focus/fitted` indicates a downgrade for the rest of this server session. The density in the status line describes the final grid. Only the center reaches it in a split picture.
+
+`--quality-test` draws only synthetic letters, bars, translucent layers and sloped edges offscreen. It checks stereo registration, the blend, occlusion and reuse after an eye disappears. The chart compares five mip settings. In fitted, uniform and focus modes, an SDK layer with text and no images requests a slightly finer mip (−0.125). The server advertises support in the welcome header. Older servers receive the original material and older clients retain the original filtering. [The supervised optical test](../tests/OPTICS.md) compares the two filters through SteamVR. `--bench-motion N` replays a head turn and lean with the final app snapshot at 90 simulated samples per second. Both benchmarks use the standing sheet, a 1203 pixels-per-tangent reference and a separate target from the PNG preview. A focus benchmark above 2048 runs fitted and uniform first on the same frozen scene. It reports detail pairs and reduced-resolution faces separately after warmup. The direct preview remains square, 512 per eye by default and at most 1024. In headless runs `--size` and `--side` both limit the preview and benchmark.
 
 Run `python3 -B tests/bench_quality.py` and repeat with `--motion` for the two release apps on private sockets. See [the measurements and remaining optical checks](FOVEATION.md).
 

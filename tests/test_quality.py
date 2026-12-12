@@ -31,6 +31,7 @@ class QualityTest(unittest.TestCase):
         apps.built()
         log = subprocess.check_output([apps.SPACE, '--quality-test'], text=True, timeout=20)
         self.assertIn('edge: 2 samples', log)
+        self.assertIn('focus: stereo bars, alpha, occlusion, seam and reuse passed', log)
         cards = {}
         for line in log.splitlines():
             if line.startswith('chart: eye '):
@@ -74,6 +75,18 @@ class QualityTest(unittest.TestCase):
                      'shown, 2048x1792 an eye; quality uniform/uniform cap 2560 (direct)'):
             with self.assertRaises(RuntimeError):
                 check_mode('uniform', line)
+
+    def test_focus_capture_requires_an_active_pair(self):
+        from bench_optics import check_mode
+        line = ('shown, 2560x2080 an eye; quality focus/focus cap 2560 (head forward), '
+                'focus pairs 2, base only 3, last detail')
+        check_mode('focus', line)
+        for change in ('last base', 'last direct'):
+            with self.assertRaises(RuntimeError):
+                check_mode('focus', line.replace('last detail', change))
+        for bad in (line.replace('pairs 2', 'pairs 0'), line.replace('focus/focus', 'focus/fitted')):
+            with self.assertRaises(RuntimeError):
+                check_mode('focus', bad)
 
     def test_optical_capture_rejects_a_blank_eye(self):
         from optical_card import measure

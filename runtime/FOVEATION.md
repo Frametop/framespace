@@ -1,8 +1,32 @@
 # Sharper text and foveated rendering on Steam Frame
 
-**Implementation status, 2026-12-12.** [The direct trials](README.md#trying-sharper-text) support `baseline`, `fitted` and `uniform`. The split, shadow and gaze modes below remain conditional. Their flags are rejected. The reference build is 89dac0f. Dicer and Blocks must keep running together without source changes. Keep the current sheet path as the default and rollback throughout the experiments. Leave projection, room coordinates, floor height, placement, physics and input ownership alone.
+**Implementation status, 2026-12-12.** [The launcher](README.md#trying-sharper-text) supports the three direct modes and an opt-in `focus` experiment. Baseline stays the default. Focus follows the headset. It makes no eye tracking calls and never changes app input, placement or physics. Shadow and gaze remain design proposals. The command line rejects both.
 
-## Offscreen results on one Frame
+## Head-directed rendering
+
+The [planner](cropplan.h) chooses one world point per predicted stereo picture. It uses the closest forward intersection with a transformed draw box, falling back to one metre ahead between the eyes. A box can include transparent space. There is no dwell timer or dependency on presses. Each eye projects that point separately, snaps to a 16-pixel grid and clips to its own boundaries. A turn can move the sharp region on the next draw, independently of the slower physical refit.
+
+The [GPU pass](foveation_pass.cpp) draws two peripheral views and two detail views into one 2560 × 1924 atlas with two samples. Each peripheral view has a 1280-pixel long side. The sharp core is 512 × 512, with 64 pixels of blend and two guard pixels per edge. Each view draws intersecting content from all apps with depth and transparency. The final pass uses one sample per output pixel except in the blend. It combines complete premultiplied colors into a single stereo surface, with no independently presented inset or hole. Sixteen columns per eye bound the work to projected object extents with a filter margin. A box crossing the camera plane conservatively covers the full eye.
+
+At 2560 the six output buffers, shared multisample depth and focus atlas total about 456 MiB before padding and driver overhead. [Admission](twosheets.cpp) checks reported backing sizes and estimated depth and scratch against 480 MiB, requires 1 GiB available memory and probes hidden SteamVR import. Private driver allocations can raise actual use. A small sheet renders directly. A large sheet uses the peripheral view alone through a handoff or if either crop misses. The backend requests another draw after handoff even at rest. A failed focus draw gets a full direct redraw before submission. An unconfirmed fence never publishes.
+
+[Timing policy](quality.h) counts startup misses but lets the predictor settle for up to 24 presentations or half a second before enforcing consecutive steady misses in the two larger modes. The GPU and handoff limits remain active throughout. Pending fences are polled at 0.5 ms in the larger modes. A downgrade requests a fitted redraw and lasts until the server exits.
+
+### Matched Blocks and Dicer replay
+
+Each [focus benchmark](../tests/bench_quality.py) times fitted, uniform and focus in that order on the same frozen snapshot. GPU p95 below includes the resolve and handoffs. Each column is a separate replay on this Frame.
+
+| Mode | 300 still | 900 moving, run 1 | 900 moving, run 2 |
+| --- | ---: | ---: | ---: |
+| Fitted | 1.282 ms | 1.352 ms | 1.341 ms |
+| Uniform | 1.639 ms | 1.774 ms | 1.743 ms |
+| Focus | 1.112 ms | 1.506 ms | 1.522 ms |
+
+Both motion runs saved 13–15% at p95 versus uniform. Fitted remained cheaper at p95 in motion. Focus cost 0.23–0.26 ms median CPU per moving picture versus 0.08–0.09 ms for uniform. All modes made three refits with twelve overlap pictures. Focus drew 888 detail pairs and 24 peripheral-only faces across the twelve handoff pictures. All 300 still pictures used detail. The replay excludes app intake, compositor timing and tracking.
+
+[The optical test](../tests/OPTICS.md) measures the center after SteamVR composition. The [offscreen regression](focuschart.cpp) checks one-pixel bars through both detail tiles, transparency across the blend, depth, the stereo seam and clearing after an eye disappears. Neither test establishes comfort, sustained deadlines or readability in the periphery during a walk. Keep focus opt-in while these remain open.
+
+## Earlier direct trials on one Frame
 
 [The two-app replay](../tests/bench_quality.py) launched Blocks, opened its table and then launched Dicer. The static trials used 300 timed pictures after warmup. The moving trials used 900 with the same poses across modes. Each motion replay included a single refit and four pictures drawing both faces. It reused one offscreen target serially. No compositor or live headset pose was involved. GPU p95 includes the resolve. It excludes server intake, hand tracking, SteamVR import and display.
 
@@ -48,7 +72,11 @@ In the next fitted trial the cap stayed at 2048. One placement lasted six second
 
 With the approximate replay method above, placements rose from 69 to 72 in this walk and 153 to 156 in the preceding one. Estimated 99th percentile floor jumps were unchanged to three decimals in each. Check in the headset by turning from Blocks to Dicer, holding briefly, then reversing through a desktop edge. Watch the button, table rim and floor blocks. Look for fit 3 and check that repeated turns do not keep forcing handoffs.
 
-## What to improve
+## Original design and remaining experiments
+
+The following is the design record. The implemented choices above supersede the candidate sizes, target selection, budgets and rollout below. The gaze and wearer checks remain open.
+
+### What to improve
 
 On one Frame the installed server reported a target of 1203 pixels per tangent. In 34 seconds with both apps open, 2,753 recorded draws outside overlay transitions gave an estimated median of 393 at the sheet normal (10th to 90th percentile 288 to 479). This is a density on the intermediate image. It varies with angle and distance and says nothing directly about panel resolution.
 
@@ -117,7 +145,7 @@ For a reproducibility check I compared the remap below in float with [Window](..
 
 ## Control, tests and rollout
 
-The shared server accepts --quality MODE for the three direct modes. [The launcher](framespace-open) must remove its hardcoded --side 2048. Track whether --side was explicitly supplied in [the parser](main.cpp). Use the mode ceiling unless a smaller explicit cap was set, in either argument order. Have the launcher request --quality baseline before forwarding overrides (last mode wins). Preserve 2048 for that request, 1024 for a flag-free direct invocation and 512 for headless by default. Test launcher forwarding via FRAMESPACE_ARGS and direct invocations. The first server chooses the session mode. Subsequent apps cannot promote it. Report requested and effective tiers and any fallback reason. Projection and unsupported configurations keep baseline.
+The shared server accepts --quality MODE for the three direct modes and focus. [The launcher](framespace-open) must remove its hardcoded --side 2048. Track whether --side was explicitly supplied in [the parser](main.cpp). Use the mode ceiling unless a smaller explicit cap was set, in either argument order. Have the launcher request --quality baseline before forwarding overrides (last mode wins). Preserve 2048 for that request, 1024 for a flag-free direct invocation and 512 for headless by default. Test launcher forwarding via FRAMESPACE_ARGS and direct invocations. The first server chooses the session mode. Subsequent apps cannot promote it. Report requested and effective tiers and any fallback reason. Projection and unsupported configurations keep baseline.
 
 In [headless mode](headless.cpp) keep the PNG canvas default of 512 and its 1024 limit separate from the benchmark target. Explicit --size and --side are aliases and cap both requests before applying their independent limits. Pass the resolved quality ceiling to [the benchmark](bench.cpp) in place of kBenchSide. For example, a uniform benchmark without a size override should request 2560 even when the PNG canvas stays at 512. Test the requested ceiling and the actual fitted viewport separately.
 
@@ -127,8 +155,8 @@ In [headless mode](headless.cpp) keep the PNG canvas default of 512 and its 1024
 | fitted | 2048 | Stage 1 fit and filtering experiment |
 | uniform | 2560 | Direct full-resolution control |
 | focus | 2560 | Stage 2 stable focus |
-| shadow | 2560 | Draw stable focus and measure gaze coverage only with consent |
-| gaze | 2560 | Steer only after a successful shadow trial, fall back to focus |
+| shadow (proposed) | 2560 | Draw stable focus and measure gaze coverage only with consent |
+| gaze (proposed) | 2560 | Steer only after a successful shadow trial, fall back to focus |
 
 Proposed modules under runtime are cropplan.h for pure geometry and clip remapping, quality.h for policy, qualitystats.h for metrics, foveation_pass.cpp for scratch and GL composition, gaze.cpp for validity and scheduling, and vractions.cpp only if needed for the shared manifest. Inject both a provider boundary (foveation center or eye action) and a revocable consent reader into gaze.cpp. A pure fit chooser evaluates coverage and the 15% threshold, passing explicit candidate parameters to Place and Along. Keep the policy outside Standing. Inject mode settings and a sheet-only quality::Session at the sheet factory without expanding the generic [backend](backend.h) contract. [The live loop](space.cpp) owns the session and freezes one focus snapshot and revision per draw. The sheet returns the next calm or roomy deadline, pending cap, accepted revision, effective tier and aggregate counters through that session. Fold deadlines into the loop's next wake and treat any pending revision or refit as dirty until acknowledged. Never retire a newer revision on an older fence. The projection backend needs no session. Reuse these collaborators for headless tests. [The benchmark](bench.cpp) uses a different fit and blocking finish. Extend it to replay the real standing plan, both eyes, handoff and composite. Measure live behavior passively during ordinary use.
 

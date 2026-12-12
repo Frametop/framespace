@@ -48,7 +48,16 @@ int main() {
     assert(Target(head,{panel(.5),panel(4)}).z == -.5);
     viewmath::Mat4 clip{};
     clip.m[11] = -1, clip.m[15] = 0;
-    auto box = Occupied(clip,w,h,{panel(2)});
+    auto box = Bounds(clip,w,h,panel(2));
     assert(box.x > 0 && box.x < 960 && box.x+box.w > 1600 && box.x+box.w < w);
-    assert(Occupied(clip,w,h,{panel(-1)}).w == w);
+    assert(Bounds(clip,w,h,panel(-1)).w == w);
+    for (int width : {1,13,1049,2560}) {
+        int edge = 0;
+        for (auto c : Occupied(clip,width,h,{panel(2),panel(-1)})) {
+            if (!c.any()) continue;
+            assert(c.x == edge && c.y == 0 && c.h == h);
+            edge += c.w;
+        }
+        assert(edge == width);
+    }
 }

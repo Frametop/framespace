@@ -10,6 +10,7 @@ namespace bench {
 
 // Controlled synthetic cards, with no app or SteamVR connection.
 int Chart();
+bool FocusChart(meshgpu::Renderer &renderer);
 
 // With the GPU's context current. Report the initial sheet and timing of the full replay.
 bool Run(const meshgpu::Renderer &renderer, const backend::Head &head, const std::vector<world::Draw> &draws, quality::Request request, int pictures, bool motion);

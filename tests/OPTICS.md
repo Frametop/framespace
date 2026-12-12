@@ -34,3 +34,18 @@ Use `--text` with either capture or offline analysis. It records `plain` and `te
 | Text right | 607 | 0.9387 | 0.6171 | 0.2991 |
 
 Compare within a run. A different session at the same cap can have a different sampling phase. Neither the absolute scores nor the relative gains are a measurement of a person's reading ability.
+
+## Head-forward focus
+
+Add `--focus` to the capture or offline command to compare fitted and focus. The tool checks the active grid and the effective mode before and after each capture. It also requires a nonzero stereo detail count and `last detail` for the focus image. A direct draw, a handoff or a fallback invalidates the comparison.
+
+On 2026-12-12 the first guarded focus comparison at yaw 180° showed the full card in both eyes. Fitted held 2048 × 1664 at 435 pixels per tangent. Focus held 2560 × 2080 at 544 pixels per tangent in the center. These values describe the output grid. The outer region in focus mode has lower density.
+
+| Mode and eye | Inner width (px) | 20 cycles | 54 cycles | 90 cycles |
+| --- | ---: | ---: | ---: | ---: |
+| Fitted left | 605 | 0.9413 | 0.6297 | 0.3116 |
+| Fitted right | 607 | 0.9368 | 0.6091 | 0.2911 |
+| Focus left | 605 | 0.9596 | 0.7351 | 0.4565 |
+| Focus right | 605 | 0.9617 | 0.7353 | 0.4561 |
+
+The central pattern survived composition. Check the transition to the periphery separately by looking toward the roll button, turning toward the table and then back. Compare head turns with moving just the eyes. Watch for flicker near the edge of the sharp region and confirm the status still shows `focus/focus` during the test.

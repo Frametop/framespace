@@ -5,8 +5,12 @@ namespace focus {
 namespace {
 
 const char *vertex = R"(#version 300 es
+uniform vec4 regions[16];
 void main() {
-    gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.);
+    vec4 r = regions[gl_VertexID / 6];
+    int i = gl_VertexID % 6;
+    gl_Position = vec4(i == 1 || i == 4 || i == 5 ? r.z : r.x,
+                       i == 2 || i == 3 || i == 5 ? r.w : r.y, 0., 1.);
 }
 )";
 
@@ -15,7 +19,7 @@ void main() {
 const char *fragment = R"(#version 300 es
 precision highp float;
 uniform highp sampler2D atlas;
-uniform vec4 extent;  // output origin, size
+uniform vec4 extent;  // output origin, base scale
 uniform vec4 base;    // atlas origin, size
 uniform vec4 tile;    // output origin, size within this eye
 uniform vec4 slot;    // detail atlas origin, inverse atlas size
@@ -23,17 +27,22 @@ uniform vec4 feather; // where the detail must have no weight
 out vec4 colour;
 void main() {
     vec2 p = gl_FragCoord.xy - extent.xy;
-    vec2 uv = base.xy + clamp(p * base.zw / extent.zw, vec2(.5), base.zw - .5);
     vec2 d = min(p - feather.xy, feather.zw - p);
-    float w = smoothstep(0., 64., min(d.x,d.y));
-    colour = textureLod(atlas, uv * slot.zw, 0.);
-    if (w > 0.) {
-        vec2 fine = slot.xy + clamp(p - tile.xy, vec2(.5), tile.zw - .5);
-        colour = mix(colour, textureLod(atlas, fine * slot.zw, 0.), w);
+    float edge = min(d.x,d.y);
+    // Full-resolution pixels coincide exactly. Fetch once in the core,
+    // once outside the crop, and only sample both in the feather.
+    if (edge < 64.) {
+        vec2 uv = base.xy + clamp(p * extent.zw, vec2(.5), base.zw - .5);
+        colour = textureLod(atlas, uv * slot.zw, 0.);
+        if (edge <= 0.) return;
     }
+    vec2 fine = slot.xy + clamp(p - tile.xy, vec2(.5), tile.zw - .5);
+    vec4 sharp = texelFetch(atlas, ivec2(fine), 0);
+    if (edge >= 64.) colour = sharp;
+    else colour = mix(colour, sharp, smoothstep(0., 64., edge));
 }
 )";
-static_assert(kFeather == 64);
+static_assert(kFeather == 64 && kColumns == 16);
 
 }  // namespace
 
@@ -45,6 +54,7 @@ bool Pass::Make() {
     if (samples != 2 || !(program_ = program::Link(vertex, fragment, "space: focus"))) return false;
     glUseProgram(program_);
     glUniform1i(glGetUniformLocation(program_, "atlas"), 0);
+    regions_ = glGetUniformLocation(program_, "regions[0]");
     extent_ = glGetUniformLocation(program_, "extent");
     base_ = glGetUniformLocation(program_, "base");
     tile_ = glGetUniformLocation(program_, "tile");
@@ -82,10 +92,15 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
         fine.clip = Remap(fine.clip, w, h, c);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, scratch_.fbo);
+    // Both active extents get a fresh clear, including the sampling apron.
+    // Let a tiling GPU skip loading old pixels outside a partial clear.
+    const GLenum colour = GL_COLOR_ATTACHMENT0;
+    gl_.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &colour);
     renderer.Draw(draws, views, detail ? 4 : 2, light);
     const GLenum depth = GL_DEPTH_ATTACHMENT;
     gl_.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &depth);
     glBindFramebuffer(GL_FRAMEBUFFER, destination);
+    gl_.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &colour);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glEnable(GL_SCISSOR_TEST);
@@ -97,11 +112,19 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     glBindTexture(GL_TEXTURE_2D, scratch_.colour);
     for (int e : {0,1}) {
         if (!eyes[e].sees) continue;
-        const auto area = Occupied(eyes[e].clip,w,h,draws);
-        if (!area.any()) continue;
-        glScissor(e*w+area.x, area.y, area.w, area.h);
+        float boxes[kColumns * 4];
+        int count = 0;
+        for (auto r : Occupied(eyes[e].clip,w,h,draws)) {
+            if (!r.any()) continue;
+            float *v = boxes + 4 * count++;
+            v[0] = 2.f*r.x/w-1, v[1] = 2.f*r.y/h-1;
+            v[2] = 2.f*(r.x+r.w)/w-1, v[3] = 2.f*(r.y+r.h)/h-1;
+        }
+        if (!count) continue;
+        glUniform4fv(regions_, count, boxes);
+        glScissor(e*w, 0, w, h);
         glViewport(e*w, 0, w, h);
-        glUniform4f(extent_, e*w, 0, w, h);
+        glUniform4f(extent_, e*w, 0, float(bw)/w, float(bh)/h);
         glUniform4f(base_, e*bw, 0, bw, bh);
         glUniform4f(slot_, e*kTile, bh, 1.f/width, 1.f/height);
         if (detail) {
@@ -110,7 +133,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
             glUniform4f(feather_, c.x ? c.x+kGuard : -kFeather, c.y ? c.y+kGuard : -kFeather,
                         c.x+c.w == w ? w+kFeather : c.x+c.w-kGuard, c.y+c.h == h ? h+kFeather : c.y+c.h-kGuard);
         } else glUniform4f(feather_, 0, 0, 0, 0);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDrawArrays(GL_TRIANGLES, 0, 6 * count);
     }
     glBindTexture(GL_TEXTURE_2D, 0);
     glDisable(GL_SCISSOR_TEST);

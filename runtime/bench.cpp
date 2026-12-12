@@ -72,6 +72,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     sheetplan::Plan previous;
     sheetplan::Pixels oldPx;
     int overlap = 0, pairs = 0;
+    unsigned detail = 0, baseOnly = 0;
     auto draw = [&](const meshgpu::Eye *views, const avatar::Vec *point) {
         if (split && std::max(views[0].w, views[0].h) > 2048)
             return pass.Draw(output.fbo, renderer, draws, views, light, point);
@@ -107,6 +108,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             if (!backend::Through(head, standing.plan(), standing.px(), eyes)) return false;
             pair = overlap && backend::Through(head, previous, oldPx, old);
         }
+        const auto before = pass.pairs, reduced = pass.baseOnly;
         timer.Begin({gpu.size(), request.mode, pair});
         const auto point = split && !pair ? focus::Target(head, draws) : avatar::Vec{};
         if (!draw(eyes, pair ? nullptr : &point) || (pair && !draw(old, nullptr))) {
@@ -120,12 +122,14 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             if (elapsed < kWarm) return;
             if (overlap) --overlap;
             pairs += sample.overlap;
+            detail += pass.pairs - before;
+            baseOnly += pass.baseOnly - reduced;
             const auto &plane = standing.plan();
             density.push_back(standing.px().w * (sheetplan::Look(head).between - plane.centre).dot(plane.out) / plane.width);
             gpu.push_back(result), cpu.push_back(ms);
         });
     }
-    if (split) std::printf("bench: focus %u stereo pairs, %u base only (including warmup)\n", pass.pairs, pass.baseOnly);
+    if (split) std::printf("bench: focus %u stereo pairs, %u base only (measured faces)\n", detail, baseOnly);
     if (motion) std::printf("bench: motion, %d refits, %d overlap pictures, %d recoveries, median %.1f px/tan\n",
                             standing.times()-1, pairs, standing.recoveries(), Median(density));
     std::sort(gpu.begin(), gpu.end());

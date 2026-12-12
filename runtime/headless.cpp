@@ -123,7 +123,16 @@ int Run(const space::Ask &ask, const std::string &out) {
         if (status == 0 && ask.bench > 0) {
             std::vector<world::Draw> draws = world.Draws();
             in.AddDraws(draws);
-            if (!bench::Run(renderer, head, draws, ask.quality, ask.bench, ask.motion)) status = 1;
+            // Same transforms, app state, materials and camera sequence for all three.
+            auto run = [&](quality::Mode mode) {
+                auto request = ask.quality;
+                request.mode = mode;
+                return bench::Run(renderer, head, draws, request, ask.bench, ask.motion);
+            };
+            using quality::Mode;
+            if (ask.quality.mode == Mode::Focus && ask.quality.cap(true) > 2048 &&
+                (!run(Mode::Fitted) || !run(Mode::Uniform))) status = 1;
+            if (!status && !run(ask.quality.mode)) status = 1;
         }
         in.Free();
         world.Clear();

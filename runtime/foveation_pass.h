@@ -21,7 +21,7 @@ private:
     rendertarget::Gl gl_;
     rendertarget::Target scratch_;
     GLuint program_ = 0;
-    GLint extent_, base_, tile_, feather_, slot_;
+    GLint regions_, extent_, base_, tile_, feather_, slot_;
 };
 
 }  // namespace focus
