@@ -18,6 +18,14 @@ The initial aperture stayed 2.738 × 2.225 m across these trials. The fit guard 
 
 **Decision.** Direct 2560 stayed below 2 ms p95 on this workload. Keep it opt-in for a wearer comparison. Test hidden import, normal reading, movement, a simultaneous texture load and return from standby in an actual session. Record the effective tier through each run. Exclude downgraded images from any claim about the larger grid. A masked acuity check or native post-compositor capture remains necessary. Build split only if the added detail survives and direct timing fails under real use.
 
+## Walking back to Blocks
+
+In the first worn trial with both apps, uniform fell back to fitted after four pictures. The server then stayed at 2048. It missed 1,113 of 11,695 estimated submission deadlines. These are server timings. They do not measure SteamVR presentation. The trial cannot establish whether 2560 improves readability.
+
+The table centre stayed fixed across 323 samples. On two returns the old overlay remained visible until the eyes were about 15 cm from its plane. Distance to the centre can stay large on an off-axis approach. A repeated image then amplifies small head movements, and the surface carries fewer pixels per degree until the next overlay takes over. Fitted and uniform now request a new plane below 33 cm of perpendicular clearance. The 45 cm minimum for a new plane in front of a screen leaves 12 cm before another such request.
+
+A 173 s replay used recorded poses and frame times, approximate object bounds and desktop placement, and a 44 ms switch within a 64 ms transition. Across the two approaches it predicted 64 draws below 25 cm before the change and none after. Total placements rose from 202 to 209. The largest estimated frame-to-frame jump of the table centre fell from 2.30° to 1.00° on one approach and from 1.80° to 1.15° on the other. This model holds frame timing fixed even when the set of transitions changes. Repeat both walks in fitted mode with the desktop visible and check for jitter, blurry text, gaps and extra transitions on the headset.
+
 ## What to improve
 
 On one Frame the installed server reported a target of 1203 pixels per tangent. In 34 seconds with both apps open, 2,753 recorded draws outside overlay transitions gave an estimated median of 393 at the sheet normal (10th to 90th percentile 288 to 479). This is a density on the intermediate image. It varies with angle and distance and says nothing directly about panel resolution.

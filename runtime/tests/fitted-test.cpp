@@ -13,7 +13,43 @@ static world::Draw make(double x, double y, double z, double w, double h, double
     return d;
 }
 
+// A foreground panel brings the sheet close. Walking up to the panel
+// must leave the outgoing sheet usable until the spare takes over.
+static void approach() {
+    const screenfit::Screen screen{{0, 1.6, -.4}, {1,0,0}, {0,1,0}, {0,0,1}, 1, .6};
+    const std::vector<world::Draw> scene{make(0,1.6,-.3,.05,.05,.01,0), make(0,1.6,-1.6,.8,.40,.03,0)};
+    for (bool fitted : {false, true}) {
+        standing::Standing s(fitted);
+        auto head = sheetplan::HeadAt({0,1.6,0}, {0,0,-1});
+        assert(s.Stand(head, scene, 2048, 0, {screen}));
+        auto first = s.plan();
+        assert(std::abs(first.away - screenfit::kFloor) < .001);
+        for (int i = 1; i <= 15; ++i) {
+            head.pose.m[2][3] = -.01f * i;
+            assert(s.Stand(head, scene, 2048, i / 90., {screen}));
+            if (i <= 10) assert(s.times() == 1);
+            if (s.times() > 1) {
+                const double old = (sheetplan::Look(head).between - first.centre).dot(first.out);
+                // At 0.9 m/s there is still 25 cm at the end of a 60 ms handoff.
+                assert(old - .9 * .060 > .25);
+                assert(s.plan().away >= screenfit::kFloor - 1e-6);
+                const auto need = standing::Needed(s.plan(), head, scene);
+                assert(need.fits && standing::Within(need.rect, s.plan()));
+                break;
+            }
+        }
+        assert(s.times() == (fitted ? 2 : 1));
+        const auto before = s.times();
+        for (int i = 0; i < 100; ++i) {
+            head.pose.m[2][3] += .0001f;
+            assert(s.Stand(head, scene, 2048, .2 + i / 90., {screen}));
+        }
+        assert(s.times() == before);
+    }
+}
+
 int main() {
+    approach();
 
     auto h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1}, .064, 1.7);
     h.sharp = 1203;

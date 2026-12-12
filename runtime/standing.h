@@ -95,6 +95,12 @@ private:
     // The viewer's still about where it was put to be seen from.
     bool Faces(const Head &h) const {
         const Vec now = sheetplan::Look(h).between - at_;
+        // Distance to the centre can stay large while the viewer walks
+        // almost through an off-centre sheet. Allow for the old face still
+        // being visible during takeover. The 45 cm screen floor leaves
+        // 12 cm of travel before this can fire again.
+        constexpr double kRefitNear = 0.33;
+        if (fitted_ && now.dot(plan_.out) < kRefitNear) return false;
         const double ratio = now.norm() / from_.norm();
         return ratio >= kCloser && ratio <= kFarther && now.unit().dot(from_.unit()) >= std::cos(kRound);
     }
