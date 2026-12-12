@@ -35,6 +35,7 @@ let glassGap = 0.002
     private var appeared: [String: LifecycleNode] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     private var after: [@MainActor () -> Void] = []
+    private var releasedDrag: UInt32?
     private var drags: [UInt32: Drag] = [:]
     /// Drags nothing took, as they began: a button's press whose ray moved (see `event`).
     private var strays: [UInt32: ft_ev_event] = [:]
@@ -191,7 +192,10 @@ let glassGap = 0.002
         layers = live
     }
 
+    private var scheduled = false
     private func place(_ specs: [HostSpec]) {
+        var moving = false
+        let now = ProcessInfo.processInfo.systemUptime
         hosts = specs
         placements = [:]
         let area = points
@@ -200,13 +204,23 @@ let glassGap = 0.002
             let x = (Double(h.frame.midX) - Double(area.width) / 2) / pointsPerMeter
             let y = -(Double(h.frame.midY) - Double(area.height) / 2) / pointsPerMeter
             // in a window its content starts on the glass, or stands in the depth .frame(depth:) gave it
-            let own = h.pose.depth
+            var pose = h.pose
+            for effect in h.pose.effects where effect(now, &pose) { moving = true }
+            let own = pose.depth
             let z = isVolume || isImmersive ? h.z : -size.depth / 2 + h.z + (own ?? 0) / 2 / pointsPerMeter
-            let p = HostPlacement(scene: scene, origin: SIMD3(Float(x), Float(y), Float(z)),
+            let p = HostPlacement(scene: scene, origin: SIMD3(Float(x), Float(y), Float(z + pose.shift / pointsPerMeter)),
                                   size: Size3D(width: Double(h.frame.width), height: Double(h.frame.height), depth: own ?? depth),
-                                  zOrigin: (own ?? (isVolume ? depth : 0)) / 2, pose: h.pose)
+                                  zOrigin: (own ?? (isVolume ? depth : 0)) / 2, pose: pose)
             placements[ObjectIdentifier(h.host)] = p
             h.host.place(p)
+        }
+        if moving && !scheduled {
+            scheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(11)) { [weak self] in
+                guard let self, self.isOpen else { return }
+                self.scheduled = false
+                self.place(self.hosts)
+            }
         }
     }
 
@@ -245,15 +259,21 @@ let glassGap = 0.002
         switch Int(e.kind) {
         case Int(FT_PRESS.rawValue):
             presses = presses.filter { $0.value.down }
-            guard let control = (Space.shared.object(e.entity) as? LiveLayer)?.control else { return }
-            presses[e.gesture] = (control, true)
-            invalidate()
-            return
+            releasedDrag = nil
+            if let control = (Space.shared.object(e.entity) as? LiveLayer)?.control {
+                presses[e.gesture] = (control, true)
+                invalidate()
+            }
         case Int(FT_RELEASE.rawValue):
-            guard presses[e.gesture] != nil else { return }
-            presses[e.gesture]?.down = false
-            invalidate()
-            return
+            if presses[e.gesture] != nil {
+                presses[e.gesture]?.down = false
+                invalidate()
+            }
+            // Release precedes tap or drag-end, and on cancellation may arrive alone.
+            guard drags[e.gesture]?.handler.immediate == true else { return }
+            releasedDrag = e.gesture
+            e.kind = FT_DRAG_END.rawValue
+            fallthrough
         case Int(FT_DRAG_CHANGE.rawValue), Int(FT_DRAG_END.rawValue):
             let ended = Int(e.kind) == Int(FT_DRAG_END.rawValue)
             guard var d = drags[e.gesture] else {
@@ -267,8 +287,11 @@ let glassGap = 0.002
             drags[e.gesture] = ended ? nil : d
             _ = d.handler.handle(g)
             return
+        case Int(FT_DRAG_BEGIN.rawValue) where drags[e.gesture] != nil: return
+        case Int(FT_TAP.rawValue) where releasedDrag == e.gesture: return
         default: break
         }
+        let press = Int(e.kind) == Int(FT_PRESS.rawValue)
         let tap = Int(e.kind) == Int(FT_TAP.rawValue)
         let candidates: [(handler: _AnyGesture, at: (ft_ev_event) -> Point3D?, entity: AnyObject?, later: ((ft_ev_event) -> Point3D?)?)]
         // a control that changes size pressed is on a new layer by the time it's let go
@@ -295,6 +318,7 @@ let glassGap = 0.002
             return
         }
         for c in candidates {
+            if press && !c.handler.immediate { return }
             guard let at = c.at(e) else { continue }
             var g = _GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)
             g.source = source
@@ -306,7 +330,7 @@ let glassGap = 0.002
                 return
             }
         }
-        if !tap { strays[e.gesture] = e }
+        if !tap && !press { strays[e.gesture] = e }
     }
 
     /// The press `began` was, as a tap: nothing on it drags, so a hand that moved as it pressed

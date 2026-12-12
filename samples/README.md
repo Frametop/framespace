@@ -1,9 +1,10 @@
 # Sample apps (`space/samples/`)
 
-visionOS apps for the shared space ([../runtime/README.md](../runtime/README.md)). Their sources use only Apple's public SwiftUI and RealityKit API, with no `#if os(Linux)` and nothing from Frametop, so the same files go in a visionOS app target in Xcode. Blocks also uses FrameSpace's kit for its hands ([../kit/README.md](../kit/README.md)), a package that is itself Apple's API only and goes in Xcode beside it. [Hello World](HelloWorld/README.md) is Apple's own sample, the most complete thing here to try; the other five are Frametop's. Here each is a Swift package that builds them against the shared space's SDK ([../sdk/Package.swift](../sdk/Package.swift)) in the SDK container. Frametop's five haven't been built with Xcode yet: the claim rests on the API they call.
+visionOS apps for the shared space ([../runtime/README.md](../runtime/README.md)). Their sources use only Apple's public SwiftUI and RealityKit API, with no `#if os(Linux)` and nothing from Frametop, so the same files go in a visionOS app target in Xcode. Blocks also uses FrameSpace's kit for its hands ([../kit/README.md](../kit/README.md)), a package that is itself Apple's API only and goes in Xcode beside it. [Hello World](HelloWorld/README.md) is Apple's own sample, the most complete thing here to try; five are Frametop's. Dicer comes from a separate visionOS project. Here each is a Swift package that builds them against the shared space's SDK ([../sdk/Package.swift](../sdk/Package.swift)) in the SDK container. Frametop's five haven't been built with Xcode yet: the claim rests on the API they call.
 
 | App | What it shows | What it uses |
 |---|---|---|
+| [Dicer](https://github.com/Volorf/Dicer-VisionOS/tree/3ebb281e712c3191310628b96e55b008b9b31ab9) | Press and release the button to roll a die in a volume. | Seven bundled USDC models, zero-distance drag, animated 3D rotation and front padding |
 | [Hello World](HelloWorld/README.md) | Apple's sample: a window with three parts, a globe in a volume, the Earth and what orbits it in the room. | Navigation, pickers, `Model3D`, Reality Composer Pro's packages, custom components and systems, `ImmersiveSpace` |
 | [Shapes](Shapes/) | A window with a button that opens a volume: a shelf with a box, a ball and a cone. A tap changes the ball's colour, a drag moves the cone. | `WindowGroup` (one plain, one `.volumetric`), `openWindow`, `RealityView`, generated meshes, `SimpleMaterial`, `SpatialTapGesture` and `DragGesture` targeted to entities, hover |
 | [Viewer](Viewer/) | A lantern from the app's own USDZ, in a window as a `Model3D` and in a volume as entities. It circles, and a tap puts its light out. | `Model3D`, `Entity(named:)` from the bundle, `OrbitAnimation`, `UnlitMaterial`, collision shapes from a model, `TapGesture`, state driving `RealityView`'s `update` |
@@ -12,6 +13,10 @@ visionOS apps for the shared space ([../runtime/README.md](../runtime/README.md)
 | [Blocks](Blocks/) | A table of blocks in the room: push them with your hands, take one between your thumb and a finger (or pinch it), let go to throw it. | `ImmersiveSpace`, the kit's `PlayHands` (`AnchorEntity` on a hand's joints) with `SpatialTrackingSession`, physics bodies and `CollisionEvents`, `DragGesture` with `handActivationBehavior(.pinch)` |
 
 `Viewer/make-model.py` writes `Viewer/Sources/Lantern.usdz` (it's committed; run it again after changing the model).
+
+## Dicer
+
+Run [Dicer/build.sh](Dicer/build.sh) from this directory as `./Dicer/build.sh`. It checks the SHA-256 of the pinned MIT project, regenerates the Swift package with the importer and bundles the release with its license and upstream revision. The importer removes previews. There are no manual Swift changes. Run `python3 tests/test_space_dicer.py` from the repository root after building the server. The SDK approximates the spring on spatial content. The flat button changes color but does not scale.
 
 ## Opening one in the headset
 

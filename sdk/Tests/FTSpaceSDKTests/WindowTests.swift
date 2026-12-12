@@ -160,6 +160,34 @@ final class WindowTests: XCTestCase {
         return e
     }
 
+    func testPressStartsZeroDistanceDragOnce() {
+        MainActor.assumeIsolated {
+            let (fake, sent) = open(WindowGroup(id: "w") { Grows() }) { !targets($0).isEmpty }
+            let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
+            guard let layer = targets(sent).first else { return XCTFail("no layer") }
+            fake.send(FT_EV_EVENT, event(FT_PRESS, scene: scene, entity: layer, gesture: 1))
+            spin { !Seen.values.isEmpty }
+            XCTAssertEqual(Seen.values, [1])
+            for kind in [FT_RELEASE, FT_TAP] {
+                fake.send(FT_EV_EVENT, event(kind, scene: scene, entity: layer, gesture: 1))
+            }
+            spin { Seen.values.last == -1 }
+            XCTAssertEqual(Seen.values, [1, -1])
+        }
+    }
+
+    func testSpringRetargetsFromCurrentPoseAndStops() {
+        let track = SpatialTrack(0)
+        track.set(720, animation: .bouncy(duration: 2), now: 1)
+        XCTAssertEqual(track.sample(1), 0)
+        XCTAssertGreaterThan(track.sample(1.5), 720)
+        let middle = track.sample(1.6)
+        track.set(0, animation: .bouncy(duration: 1), now: 1.6)
+        XCTAssertEqual(track.sample(1.6), middle)
+        XCTAssertFalse(track.moving(2.6))
+        XCTAssertEqual(track.sample(2.6), 0)
+    }
+
     func testADragWhoseLayerWentGoesOn() {
         MainActor.assumeIsolated {
             var (fake, sent) = open(WindowGroup(id: "w") { Grows() }) { !targets($0).isEmpty }

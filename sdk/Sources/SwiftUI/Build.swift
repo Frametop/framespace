@@ -7,6 +7,7 @@
     package var env: EnvironmentValues
     /// The stack a view is directly in, for Spacer and Divider.
     package var axis: Axis?
+    var animation: Animation?
 
     package init(window: WindowHost, path: String, env: EnvironmentValues) {
         self.window = window

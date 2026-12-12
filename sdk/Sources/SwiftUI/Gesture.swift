@@ -263,9 +263,11 @@ extension CoordinateSpace3D where Self == GlobalCoordinateSpace { public static 
 package final class _AnyGesture {
     package let handle: (_GestureEvent) -> Bool
     package let entityOnly: Bool
+    let immediate: Bool
     package init<V>(_ r: _Recognizer<V>) {
         handle = { r.handle($0) }
         entityOnly = r.entityOnly
+        immediate = r.taps && r.drags
     }
 }
 

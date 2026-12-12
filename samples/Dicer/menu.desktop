@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dicer (Vision Pro)
+Comment=Roll a 3D die in a volume
+Exec=@RUN@ Dicer
+Icon=applications-games
+Categories=Utility;
+X-Frametop-Menu=tools
+Keywords=vision pro;visionos;dice;

@@ -1,6 +1,6 @@
 // The view modifiers: layout (padding, frame, offset), paint (background, overlay, foreground,
 // glass), text, state and lifecycle. Those with nothing to do on the Frame yet (toolbars,
-// ornaments, sheets, animations) are accepted and change nothing, so apps build.
+// ornaments, sheets) are accepted and change nothing, so apps build.
 
 extension View {
     // MARK: layout
@@ -188,7 +188,7 @@ extension View {
     public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, z: CGFloat = 1, anchor: UnitPoint3D = .center) -> some View { self }
     public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some View { self }
     public func transform3DEffect<T>(_ transform: T) -> some View { self }
-    public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View { self }
+    public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View { modifier(AnimatedValue(animation: animation, value: value)) }
     public func animation(_ animation: Animation?) -> some View { self }
     public func transition(_ t: AnyTransition) -> some View { self }
     public func contentTransition(_ t: ContentTransition) -> some View { self }
@@ -315,7 +315,12 @@ public struct ContentShapeKinds: OptionSet, Sendable {
 }
 public struct Animation: Hashable, Sendable {
     public static let `default` = Animation(), linear = Animation(), easeIn = Animation(), easeOut = Animation(), easeInOut = Animation()
-    public static let spring = Animation(), bouncy = Animation(), smooth = Animation(), snappy = Animation(), interactiveSpring = Animation()
+    var duration = 0.0, frequency = 0.0
+    public static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
+        Animation(duration: duration.isFinite ? max(0, duration) : 0,
+                  frequency: 12 * min(2, max(0, 1 + extraBounce)))
+    }
+    public static let spring = Animation(), bouncy = Animation.bouncy(), smooth = Animation(), snappy = Animation(), interactiveSpring = Animation()
     public static func linear(duration: Double) -> Animation { Animation() }
     public static func easeIn(duration: Double) -> Animation { Animation() }
     public static func easeOut(duration: Double) -> Animation { Animation() }
@@ -327,7 +332,7 @@ public struct Animation: Hashable, Sendable {
     public func repeatForever(autoreverses: Bool = true) -> Animation { self }
     public func repeatCount(_ n: Int, autoreverses: Bool = true) -> Animation { self }
 }
-/// Changes made in `body` show at once: there are no animations yet.
+/// Changes made in `body` show at once: implicit transactions are not animated.
 @MainActor public func withAnimation<R>(_ animation: Animation? = .default, _ body: () throws -> R) rethrows -> R { try body() }
 public struct AnyTransition: Sendable {
     public static let opacity = AnyTransition(), scale = AnyTransition(), slide = AnyTransition(), identity = AnyTransition()

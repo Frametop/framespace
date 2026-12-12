@@ -50,6 +50,8 @@ package struct HostPose {
     package var rotation = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
     package var scale: Float = 1
     package var opacity: Float = 1
+    var shift = 0.0
+    var effects: [(Double, inout HostPose) -> Bool] = []
     /// Its view's depth, points, when .frame(depth:) gave it one.
     package var depth: Double?
     package init() {}
@@ -92,16 +94,20 @@ final class PositionNode: Node {
 
 extension View {
     public func rotation3DEffect(_ rotation: Rotation3D, anchor: UnitPoint3D = .center) -> some View {
-        node(wrap: { n, _ in PoseNode(n) { $0.rotation = $0.rotation * rotation.content } })
+        node(wrap: { n, _ in PoseNode(n) {
+            $0.effects.append { _, pose in pose.rotation = pose.rotation * rotation.content; return false }
+        } })
     }
     public func rotation3DEffect(_ angle: Angle, axis: RotationAxis3D, anchor: UnitPoint3D = .center) -> some View {
-        rotation3DEffect(Rotation3D(angle: angle, axis: axis), anchor: anchor)
+        spatialEffect(angle.radians, axis: axis) { pose, radians, axis in
+            pose.rotation = pose.rotation * Rotation3D(angle: .radians(radians), axis: axis).content
+        }
     }
     public func rotation3DEffect(_ angle: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint3D = .center) -> some View {
-        rotation3DEffect(Rotation3D(angle: angle, axis: RotationAxis3D(x: Double(axis.x), y: Double(axis.y), z: Double(axis.z))), anchor: anchor)
+        rotation3DEffect(angle, axis: RotationAxis3D(x: Double(axis.x), y: Double(axis.y), z: Double(axis.z)), anchor: anchor)
     }
     public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View {
-        node(wrap: { n, _ in PoseNode(n) { $0.scale *= Float(s) } })
+        spatialEffect(Double(s)) { pose, amount, _ in pose.scale *= Float(amount) }
     }
     /// The depth its 3D content fits in, standing out from the view's back.
     public func frame(depth: CGFloat?, alignment: DepthAlignment = .center) -> some View {

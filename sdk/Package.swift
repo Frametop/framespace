@@ -56,7 +56,10 @@ let package = Package(
         .target(name: "FTSpaceRuntime", dependencies: ["CFTSpace", "simd"]),
         // model objects that say when they change (ObservableObject, @Published): that part of Combine
         .target(name: "Combine"),
-        .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpaceUI", "CPangoCairo", "simd", "Combine"]),
+        // Swift 6.3.2 aborts in PerformanceSILLinker importing the tuple rotation3DEffect
+        // overload into a Swift 5 app. Keep release optimization within this module.
+        .target(name: "SwiftUI", dependencies: ["FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpaceUI", "CPangoCairo", "simd", "Combine"],
+                swiftSettings: [.unsafeFlags(["-disable-cmo"], .when(configuration: .release))]),
         // the hands and the headset, for apps that ask (RealityKit's hand anchors name its joints)
         .target(name: "ARKit", dependencies: ["SwiftUI", "FTSpaceRuntime", "simd", "Combine"]),
         .target(name: "QuartzCore"),
