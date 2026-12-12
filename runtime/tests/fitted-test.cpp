@@ -1,0 +1,79 @@
+#include "../standing.h"
+#include <cmath>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
+#include <cassert>
+
+static world::Draw make(double x, double y, double z, double w, double h, double depth, double yaw) {
+    world::Draw d;
+    d.world = math34::YawAt(yaw, 1, x, y, z);
+    d.hi[0] = w/2, d.hi[1] = h/2, d.hi[2] = depth/2;
+    for (int i = 0; i < 3; ++i) d.lo[i] = -d.hi[i];
+    return d;
+}
+
+int main() {
+
+    auto h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1}, .064, 1.7);
+    h.sharp = 1203;
+    for (int burst : {1, 2, 3}) {
+        standing::Standing s(true);
+        const auto place = [&](double t, double w) {
+            assert(s.Stand(h, {make(0,1.6,-1,w,w,0,0)}, 2048, t));
+        };
+        place(0, .25);
+        place(.25, burst == 3 ? 1.50 : 1.6);
+        if (burst >= 2) place(.5, burst == 3 ? 2.70 : 3.23);
+        if (burst == 3) { h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1}, .064, 2.8); h.sharp = 1203; place(.75, 5.4); }
+        const int start = s.times();
+        const double at = .25 * burst + 6;
+        const double w = burst == 1 ? 1.6 : burst == 3 ? 2.70 : 3.04;
+        place(at - .01, w);
+        printf("burst %d stood %d width %.2f wake %.2f\n", burst, start, s.plan().width, s.wake());
+        assert(s.times() == burst + 1 && s.wake() == at);
+        const double area = s.plan().width * s.plan().height;
+        place(at, w);
+        assert(s.recoveries() == (burst > 1));
+        if (burst > 1) assert(s.plan().width * s.plan().height <= area * .5);
+        place(30, w);
+        assert(s.times() == start + (burst > 1));
+    }
+    for (int scene = 0; scene < 3; ++scene) {
+        std::vector<world::Draw> draws = {make(0,1.3,-1,.32,.32,.32,0), make(0,1,-.6,.24,.192,0,0)};
+        if (scene >= 1) draws.push_back(make(.46,1.5,-.38,.46,.34,0,-.88));
+        if (scene >= 2) draws.push_back(make(.35,.95,-.37,.75,.06,.45,-.88));
+        int arms[3] = {};
+        standing::Standing stable(true), reference(true, false);
+        for (int i = 0; i < 900; ++i) {
+            double t = i/90., yaw = .6*sin(t*1.4);
+            auto head = sheetplan::HeadAt({.055*sin(t),1.6+.03*cos(1.3*t),.04*sin(t*.5)}, {-sin(yaw),0,-cos(yaw)});
+            head.sharp = 1203;
+            standing::Standing a, b(true);
+            if (!a.Stand(head, draws, 2048, t)) continue;
+            assert(b.Stand(head, draws, 2048, t));
+            ++arms[b.arm()];
+            if (b.arm()) {
+                const auto n = standing::Needed(b.plan(), head, draws);
+                assert(n.fits && standing::Within(n.rect, b.plan()));
+                assert(b.px().w / b.plan().width >= 1.15 * a.px().w / a.plan().width - 1e-6);
+            }
+            reference.Stand(head, draws, 2048, t);
+            stable.Stand(head, draws, 2048, t);
+            if (stable.arm()) {
+                const auto n = standing::Needed(stable.plan(), head, draws);
+                assert(n.fits && standing::Within(n.rect, stable.plan()));
+            }
+        }
+        printf("scene %d broad %d margin %d narrow %d refits %d -> %d\n", scene, arms[0], arms[1], arms[2], reference.times(), stable.times());
+        assert(stable.times() - 1 - stable.recoveries() <= (reference.times() - 1 - reference.recoveries()) * 1.1);
+        if (scene == 1) assert(arms[1] + arms[2] > 450);
+    }
+    standing::Standing trial(true);
+    std::vector<world::Draw> wide{make(0,1.6,-1,4,3,0,0)};
+    assert(trial.Stand(h, wide, 2560, 0));
+    const auto first = trial.plan();
+    assert(trial.px().w == 2560 && trial.Stand(h, wide, 2048, 1));
+    assert(trial.px().w == 2048 && first.width == trial.plan().width);
+    assert((first.centre - trial.plan().centre).norm() == 0);
+}
