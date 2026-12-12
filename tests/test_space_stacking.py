@@ -43,11 +43,15 @@ class SpaceStackingTest(blocks.SpaceBlocksTest):
     def move(self, seconds, **ways):
         """Hands on their way: side -> (a point for a time from 0 to 1, marks, shape, turn, shake)."""
         start = time.monotonic()
-        while (t := (time.monotonic() - start) / seconds) < 1:
+        # Advance the same seeded path through the exact endpoint each run.
+        # A wall-time loop skips the final pose and changes the noise sequence.
+        frames = round(60 * seconds)
+        for frame in range(1, frames + 1):
+            t = frame / frames
             for side, (way, *how) in ways.items():
                 self.put(side, way(t), *how)
             self.hands.write()
-            time.sleep(1 / 60)
+            time.sleep(max(0, start + t * seconds - time.monotonic()))
 
     def solids(self):
         return [middle for flags, middle, radius in self.around() if flags & 1 and abs(radius - SIDE / 2 * math.sqrt(3)) < 0.004]
@@ -67,6 +71,9 @@ class SpaceStackingTest(blocks.SpaceBlocksTest):
         grip = [top[0], top[1] + 0.035, top[2]]
         for tries in range(3):
             self.move(0.5, left=still, right=(ends(over, grip), ENDS, 'open'))
+            # Pinch selection samples the first closed sighting. Let the
+            # tracked fingertips reach the grip before closing.
+            self.move(0.1, left=still, right=(ends(grip, grip), ENDS, 'open'))
             self.move(0.3, left=still, right=(ends(grip, grip), ENDS, 'pinch'))
             self.move(0.4, left=still, right=(ends(grip, over), ENDS, 'pinch'))
             if any(math.dist(m, over) < 0.12 for m in self.solids()):

@@ -2,6 +2,26 @@
 // tick would also re-evaluate arbitrary app code (including random axes).
 import Foundation
 
+public struct Animation: Hashable, Sendable {
+    public static let `default` = Animation(), linear = Animation(), easeIn = Animation(), easeOut = Animation(), easeInOut = Animation()
+    var duration = 0.0, damping = 0.7
+    public static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {
+        Animation(duration: duration.isFinite ? max(0, duration) : 0,
+                  damping: min(1, max(0.2, 0.7 - extraBounce)))
+    }
+    public static let spring = Animation(), bouncy = Animation.bouncy(), smooth = Animation(), snappy = Animation(), interactiveSpring = Animation()
+    public static func linear(duration: Double) -> Animation { Animation() }
+    public static func easeIn(duration: Double) -> Animation { Animation() }
+    public static func easeOut(duration: Double) -> Animation { Animation() }
+    public static func easeInOut(duration: Double) -> Animation { Animation() }
+    public static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation { Animation() }
+    public static func spring(duration: Double, bounce: Double = 0, blendDuration: Double = 0) -> Animation { Animation() }
+    public func delay(_ d: Double) -> Animation { self }
+    public func speed(_ s: Double) -> Animation { self }
+    public func repeatForever(autoreverses: Bool = true) -> Animation { self }
+    public func repeatCount(_ n: Int, autoreverses: Bool = true) -> Animation { self }
+}
+
 public enum Edge3D: Int8, CaseIterable, Sendable {
     case top, leading, bottom, trailing, front, back
     public struct Set: OptionSet, Sendable {
@@ -59,8 +79,11 @@ final class SpatialTrack {
     func sample(_ now: Double) -> Double {
         guard moving(now), curve.duration > 0 else { return target }
         let t = max(0, (now - start) / curve.duration)
-        // A damped spring approximation. The envelope reaches zero at the deadline.
-        let progress = 1 - pow(1 - t, 4) * cos(t * curve.frequency)
+        // Unit step of a damped spring, starting at rest. Keep the
+        // envelope fixed as bounce changes and settle at the deadline.
+        let x = 7 * t
+        let phase = x * sqrt(1 - curve.damping * curve.damping) / curve.damping
+        let progress = 1 - exp(-x) * (cos(phase) + x * (phase == 0 ? 1 : sin(phase) / phase))
         return from + (target - from) * progress
     }
 }

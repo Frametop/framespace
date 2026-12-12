@@ -9,6 +9,38 @@ import test_space_input as inputs
 
 
 class DicerTest(inputs.Pointing):
+    def test_peer_drag_survives_restart(self):
+        app = inputs.apps.REPO / 'samples/Dicer/.build/bundle/Dicer'
+        if not app.exists():
+            self.skipTest('run samples/Dicer/build.sh')
+        self.start('volume', inputs.apps.DEMO, '--still')
+        cone = (.18, -.1, 0)
+        self.point(cone, True)
+        self.settle()
+        self.point(cone, True, aside=.03)
+        self.said.wait(lambda line: line == 'drag 13 begin')
+
+        def scenes(n):
+            end = time.monotonic() + 5
+            while self.ask('scenes').splitlines()[0] != f'ok {n}':
+                self.assertLess(time.monotonic(), end)
+                time.sleep(.02)
+
+        for i in range(2):
+            with subprocess.Popen([app], cwd=self.dir, env=dict(os.environ, FRAMESPACE_SOCKET=self.apps)) as peer:
+                try:
+                    scenes(2)
+                    self.point(cone, True, aside=.04 + .02 * i)
+                    self.said.wait(lambda line: line == 'drag 13 change')
+                    self.assertIsNone(peer.poll())
+                finally:
+                    peer.kill()
+            scenes(1)
+            self.point(cone, True, aside=.05 + .02 * i)
+            self.said.wait(lambda line: line == 'drag 13 change')
+        self.point(cone, False, aside=.07)
+        self.said.wait(lambda line: line == 'drag 13 end')
+
     def test_roll(self):
         bundle = inputs.apps.REPO / 'samples/Dicer/.build/bundle'
         if not (bundle / 'Dicer').exists():
@@ -46,12 +78,25 @@ class DicerTest(inputs.Pointing):
         button = (0, -0.435, 0)
         self.point(button, True)
         said.wait(lambda line: line == 'Down')
-        for _ in range(4):
-            self.drawn.wait(lambda line: line.startswith('drew '))
+
+        def animation(minimum):
+            start = last = time.monotonic()
+            count = 0
+            while time.monotonic() - start < 5:
+                try:
+                    self.drawn.wait(lambda line: line.startswith('drew '), seconds=.4)
+                except AssertionError:
+                    break
+                last = time.monotonic()
+                count += 1
+            self.assertGreater(count, 4)
+            self.assertGreater(last - start, minimum, 'animation ended too soon')
+            self.assertLess(last - start, 4, 'animation did not settle')
+
+        animation(1.4)
         self.point(button, False)
         said.wait(lambda line: line == 'Up')
-        for _ in range(4):
-            self.drawn.wait(lambda line: line.startswith('drew '))
+        animation(.4)
         self.assertIsNone(proc.poll())
 
 

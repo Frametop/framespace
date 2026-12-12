@@ -1,8 +1,8 @@
 # What open-source Vision Pro apps need (counted 2026-12-11)
 
-`tools/port.py check` ([README.md](README.md)) over every Xcode project in 20 public repositories of visionOS apps and examples: 126 projects, each one's app built against the SDK. It's the order to add things to the SDK in: what the most apps need comes first.
+`tools/port.py check` ([README.md](README.md)) over every Xcode project in 20 public repositories of visionOS apps and examples: 126 projects checked against the SDK with `--sources-only`. It's the order to add things to the SDK in: what the most apps need comes first.
 
-- **20 of 126 build as they are.** Another 42 lack three things or fewer.
+- **20 of 126 passed a debug build with resources omitted.** This survey did not run the apps. Another 42 lack three things or fewer.
 - **The first count's largest need is in**: SwiftUI's older way of keeping a model (`ObservableObject` in 27 apps, `@Published`, `@StateObject`, `@ObservedObject`, `@EnvironmentObject`). 16 apps built before it and 20 after: most of the 27 go on to stop at something below.
 - **Now the most-needed**: where windows go and what hangs off them (`ToolbarItem`, `WindowPlacement` and `defaultWindowPlacement`, ornaments), text entry (`TextField`), and pictures and views from UIKit (`UIImage`, `UIViewRepresentable` and its `Context`).
 - Sound (`AudioFileResource`, `Entity.playAudio`, `AVPlayer`), timers through Combine (`Timer.publish` with `onReceive`), and the room's shape (`MeshAnchor`, `PlaneAnchor`) follow.

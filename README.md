@@ -33,6 +33,8 @@ samples/bundle.sh samples/Shapes    # an app
 samples/run.sh Shapes               # opens it in the headset, with SteamVR on
 ```
 
+For an upstream visionOS app, run `samples/Dicer/build.sh` followed by `samples/run.sh Dicer`. The [Dicer guide](samples/README.md#dicer) includes its headless interaction test. Open Shapes beside Dicer to try two independent apps.
+
 With no headset on, `runtime/build/framespace --headless OUT.png` is a shared space that draws to a picture ([runtime/README.md](runtime/README.md)).
 
 ## Installing it

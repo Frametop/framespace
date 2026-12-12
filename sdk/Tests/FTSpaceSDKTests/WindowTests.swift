@@ -180,12 +180,13 @@ final class WindowTests: XCTestCase {
         let track = SpatialTrack(0)
         track.set(720, animation: .bouncy(duration: 2), now: 1)
         XCTAssertEqual(track.sample(1), 0)
-        XCTAssertGreaterThan(track.sample(1.5), 720)
-        let middle = track.sample(1.6)
-        track.set(0, animation: .bouncy(duration: 1), now: 1.6)
-        XCTAssertEqual(track.sample(1.6), middle)
-        XCTAssertFalse(track.moving(2.6))
-        XCTAssertEqual(track.sample(2.6), 0)
+        XCTAssertGreaterThan(track.sample(1.9), 720)
+        XCTAssertLessThan(track.sample(1.9), 760)
+        let middle = track.sample(1.95)
+        track.set(0, animation: .bouncy(duration: 1), now: 1.95)
+        XCTAssertEqual(track.sample(1.95), middle)
+        XCTAssertFalse(track.moving(3))
+        XCTAssertEqual(track.sample(3), 0)
     }
 
     func testADragWhoseLayerWentGoesOn() {

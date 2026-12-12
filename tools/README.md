@@ -13,20 +13,9 @@ tools/port.py count REPORT.json...      # what several apps miss, the most-neede
 
 `PROJECT` is a `.xcodeproj` or the folder one is in, and `--target NAME` picks the app when it has several. It needs nothing of Xcode's and no Mac: it reads `project.pbxproj` itself. `check` needs the SDK container and the SDK's libraries (`sdk/build.sh`), and builds for a minute or more.
 
-```
-$ tools/port.py check ~/src/Dicer-VisionOS
-Dicer VisionOS: 2 Swift files (visionOS)
-  1 #Preview blocks taken out of the copies (a macro only Xcode has)
-  Members the SDK's types don't have:
-    CGFloat.front  [Dicer VisionOS/ContentView.swift:74]
-  Calls the SDK's version doesn't take:
-    .bouncy()  [Dicer VisionOS/ContentView.swift:73 and 1 more]  (cannot call value of non-function type 'Animation': .animation(.bouncy(duration: 2.0), value: angle))
-    .padding3D()  [Dicer VisionOS/ContentView.swift:74]  (extra argument in call: .padding3D(.front, zOffset))
-  A build stops at the first thing it can't make sense of in each expression, so more may show once these are there.
-  the package: build/port/Dicer_VisionOS  (report.json, build.log)
-```
+A successful `check` means the debug build passed. The JSON records the target, whether resources were omitted, the included resource paths and the source locations for each diagnostic. Check the list of missing files and stand-in modules before trying a release build. The compiler cannot tell whether an interaction works.
 
-An app with nothing listed builds as it is: bundle it and open it as a sample (`samples/bundle.sh build/port/NAME`, then `runtime/framespace-open` on the program).
+For a complete example, [Dicer's build script](../samples/Dicer/build.sh) downloads a pinned visionOS project, imports it, compares the seven models with the originals and produces a release bundle. [The interaction test](../tests/test_space_dicer.py) starts it outside the source tree, checks both eyes and presses the roll button.
 
 ### What it takes from the project
 
