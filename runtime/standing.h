@@ -40,14 +40,14 @@ public:
             if (!need.some) return roomySince_ = -1, false;
             plane = need.fits && Faces(h);
             if (plane && (px_.w > most || px_.h > most) && Within(need.rect, plan_) &&
-                !screenfit::Slide(plan_, h, draws, screens)) {
+                !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
                 // Change only the sampling grid on a budget downgrade. Preserve the physical aperture.
                 const double scale = double(most) / std::max(px_.w, px_.h);
                 px_ = {std::max(1, int(std::round(px_.w * scale))), std::max(1, int(std::round(px_.h * scale)))};
                 ++times_;
                 return true;
             }
-            if (plane && Within(need.rect, plan_) && !screenfit::Slide(plan_, h, draws, screens)) {
+            if (plane && Within(need.rect, plan_) && !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
                 if (!Roomy(need.rect, seconds) && !(calm && px_.w * px_.h > kRoomyPx)) return true;
                 shrink = true, checked_ = true;
                 // (it may well be as big again: what makes it so is past the edge of sight)
@@ -59,11 +59,12 @@ public:
         // in the same plane for choice: whatever the picture's off by, it's as much off after as before, and nothing's seen to move
         Plan p;
         if (plane) p = Along(plan_, need, h, draws, grow_, kLeast);
+        if (p.any && fitted_ && !shrink && Reorient(p, h, draws)) plane = false;
         if (!p.any) plane = false, p = sheetplan::Place(h, draws, {true, grow_, kLeast});
         if (!p.any) return false;
         // Keep this plane after the overlap ends so moving back and forth
         // across a screen edge doesn't keep changing overlays.
-        const double slide = screenfit::Slide(p, h, draws, screens);
+        const double slide = screenfit::Slide(p, h, draws, screens, fitted_);
         if (slide > 0) screenfit::Bring(p, h, slide), plane = false;
         // Freeze the 2048 control aperture for the larger sampling grid.
         // Growth needed to keep up with content in the last plane may be
@@ -74,7 +75,7 @@ public:
         if (shrink && fitted_) {
             const auto actual = Needed(choice.plan, h, draws);
             if (!plane || !actual.fits || !Within(actual.rect, choice.plan) ||
-                screenfit::Slide(choice.plan, h, draws, screens) || choice.plan.width * choice.plan.height * 2 > plan_.width * plan_.height)
+                screenfit::Slide(choice.plan, h, draws, screens, fitted_) || choice.plan.width * choice.plan.height * 2 > plan_.width * plan_.height)
                 return roomySince_ = seconds, true;
             if (calm) ++recovered_;
         }
@@ -104,7 +105,9 @@ private:
         // being visible during takeover. The 45 cm screen floor leaves
         // 12 cm of travel before this can fire again.
         constexpr double kRefitNear = 0.33;
-        if (fitted_ && now.dot(plan_.out) < kRefitNear) return false;
+        // On a long approach the image can lose most of its angular
+        // resolution well before the absolute clearance limit.
+        if (fitted_ && now.dot(plan_.out) < std::max(kRefitNear, 0.70 * from_.dot(plan_.out))) return false;
         const double ratio = now.norm() / from_.norm();
         return ratio >= kCloser && ratio <= kFarther && now.unit().dot(from_.unit()) >= std::cos(kRound);
     }

@@ -65,7 +65,65 @@ static void pastPanel() {
     assert(fitted.px().w / fitted.plan().width >= 1.15 * control.px().w / control.plan().width);
 }
 
+// A desktop in the other direction must not pull a floor scene up to the
+// viewer. A conflict near either lens edge still needs the clearance.
+static void screenEdge() {
+    const screenfit::Screen screen{{0,1.6,-1}, {1,0,0}, {0,1,0}, {0,0,1}, 2, 1};
+    const auto front = sheetplan::HeadAt({0,1.6,0}, {0,0,-1});
+    const auto back = sheetplan::HeadAt({0,1.6,0}, {0,0,1});
+    const auto p = sheetplan::Place(front, {make(0,1.6,-2,.4,.4,0,0)});
+    const std::vector<world::Draw> near{make(.2,1.6,-.6,.02,.02,0,0)};
+    assert(screenfit::Slide(p, back, near, {screen}) > 0);
+    assert(screenfit::Slide(p, back, near, {screen}, true) == 0);
+    auto h = front;
+    for (int e : {0,1}) h.raw[e][1] = .1f;
+    assert(screenfit::Slide(p, h, near, {screen}, true) == 0);
+    for (int e : {0,1}) {
+        h.raw[e][1] = .4f;
+        assert(screenfit::Slide(p, h, near, {screen}, true) > 0);
+        h.raw[e][1] = .1f;
+    }
+}
+
+// The image stays inside the original aperture even when the viewer
+// comes much closer. Restore the sampling density before it halves.
+static void longApproach() {
+    standing::Standing s(true);
+    const std::vector<world::Draw> scene{make(0,1.6,-2,.15,.15,0,0)};
+    auto h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1});
+    assert(s.Stand(h, scene, 2048, 0));
+    h.pose.m[2][3] = -.5;
+    assert(s.Stand(h, scene, 2048, 1) && s.times() == 1);
+    h.pose.m[2][3] = -.7;
+    assert(s.Stand(h, scene, 2048, 1.5) && s.times() == 2);
+    assert(s.px().w * s.plan().away / s.plan().width >= h.sharp - 1);
+}
+
+static void twoPanels() {
+    standing::Standing s(true);
+    auto h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1});
+    h.sharp = 1203;
+    std::vector<world::Draw> scene{make(0,1.6,-1,2,.4,0,0)};
+    assert(s.Stand(h, scene, 2048, 0));
+    scene.push_back(make(2.3,1.6,-1,.4,.4,0,0));
+    h = sheetplan::HeadAt({0,1.6,0}, {sin(.3),0,-cos(.3)});
+    h.sharp = 1203;
+    const auto need = standing::Needed(s.plan(), h, scene);
+    const auto stretched = standing::Along(s.plan(), need, h, scene, .4, standing::kLeast);
+    assert(stretched.any);
+    for (int i = 1; i <= 90; ++i) {
+        assert(s.Stand(h, scene, 2048, i / 90.));
+        const auto visible = standing::Needed(s.plan(), h, scene);
+        assert(visible.fits && standing::Within(visible.rect, s.plan()));
+        assert(s.times() == 2);
+    }
+    assert(s.px().w * s.plan().away / s.plan().width >= 1.15 * 2048 * stretched.away / stretched.width);
+}
+
 int main() {
+    screenEdge();
+    twoPanels();
+    longApproach();
     approach();
     pastPanel();
 

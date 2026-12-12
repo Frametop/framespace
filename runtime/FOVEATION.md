@@ -32,6 +32,14 @@ In a worn fitted session the nearer eye stayed at least 30 cm from the plane acr
 
 Matching Dicer's layer by size suggested a median lowercase height of about four pixels in this walk. The source has about 20. The [guarded comparison](../tests/OPTICS.md) isolates filtering at the same resolution. To reduce wasted space after nearby content has grown rapidly, a new plane can also try the ordinary margin while retaining the broad fallback, stereo coverage and head-turn checks. Expansions on the existing plane still retain their burst protection. An approximate replay with the desktop present changed the projected median from 4.09 to 4.39 pixels and placements from 313 to 320. Verify both effects in motion.
 
+## Two apps and floor blocks
+
+The next walk stayed in fitted mode at 2048. Both apps share one stereo image. A panel entering at a grazing angle can stretch that image even when the viewer is looking at the other app. The desktop clearance test also counted overlaps behind the viewer. This could bring the sheet close to the eyes even while looking down at distant blocks, magnifying the effect of an old picture during head motion.
+
+Fitted and uniform now reject a screen overlap for an eye only if the entire overlap lies beyond a common edge of that eye's frustum, with 15% extra room for a turn. On an expansion beyond the full look-ahead span, try a new orientation if it turns at least five degrees, covers both lenses' visible content and improves nominal density at least 15% before desktop clearance. Refit on approach at 70% of the original perpendicular distance or 33 cm, whichever comes first. The baseline stays unchanged.
+
+With the same approximate replay method, placements fell from 201 to 153 on this walk. Estimated 99th percentile floor-block jump fell from 0.57° to 0.18° and estimated median Dicer lowercase height rose from 4.54 to 5.47 sheet pixels. On the earlier walk placements fell from 325 to 274 and 90th percentile floor jump fell from 0.065° to 0.033°, but the 99th percentile rose from 0.36° to 0.40°. The largest residual jumps included repeated pictures close to the desktop. These estimates hold frame timing fixed and approximate the boxes from their radii. Check floor blocks on a return to the desktop, a second app entering each lens, and the table rim in motion. Also verify foreground objects remain visible over the desktop through a quick turn.
+
 ## What to improve
 
 On one Frame the installed server reported a target of 1203 pixels per tangent. In 34 seconds with both apps open, 2,753 recorded draws outside overlay transitions gave an estimated median of 393 at the sheet normal (10th to 90th percentile 288 to 479). This is a density on the intermediate image. It varies with angle and distance and says nothing directly about panel resolution.

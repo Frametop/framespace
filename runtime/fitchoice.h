@@ -81,6 +81,23 @@ inline bool Within(const Rect &need, const Plan &p) {
     return !need.some() || (need.x0 >= -hw && need.x1 <= hw && need.y0 >= -hh && need.y1 <= hh);
 }
 
+// A second panel entering at a grazing angle can stretch the old plane
+// beyond even a fresh sheet's full look-ahead. Only reconsider its angle
+// during a required expansion. Keep the normal growth reserve for a panel
+// simply getting bigger straight ahead.
+inline bool Reorient(Plan &p, const Head &h, const std::vector<world::Draw> &draws) {
+    const double span = std::max(p.width, p.height) / p.away;
+    if (span <= 2 * sheetplan::kWide) return false;
+    const Plan fresh = sheetplan::Place(h, draws, {true, kGrow, kLeast});
+    constexpr double kTurn = 0.08726646;  // five degrees
+    if (!fresh.any || fresh.out.dot(p.out) >= std::cos(kTurn) ||
+        std::max(fresh.width, fresh.height) * 1.15 > span * fresh.away) return false;
+    const auto visible = Needed(fresh, h, draws);
+    if (!visible.some || !visible.fits || !Within(visible.rect, fresh)) return false;
+    p = fresh;
+    return true;
+}
+
 struct Choice {
     Plan plan;
     sheetplan::Pixels px;
@@ -122,7 +139,7 @@ inline Choice Choose(Plan control, const Head &h, const std::vector<world::Draw>
         if (candidate.density() < broad.density() * 1.15) continue;
         const Need actual = Needed(candidate.plan, h, draws);
         if (actual.some && actual.fits && Within(actual.rect, candidate.plan) &&
-            !screenfit::Slide(candidate.plan, h, draws, screens) && Stable(candidate.plan, h, draws, shrinking ? 0.75f : 0.35f)) return candidate;
+            !screenfit::Slide(candidate.plan, h, draws, screens, true) && Stable(candidate.plan, h, draws, shrinking ? 0.75f : 0.35f)) return candidate;
     }
     return broad;
 }
