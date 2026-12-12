@@ -28,7 +28,10 @@ int main() {
         s.Presented(time);
     };
     show(late, 1, false);
+    show(late, 1.01, false);
+    assert(late.cap == 2560 && late.missed == 2);
     show(late, 2, false);
+    show(late, 2.01, false);
     assert(late.cap == 2048);
     for (int i = 0; i < 6; ++i) show(transitions, 1 + i * .01, true);
     assert(transitions.cap == 2560);
@@ -36,6 +39,17 @@ int main() {
     show(transitions, 3, true);
     show(transitions, 3.01, true);
     assert(transitions.cap == 2048 && transitions.handoffs == 2);
+    assert(req.Parse("focus") && req.cap() == 2560);
+    Session split(req, true);
+    for (int i = 0; i < 24; ++i) show(split, 1+i*.01, false);
+    assert(split.cap == 2560);
+    show(split, 1.25, false);
+    show(split, 1.26, false);
+    assert(split.mode == Mode::Fitted && split.pending && split.cap == 2048);
+    Session failed(req, true);
+    failed.Lower("focus draw failed");
+    assert(failed.mode == Mode::Fitted && failed.pending);
+    assert(Session(req, false).mode == Mode::Baseline);
     req.side = 1792;
     Session small(req, true);
     assert(small.cap == 1792);

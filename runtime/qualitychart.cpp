@@ -1,12 +1,14 @@
 // Known source textures only. Read the raw stereo result before SteamVR, never a user's app.
 #include "bench.h"
-#include "benchtarget.h"
+#include "rendertarget.h"
 #include "../lib/draw/canvas.h"
 
 #include <cmath>
 #include <cstdio>
 
 namespace bench {
+using rendertarget::Gl;
+using rendertarget::Target;
 namespace {
 
 // A row of lowercase e's and an adjacent row of black/white bars. Exactly

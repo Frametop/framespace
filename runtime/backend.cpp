@@ -5,6 +5,7 @@
 #include "../lib/draw/billboard.h"
 #include "../lib/draw/mirror.h"
 #include "standing.h"
+#include "foveation_pass.h"
 #include "twosheets.h"
 
 #include <GLES2/gl2ext.h>
@@ -127,8 +128,11 @@ public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
         if (side > 2048) {
-            if (!sheet_.Admit(side, kSamples) || !make() || !sheet_.Verified(side, kSamples) ||
+            const auto extra = trial_.mode == quality::Mode::Focus ? focus::Pass::bytes : 0;
+            if (!sheet_.Admit(side, kSamples, extra) || !make() || !sheet_.Verified(side, kSamples, extra) ||
+                (extra && !(focus_ = std::make_unique<focus::Pass>())->Make()) ||
                 !sheet_.Probe(maker, session::OverlayKey())) {
+                focus_.reset();
                 sheet_.Free(maker);
                 trial_.Lower("large pool unavailable");
                 if (!make()) return false;
@@ -145,7 +149,7 @@ public:
         }
         return true;
     }
-    void Free(const vroutput::Maker &maker) override { sheet_.Free(maker); }
+    void Free(const vroutput::Maker &maker) override { focus_.reset(); sheet_.Free(maker); }
 
     bool ScreensChanged(double now) override {
         if (now < checkAt_) return false;
@@ -183,6 +187,9 @@ public:
             return false;
         }
         trial_.Begin(still || sheet_.changing());
+        // A static view still needs a detail draw after the outgoing
+        // overlay retires. Never change the plane for focus movement.
+        if (focus_ && trial_.last.overlap) trial_.pending = true;
         One(to, next, p, r);
         if (still) One(*still, old, p, r);
         // Leave the multisample target before fencing its resolved image.
@@ -193,6 +200,7 @@ public:
         return true;
     }
     vroutput::Result Show(const vroutput::Maker &maker) override {
+        if (failed_) return vroutput::Result::Failed;
         const auto result = sheet_.Show(maker);
         if (sheet_.retry() > lastRetry_) {
             lastRetry_ = sheet_.retry();
@@ -216,12 +224,31 @@ private:
         float light[3];
         Light(light);
         sheet_.Next(at);
+        trial_.pass = "direct";
         p.gpu.Begin(trial_.last);   // the second view continues the same query
+        if (focus_ && std::max(at.w, at.h) > 2048) {
+            const bool detail = !trial_.last.overlap && trial_.mode == quality::Mode::Focus;
+            const auto point = detail ? focus::Target(p.head, p.draws) : Vec{};
+            if (focus_->Draw(sheet_.composite(), r, p.draws, eyes, light, detail ? &point : nullptr)) {
+                trial_.pass = focus_->pairs > trial_.pairs ? "detail" : "base";
+                trial_.pairs = focus_->pairs, trial_.baseOnly = focus_->baseOnly;
+                return;
+            }
+            // Replace a failed resolve in full before the one shared fence.
+            trial_.Lower("focus draw failed");
+            focus_.reset();
+            sheet_.Direct();
+            r.Draw(p.draws, eyes, 2, light);
+            failed_ = glGetError() != GL_NO_ERROR;
+            return;
+        }
         r.Draw(p.draws, eyes, 2, light);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
     }
 
+    std::unique_ptr<focus::Pass> focus_;
+    bool failed_ = false;
     double lastRetry_ = 0;
     quality::Session &trial_;
     twosheets::Sheet sheet_;

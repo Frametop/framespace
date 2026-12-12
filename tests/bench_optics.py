@@ -24,8 +24,11 @@ def status(name):
 def check_mode(mode, line):
     cap = 2048 if mode == 'fitted' else 2560
     found = re.search(r'shown, (\d+)x(\d+) an eye;', line)
+    reason = 'head forward' if mode == 'focus' else 'direct'
+    if mode == 'focus' and (not re.search(r'focus pairs [1-9]\d*,', line) or 'last detail' not in line):
+        raise RuntimeError(f'No active stereo crop. {line}')
     if (not found or max(map(int, found.groups())) != cap or
-            f'quality {mode}/{mode} cap {cap} (direct)' not in line):
+            f'quality {mode}/{mode} cap {cap} ({reason})' not in line):
         raise RuntimeError(f'Cannot credit {mode} for this capture. {line}')
 
 
@@ -85,9 +88,13 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--frametop', type=Path, help='existing verification run, fixed 1.6 m pose, headset off')
     source.add_argument('--read', type=Path, help='measure a previous verification run offline')
-    parser.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
+    experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument('--focus', action='store_true', help='compare fitted and head-forward foveation')
+    experiment.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
     args = parser.parse_args()
     modes = {'plain': 'fitted', 'text': 'fitted'} if args.text else {'fitted': 'fitted', 'uniform': 'uniform'}
+    if args.focus:
+        modes = {'fitted': 'fitted', 'focus': 'focus'}
     if args.read:
         shots = {}
         for label, mode in modes.items():

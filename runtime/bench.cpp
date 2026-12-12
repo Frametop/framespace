@@ -1,7 +1,8 @@
 // The picture's benchmark (bench.h).
 #include "bench.h"
-#include "benchtarget.h"
+#include "rendertarget.h"
 #include "standing.h"
+#include "foveation_pass.h"
 
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
@@ -13,6 +14,8 @@
 #include <vector>
 
 namespace bench {
+using rendertarget::Gl;
+using rendertarget::Target;
 
 namespace {
 
@@ -52,6 +55,11 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     std::printf("bench: quality %s cap %d fit %d, samples %d, %.3f x %.3f m, %.1f px/tan\n",
                 Name(request.mode), side, standing.arm(), samples, p.width, p.height, px.w * p.away / p.width);
     if (samples != kSamples) return std::fprintf(stderr, "space: unexpected sample count\n"), false;
+    const bool split = request.mode == quality::Mode::Focus && side > 2048;
+    focus::Pass pass;
+    Target output;
+    if (split && (!pass.Make() || !output.Make(gl, 2*side, side, 1)))
+        return std::fprintf(stderr, "space: focus targets unavailable\n"), false;
     const auto need = standing::Needed(p, head, draws);
     const auto look = sheetplan::Look(head);
     std::printf("bench: visible %.3f x %.3f m, eyes %.3f/%.3f m from plane\n", need.rect.x1 - need.rect.x0,
@@ -64,12 +72,15 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     sheetplan::Plan previous;
     sheetplan::Pixels oldPx;
     int overlap = 0, pairs = 0;
-    auto draw = [&](const meshgpu::Eye *views) {
+    auto draw = [&](const meshgpu::Eye *views, const avatar::Vec *point) {
+        if (split && std::max(views[0].w, views[0].h) > 2048)
+            return pass.Draw(output.fbo, renderer, draws, views, light, point);
         glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
         renderer.Draw(draws, views, 2, light);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;
         gl.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &depth);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return true;
     };
     std::vector<double> gpu, cpu, density;
     const auto start = Clock::now();
@@ -97,8 +108,11 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             pair = overlap && backend::Through(head, previous, oldPx, old);
         }
         timer.Begin({gpu.size(), request.mode, pair});
-        draw(eyes);
-        if (pair) draw(old);
+        const auto point = split && !pair ? focus::Target(head, draws) : avatar::Vec{};
+        if (!draw(eyes, pair ? nullptr : &point) || (pair && !draw(old, nullptr))) {
+            timer.End();
+            return std::fprintf(stderr, "space: stereo draw failed\n"), false;
+        }
         timer.End();
         const double ms = Since(t) * 1e3;
         glFinish();
@@ -111,6 +125,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             gpu.push_back(result), cpu.push_back(ms);
         });
     }
+    if (split) std::printf("bench: focus %u stereo pairs, %u base only (including warmup)\n", pass.pairs, pass.baseOnly);
     if (motion) std::printf("bench: motion, %d refits, %d overlap pictures, %d recoveries, median %.1f px/tan\n",
                             standing.times()-1, pairs, standing.recoveries(), Median(density));
     std::sort(gpu.begin(), gpu.end());

@@ -168,10 +168,16 @@ GLuint Compile(GLenum kind, const std::string &text, const char *who) {
     return s;
 }
 
+}  // namespace
+
 // A program of the two, its attributes aPos, aNrm, aUv. 0 with a line on stderr.
 GLuint Link(const std::string &vertex, const std::string &fragment, const char *who) {
     const GLuint vs = Compile(GL_VERTEX_SHADER, vertex, who), fs = Compile(GL_FRAGMENT_SHADER, fragment, who);
-    if (!vs || !fs) return 0;
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return 0;
+    }
     const GLuint prog = glCreateProgram();
     glAttachShader(prog, vs), glAttachShader(prog, fs);
     glBindAttribLocation(prog, 0, "aPos"), glBindAttribLocation(prog, 1, "aNrm"), glBindAttribLocation(prog, 2, "aUv");
@@ -179,11 +185,9 @@ GLuint Link(const std::string &vertex, const std::string &fragment, const char *
     glDeleteShader(vs), glDeleteShader(fs);
     GLint ok = 0;
     glGetProgramiv(prog, GL_LINK_STATUS, &ok);
-    if (!ok) return std::fprintf(stderr, "%s: the mesh shader doesn't link\n", who), glDeleteProgram(prog), 0;
+    if (!ok) return std::fprintf(stderr, "%s: the shader doesn't link\n", who), glDeleteProgram(prog), 0;
     return prog;
 }
-
-}  // namespace
 
 bool Program::Make(int kind, const char *who) {
     std::string has;

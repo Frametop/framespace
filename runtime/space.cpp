@@ -287,7 +287,8 @@ int Run(const Ask &ask) {
             const double rest = std::max(0.0, pace.Sleep(double(MonoNs()) / 1e9, kTickS));
             auto until = world.Scenes().empty() && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
             if (listener.uploading()) until = std::min(until, std::chrono::steady_clock::now() + std::chrono::milliseconds(1));
-            while (!status && show->drawing() && std::chrono::steady_clock::now() + kPoll < until) std::this_thread::sleep_for(kPoll), put();
+            const auto poll = quality::Large(trial.mode) ? kPoll / 2 : kPoll;
+            while (!status && show->drawing() && std::chrono::steady_clock::now() + poll < until) std::this_thread::sleep_for(poll), put();
             if (!status) std::this_thread::sleep_until(until);
         }
         panes.Free();

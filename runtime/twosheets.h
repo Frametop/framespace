@@ -24,8 +24,8 @@ public:
     // Overlays `key` and `key`.spare called `name`, each eye's picture `side` pixels square at
     // most, sorted at `order` among the overlays, with smooth edges where the GPU can. False with
     // a line on stderr when they can't be made.
-    static bool Admit(int side, int samples);
-    bool Verified(int side, int samples);
+    static bool Admit(int side, int samples, uint64_t scratch);
+    bool Verified(int side, int samples, uint64_t scratch);
     // Submit a completed blank image to a hidden overlay before accepting a large pool.
     bool Probe(const vroutput::Maker &maker, const std::string &key);
     bool Make(const vroutput::Maker &maker, const char *key, const char *name, int order, int side, int samples);
@@ -39,6 +39,8 @@ public:
     // right's straight after.
     bool Reserve(const Place &at);
     void Next(const Place &at);
+    GLuint composite() const { return composite_[last_]; }
+    void Direct() { glBindFramebuffer(GL_FRAMEBUFFER, out_[last_].fbo); }
     double retry() const { return turn_.releaseAt(); }
     // One fence covers all views of the same pose in this GL context.
     void Submit(const vroutput::Maker &maker);
@@ -63,6 +65,7 @@ private:
 
     sheet::Overlay overlay_[2];
     sheet::Buffers out_;
+    GLuint composite_[changeover::kBuffers]{};
     Place place_[2];   // each face's
     changeover::Changeover turn_;
     bool failed_ = false, retried_ = false;

@@ -1,4 +1,4 @@
-// Direct sheet modes. Split and eye-steered modes require the optical trial first.
+// Sheet quality and the one-way live cost limit. Focus follows the head, never gaze.
 #pragma once
 
 #include <algorithm>
@@ -11,17 +11,19 @@
 
 namespace quality {
 
-enum class Mode { Baseline, Fitted, Uniform };
+enum class Mode { Baseline, Fitted, Uniform, Focus };
 inline const char *Name(Mode m) {
-    return m == Mode::Baseline ? "baseline" : m == Mode::Fitted ? "fitted" : "uniform";
+    return m == Mode::Baseline ? "baseline" : m == Mode::Fitted ? "fitted" : m == Mode::Focus ? "focus" : "uniform";
 }
+
+inline bool Large(Mode m) { return m == Mode::Uniform || m == Mode::Focus; }
 
 struct Request {
     Mode mode = Mode::Baseline;
     bool specified = false;
     int side = 0;
     bool Parse(const std::string &value) {
-        for (Mode m : {Mode::Baseline, Mode::Fitted, Mode::Uniform})
+        for (Mode m : {Mode::Baseline, Mode::Fitted, Mode::Uniform, Mode::Focus})
             if (value == Name(m)) return mode = m, specified = true;
         return false;
     }
@@ -29,7 +31,7 @@ struct Request {
     // and the projection backend unchanged.
     float textBias() const { return mode == Mode::Baseline ? 0.f : -.125f; }
     int cap(bool bench = false) const {
-        const int limit = mode == Mode::Uniform ? 2560 : 2048;
+        const int limit = Large(mode) ? 2560 : 2048;
         return side ? std::clamp(side, bench ? 64 : 256, limit) : specified || bench ? limit : 1024;
     }
 };
@@ -44,12 +46,13 @@ struct Picture {
 class Session {
 public:
     Session(Request request, bool sheet) : requested(request.mode), mode(request.mode), cap(request.cap()) {
+        if (mode == Mode::Focus) reason = "head forward";
         if (!sheet && mode != Mode::Baseline) mode = Mode::Baseline, reason = "projection";
-        if (mode != Mode::Uniform) cap = std::min(cap, 2048);
-        if (mode == Mode::Uniform && cap <= 2048) Lower("explicit cap");
+        if (!Large(mode)) cap = std::min(cap, 2048);
+        if (Large(mode) && cap <= 2048) Lower("explicit cap");
     }
     void Lower(const char *why) {
-        if (mode != Mode::Uniform) return;
+        if (!Large(mode)) return;
         mode = Mode::Fitted, reason = why, cap = std::min(cap, 2048);
         pending = true;
         count_ = 0;
@@ -78,6 +81,12 @@ public:
         ++measured;
         if (late) ++missed;
         if (last.mode != mode) return;
+        // Count startup misses, but give the predictor a bounded period
+        // to converge. GPU time, disjoint and handoff guards remain active.
+        if (Large(mode) && !last.overlap) {
+            if (!started_) started_ = now;
+            if (measured <= 24 && now - started_ < .5) return;
+        }
         if (!last.overlap) {
             steadyLate_ = late ? steadyLate_ + 1 : 0;
             if (steadyLate_ >= 2) Lower("late frames");
@@ -98,6 +107,8 @@ public:
         std::snprintf(out, sizeof out, "quality %s/%s cap %d (%s), %.0f px/tan, fit %d, %u handoffs, %d recoveries, GPU p50/95/99 %.2f/%.2f/%.2f ms (%zu recent, %llu/%llu timed), late %u/%u",
                       Name(requested), Name(mode), cap, reason, density, arm, handoffs, recovered, pct(50), pct(95), pct(99), n,
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
+        if (requested == Mode::Focus)
+            return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) + ", last " + pass;
         return out;
     }
     const Mode requested;
@@ -109,11 +120,14 @@ public:
     int arm = 0, recovered = 0;
     Picture last;
     uint64_t valid = 0;
+    const char *pass = "direct";
+    unsigned pairs = 0, baseOnly = 0;
     unsigned missed = 0, measured = 0, handoffs = 0;
 private:
     std::array<double, 512> times_{};
     size_t count_ = 0;
     unsigned missing_ = 0, slow_ = 0, steadyLate_ = 0, pairLate_ = 0;
+    double started_ = 0;
     double latePair_ = -10;
     bool counted_ = false;
 };

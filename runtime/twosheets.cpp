@@ -28,7 +28,7 @@ bool Same(const Place &a, const Place &b) {
 
 // The trial must fit alongside the compositor and apps. The target allowance
 // includes one shared multisample depth buffer and extra space for driver metadata.
-bool Sheet::Admit(int side, int samples) {
+bool Sheet::Admit(int side, int samples, uint64_t scratch) {
     GLint tex = 0, rb = 0, view[2]{};
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &tex);
     glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &rb);
@@ -39,20 +39,31 @@ bool Sheet::Admit(int side, int samples) {
     uint64_t kb = 0;
     while (mem >> key >> kb >> unit) {
         if (key == "MemAvailable:") return kb >= 1024 * 1024 &&
-            8ULL * side * side * (changeover::kBuffers + samples) <= (480ULL << 20);
+            scratch + 8ULL * side * side * (changeover::kBuffers + samples) <= (480ULL << 20);
     }
     return false;
 }
 
-bool Sheet::Verified(int side, int samples) {
+bool Sheet::Verified(int side, int samples, uint64_t scratch) {
     if (!smooth()) return false;
-    uint64_t bytes = 8ULL * side * side * samples;
+    uint64_t bytes = scratch + 8ULL * side * side * samples;
     for (int i = 0; i < changeover::kBuffers; ++i) {
         auto &image = out_[i];
         glBindFramebuffer(GL_FRAMEBUFFER, image.fbo);
         GLint actual = 0;
         glGetIntegerv(GL_SAMPLES, &actual);
         if (actual != samples || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+        if (scratch) {
+            // The resolve pass writes the imported colour directly, without
+            // a second MSAA resolve. Keep the original FBO for direct fallback.
+            glGenFramebuffers(1, &composite_[i]);
+            if (!composite_[i]) return false;
+            glBindFramebuffer(GL_FRAMEBUFFER, composite_[i]);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, image.rb);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+            glGetIntegerv(GL_SAMPLES, &actual);
+            if (actual > 1) return false;
+        }
         const int planes = gbm_bo_get_plane_count(image.bo);
         if (planes < 1 || planes > 4) return false;
         for (int j = 0; j < planes; ++j) {
@@ -72,7 +83,8 @@ bool Sheet::Verified(int side, int samples) {
 
 bool Sheet::Probe(const vroutput::Maker &maker, const std::string &key) {
     auto &image = out_[changeover::kBuffers - 1];
-    glBindFramebuffer(GL_FRAMEBUFFER, image.fbo);
+    const GLuint plain = composite_[changeover::kBuffers - 1];
+    glBindFramebuffer(GL_FRAMEBUFFER, plain ? plain : image.fbo);
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -103,6 +115,7 @@ bool Sheet::Make(const vroutput::Maker &maker, const char *key, const char *name
 
 void Sheet::Free(const vroutput::Maker &maker) {
     for (sheet::Overlay &o : overlay_) o.Free();
+    glDeleteFramebuffers(changeover::kBuffers, composite_);
     out_.Free(maker);
     *this = Sheet();
 }

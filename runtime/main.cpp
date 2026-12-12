@@ -16,8 +16,8 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
-                 "       framespace --headless OUT.png [--quality baseline|fitted|uniform] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
+                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
+                 "       framespace --headless OUT.png [--quality baseline|fitted|uniform|focus] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
                  "       framespace --quality-test\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;

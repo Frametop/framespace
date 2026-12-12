@@ -3,8 +3,11 @@
 #pragma once
 
 #include <GLES2/gl2.h>
+#include <string>
 
 namespace program {
+
+GLuint Link(const std::string &vertex, const std::string &fragment, const char *who);
 
 // What a kind does, or'd together.
 enum : int {
