@@ -1,0 +1,111 @@
+"""Capture the same bar chart at two sheet caps during a guarded, unworn Frametop run."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import time
+import uuid
+
+import optical_card
+import test_space_apps as apps
+
+
+def status(name):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.bind('')
+        s.settimeout(2)
+        s.sendto(b'state', '\0' + name)
+        return s.recv(4096).decode()
+
+
+def check_mode(mode, line):
+    cap = 2048 if mode == 'fitted' else 2560
+    found = re.search(r'shown, (\d+)x(\d+) an eye;', line)
+    if (not found or max(map(int, found.groups())) != cap or
+            f'quality {mode}/{mode} cap {cap} (direct)' not in line):
+        raise RuntimeError(f'Cannot credit {mode} for this capture. {line}')
+
+
+def capture(verify, mode):
+    name = 'card-' + uuid.uuid4().hex[:12]
+    env = dict(os.environ, FRAMESPACE_INSTANCE='.' + name)
+    verify('guard')
+    with subprocess.Popen([apps.SPACE, '--socket', name, '--apps', name+'-apps', '--quality', mode,
+                           '--order', '90', '--seconds', '40', '--hands-from', 'feed', '--status', '.25'],
+                          stdout=subprocess.DEVNULL, env=env) as server:
+        try:
+            until = time.monotonic() + 8
+            while True:
+                if server.poll() is not None or time.monotonic() >= until:
+                    raise RuntimeError('Chart server did not start')
+                try:
+                    status(name)
+                    break
+                except (ConnectionRefusedError, FileNotFoundError):
+                    time.sleep(.05)
+            verify('guard')
+            with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
+                optical_card.show(client, name+'-apps')
+                time.sleep(.8)
+                before = status(name)
+                check_mode(mode, before)
+                result = json.loads(verify('snapshot', mode, '--capture'))
+                time.sleep(.3)
+                after = status(name)
+                check_mode(mode, after)
+                folder = Path(result['snapshot'])
+                (folder/'sheet.txt').write_text(before + '\n' + after + '\n')
+                return folder/'capture/stereo.png'
+        finally:
+            if server.poll() is None:
+                server.terminate()
+                try:
+                    server.wait(timeout=4)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+
+
+def compare(shots):
+    results = {}
+    for mode, path in shots.items():
+        image = apps.read_png(path)
+        results[mode] = [optical_card.measure(image, eye) for eye in (0, 1)]
+    for eye in (0, 1):
+        a, b = (results[k][eye]['width'] for k in ('fitted', 'uniform'))
+        if abs(a/b - 1) > .02:
+            raise ValueError(f'eye {eye}: chart moved between captures')
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--frametop', type=Path, help='existing verification run, fixed 1.6 m pose, headset off')
+    source.add_argument('--read', type=Path, help='measure a previous verification run offline')
+    args = parser.parse_args()
+    modes = ('fitted', 'uniform')
+    if args.read:
+        shots = {}
+        for mode in modes:
+            folder = args.read / mode
+            before, after = (folder/'sheet.txt').read_text().splitlines()
+            check_mode(mode, before)
+            check_mode(mode, after)
+            shots[mode] = folder/'capture/stereo.png'
+    else:
+        root = args.frametop.resolve()
+        tool = root/'.claude/skills/verify-frametop/scripts/verify-frametop'
+
+        def verify(*command):
+            return subprocess.check_output([tool, *command], cwd=root, text=True, timeout=80)
+
+        apps.built()
+        shots = {mode: capture(verify, mode) for mode in modes}
+    print(json.dumps(compare(shots), indent=2))
+
+
+if __name__ == '__main__':
+    main()
