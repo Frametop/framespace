@@ -40,7 +40,7 @@ FrameSpace lets apps written for Apple Vision Pro's Shared Space run on the Stea
 
 ## How framespace draws: the view sheet
 
-[Sharper text and foveated rendering](runtime/FOVEATION.md) describes the proposed experiments. The behavior below is the current renderer.
+[Sharper text and foveated rendering](runtime/FOVEATION.md) covers the opt-in fitted and uniform modes and the conditions for trying a split renderer. The behavior below describes baseline.
 
 The default backend draws everything onto **one world-locked sheet**:
 

@@ -18,6 +18,7 @@ int Usage() {
     std::fprintf(stderr,
                  "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
                  "       framespace --headless OUT.png [--quality baseline|fitted|uniform] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
+                 "       framespace --quality-test\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -65,8 +66,7 @@ int main(int argc, char **argv) {
         if (!snapshot && (opt == "--side" || (opt == "--size" && !headlessOut.empty()))) {
             if (n < 1 || n > 65536 || n != int(n)) return Usage();
             live.quality.side = int(n);
-        }
-        else if (!snapshot && opt == "--order" && headlessOut.empty()) live.order = int(n);
+        } else if (!snapshot && opt == "--order" && headlessOut.empty()) live.order = int(n);
         else if ((opt == "--bench" || opt == "--bench-motion") && !headlessOut.empty() && n > 0 && n <= 1000000 && n == int(n))
             live.bench = int(n), live.motion = opt == "--bench-motion";
         else if (!snapshot && opt == "--idle" && n >= 0) live.idle = n;

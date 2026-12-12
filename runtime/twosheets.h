@@ -7,6 +7,7 @@
 #include "../lib/draw/sheet.h"
 #include "changeover.h"
 
+#include <string>
 #include <utility>
 
 namespace twosheets {
@@ -25,6 +26,8 @@ public:
     // a line on stderr when they can't be made.
     static bool Admit(int side, int samples);
     bool Verified(int side, int samples);
+    // Submit a completed blank image to a hidden overlay before accepting a large pool.
+    bool Probe(const vroutput::Maker &maker, const std::string &key);
     bool Make(const vroutput::Maker &maker, const char *key, const char *name, int order, int side, int samples);
     void Free(const vroutput::Maker &maker);
 

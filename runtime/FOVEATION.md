@@ -1,6 +1,22 @@
 # Sharper text and foveated rendering on Steam Frame
 
-**Design proposal, 2026-12-12.** No runtime switch in this document is available yet. The reference build is 89dac0f. Dicer and Blocks must keep running together without source changes. Keep the current sheet path as the default and rollback throughout the experiments. Leave projection, room coordinates, floor height, placement, physics and input ownership alone.
+**Implementation status, 2026-12-12.** [The direct trials](README.md#trying-sharper-text) support `baseline`, `fitted` and `uniform`. The split, shadow and gaze modes below remain conditional. Their flags are rejected. The reference build is 89dac0f. Dicer and Blocks must keep running together without source changes. Keep the current sheet path as the default and rollback throughout the experiments. Leave projection, room coordinates, floor height, placement, physics and input ownership alone.
+
+## Offscreen results on one Frame
+
+[The two-app replay](../tests/bench_quality.py) launched Blocks, opened its table and then launched Dicer. The static trials used 300 timed pictures after warmup. The moving trials used 900 with the same poses across modes. Each motion replay included a single refit and four pictures drawing both faces. It reused one offscreen target serially. No compositor or live headset pose was involved. GPU p95 includes the resolve. It excludes server intake, hand tracking, SteamVR import and display.
+
+| Mode | Initial per eye | Static GPU p95 | Motion GPU p95 | Motion median px/tan |
+| --- | ---: | ---: | ---: | ---: |
+| baseline | 2048 × 1664 | 1.288 ms | 1.253 ms | 484.1 |
+| fitted | 2048 × 1664 | 1.281 ms | 1.249 ms | 484.1 |
+| uniform | 2560 × 2080 | 1.635 ms | 1.617 ms | 605.1 |
+
+The initial aperture stayed 2.738 × 2.225 m across these trials. The fit guard kept broad framing for these placements. In independent synthetic placements the tighter choices helped, but testing coverage at just the current pose caused extra handoffs. The chooser now checks turns of ±0.35 radian and uses ±0.75 for a shrink. In the three motion fixtures its refit counts matched the broad control with the same calm recovery.
+
+[The optical fixture](qualitychart.cpp) draws synthetic lowercase e shapes and bars at eight subpixel phases. For a cycle every three baseline pixels, the larger grid raised bar modulation from 0.516 to 0.622 and from 0.522 to 0.631 in both eyes. Phase-to-phase residual error against the area reference fell in both tests. A −0.5 mip bias increased modulation but raised shimmer on the smaller type. It stays confined to the fixture. Four samples reduced slope coverage RMS error from 0.117 to 0.082. Live rendering keeps two samples pending a cost trial. Both measured app labels remain minified even at the higher cap, so there is no SDK texture-scale change.
+
+**Decision.** Direct 2560 stayed below 2 ms p95 on this workload. Keep it opt-in for a wearer comparison. Test hidden import, normal reading, movement, a simultaneous texture load and return from standby in an actual session. Record the effective tier through each run. Exclude downgraded images from any claim about the larger grid. A masked acuity check or native post-compositor capture remains necessary. Build split only if the added detail survives and direct timing fails under real use.
 
 ## What to improve
 
@@ -8,7 +24,7 @@ On one Frame the installed server reported a target of 1203 pixels per tangent. 
 
 For an upright layer near the head direction, projecting the height of the lowercase “e” onto that sheet suggested about 5.7 pixels in Dicer's 24 pt button and 8.1 pixels in Blocks' 17 pt instructions. The source ink measured 20 and 14 pixels respectively. These are rough medians from 15 and 10 samples within 25 degrees of head forward, matching objects by size. The trace has neither text labels nor gaze. Use tagged synthetic fixtures for acceptance. The reported 1.1 to 1.6 ms GPU intervals are averages. They do not establish headroom for another pass.
 
-The [launcher](framespace-open) requests 2048 and [the live renderer](space.cpp) clamps each eye to 2048. [Fit](sheetplan.h) divides the available pixels between visible content and spare area. [Standing](standing.h) keeps the plane stable across head movement, including content beyond the current view. This helped stop visible jumps. The treatment of [desktop intersections](screenfit.h) and [overlay handoffs](changeover.h) must survive any improvement.
+The [launcher](framespace-open) requests baseline, which [the live renderer](space.cpp) caps at 2048 per eye. [Fit](sheetplan.h) divides the available pixels between visible content and spare area. [Standing](standing.h) keeps the plane stable across head movement, including content beyond the current view. This helped stop visible jumps. The treatment of [desktop intersections](screenfit.h) and [overlay handoffs](changeover.h) must survive any improvement.
 
 **Decision.** Spend existing pixels better first. Test a larger uniform output next as the quality and cost control. Then render a detailed region and cheaper surroundings into that same larger output. Only steer it with eyes if this beats the simpler path. Reducing peripheral shader work alone leaves the center capped. A separate sharp overlay risks depth errors, alpha doubling and a mismatch between a new transform and an old texture. Keep a single finished stereo image per existing overlay face. No hardware shading-rate extension is assumed.
 
@@ -71,7 +87,7 @@ For a reproducibility check I compared the remap below in float with [Window](..
 
 ## Control, tests and rollout
 
-Propose --quality MODE on the shared server. [The launcher](framespace-open) must remove its hardcoded --side 2048. Track whether --side was explicitly supplied in [the parser](main.cpp). Use the mode ceiling unless a smaller explicit cap was set, in either argument order. Have the launcher request --quality baseline before forwarding overrides (last mode wins). Preserve 2048 for that request, 1024 for a flag-free direct invocation and 512 for headless by default. Test launcher forwarding via FRAMESPACE_ARGS and direct invocations. The first server chooses the session mode. Subsequent apps cannot promote it. Report requested and effective tiers and any fallback reason. Projection and unsupported configurations keep baseline.
+The shared server accepts --quality MODE for the three direct modes. [The launcher](framespace-open) must remove its hardcoded --side 2048. Track whether --side was explicitly supplied in [the parser](main.cpp). Use the mode ceiling unless a smaller explicit cap was set, in either argument order. Have the launcher request --quality baseline before forwarding overrides (last mode wins). Preserve 2048 for that request, 1024 for a flag-free direct invocation and 512 for headless by default. Test launcher forwarding via FRAMESPACE_ARGS and direct invocations. The first server chooses the session mode. Subsequent apps cannot promote it. Report requested and effective tiers and any fallback reason. Projection and unsupported configurations keep baseline.
 
 In [headless mode](headless.cpp) keep the PNG canvas default of 512 and its 1024 limit separate from the benchmark target. Explicit --size and --side are aliases and cap both requests before applying their independent limits. Pass the resolved quality ceiling to [the benchmark](bench.cpp) in place of kBenchSide. For example, a uniform benchmark without a size override should request 2560 even when the PNG canvas stays at 512. Test the requested ceiling and the actual fitted viewport separately.
 

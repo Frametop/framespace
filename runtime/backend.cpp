@@ -127,7 +127,8 @@ public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
         if (side > 2048) {
-            if (!sheet_.Admit(side, kSamples) || !make() || !sheet_.Verified(side, kSamples)) {
+            if (!sheet_.Admit(side, kSamples) || !make() || !sheet_.Verified(side, kSamples) ||
+                !sheet_.Probe(maker, session::OverlayKey())) {
                 sheet_.Free(maker);
                 trial_.Lower("large pool unavailable");
                 if (!make()) return false;

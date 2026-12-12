@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <cstdio>
 #include <fstream>
+#include <thread>
 #include <algorithm>
 #include <chrono>
 #include <string>
@@ -67,6 +68,32 @@ bool Sheet::Verified(int side, int samples) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     std::printf("space: stereo targets %.1f MiB, %dx samples\n", double(bytes) / (1 << 20), samples);
     return bytes <= (480ULL << 20) && glGetError() == GL_NO_ERROR;
+}
+
+bool Sheet::Probe(const vroutput::Maker &maker, const std::string &key) {
+    auto &image = out_[changeover::kBuffers - 1];
+    glBindFramebuffer(GL_FRAMEBUFFER, image.fbo);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 0);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (glGetError() != GL_NO_ERROR) return false;
+    vroutput::Fence(maker, image);
+    const double until = Now() + .25;
+    for (;;) {
+        const auto result = vroutput::Check(maker, image);
+        if (result == vroutput::Result::Passed) break;
+        if (result == vroutput::Result::Failed || Now() >= until) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    sheet::Overlay probe;
+    if (!probe.Make(maker, (key + ".probe").c_str(), "FrameSpace import check", 0)) return false;
+    const bool accepted = probe.Tell(image, sheet::View{});
+    const bool cleared = probe.Clear();
+    probe.Free();
+    // Never displayed. Leave a full compositor retirement interval before reuse.
+    if (accepted) std::this_thread::sleep_for(std::chrono::duration<double>(changeover::kTaken));
+    return accepted && cleared;
 }
 
 bool Sheet::Make(const vroutput::Maker &maker, const char *key, const char *name, int order, int side, int samples) {

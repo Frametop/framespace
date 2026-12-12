@@ -20,14 +20,38 @@ The trick that makes a flat overlay hold a 3D model came from Frametop: ft-avata
 ## Running it
 
 ```
-runtime/build/framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
-runtime/build/framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N]
+runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
+runtime/build/framespace --headless OUT.png [--demo] [--quality baseline|fitted|uniform] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N|--bench-motion N]
+runtime/build/framespace --quality-test
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
 `runtime/build.sh` builds it. On the headset it runs on SteamOS as it is, with no container. `runtime/framespace-open APP` opens an app's program in it, starting the shared server on demand and leaving it up for other clients (`samples/run.sh` and an installed app's menu entry both go through it). Apps connect on `@framespace_app` (`--apps`) with the C library in `sdk/` (../DESIGN.md). `--demo` puts up a scene of three shapes in front of you. `--backend projection` shows the picture on SteamVR's projection overlays, one per eye, instead of the sheet: it's untried by a person yet.
 
-Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: Frametop's `ft-model-import` writes one from a VRM, glTF or FBX avatar. The model is drawn rigid, in its rest pose.
+### Trying sharper text
+
+The first launch chooses the quality for every app in that server. For a fresh checkout session with the release bundles already built, run the following from the repository root.
+
+```sh
+FRAMESPACE_ARGS='--quality uniform' runtime/framespace-open samples/Blocks/.build/bundle/Blocks
+FRAMESPACE_ARGS='--quality uniform' runtime/framespace-open samples/Dicer/.build/bundle/Dicer
+```
+
+Close both apps and allow ten idle seconds for the server to exit before comparing modes. Omit the environment variable to return to the default. A server already running keeps its own settings.
+
+- `baseline` keeps the broad sheet and a 2048 ceiling per eye. The launcher requests this. Direct invocation without quality or size flags keeps its 1024 default.
+- `fitted` also caps at 2048. It can recover spare area after a burst of refits and accepts tighter framing only when both eyes remain covered with at least 15% greater density.
+- `uniform` keeps the fitted physical bounds and allows up to 2560 per eye. The server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. A runtime downgrade keeps the allocated buffers until exit. The projection backend keeps baseline. None of these modes reads gaze.
+
+An explicit `--side` can lower the ceiling. The status line shows requested/effective mode, reason, cap, normal density, fit (0 broad, 1 smaller margin, 2 shorter look-ahead), handoffs, recoveries, recent GPU percentiles in milliseconds and late publications against the predicted compositor deadline. SteamVR can still miss a refresh after publication.
+
+`--quality-test` draws only synthetic letters, bars and sloped edges offscreen. The negative mip bias applies only to those cards. `--bench-motion N` replays a head turn and lean with the final app snapshot at 90 simulated samples per second. Both benchmarks use the standing sheet, a 1203 pixels-per-tangent reference and a separate target from the PNG preview. The preview remains square, 512 per eye by default and at most 1024. In headless runs `--size` and `--side` both limit the preview and benchmark.
+
+Run `python3 -B tests/bench_quality.py` and repeat with `--motion` for the two release apps on private sockets. See [the measurements and remaining optical checks](FOVEATION.md).
+
+### Server commands and previews
+
+The server can put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: Frametop's `ft-model-import` writes one from a VRM, glTF or FBX avatar. The model is drawn rigid, in its rest pose.
 
 With no headset on, `--headless` runs the whole shared space, apps and commands included, for a still head at the room's middle looking along -z, and draws every change to `OUT.png` (both eyes side by side, clear where nothing is), printing `drew N` each time. `runtime/build/framespace-demo` is an app to try it with ([../demo/framespace-demo.c](../demo/framespace-demo.c)): a textured base, a turning cube, a ball that changes colour when tapped and a cone that follows a drag.
 
