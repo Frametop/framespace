@@ -23,10 +23,25 @@ rm -rf "$out"
 mkdir -p "$out/bin" "$out/apps"
 cp runtime/build/framespace runtime/framespace-open "$out/bin/"
 cp -r runtime/build/actions "$out/bin/"
+declare -A libraries=()
 for name in "${samples[@]}"; do
   bundle=samples/$name/.build/bundle
   [ -x "$bundle/$name" ] || { echo "pack.sh: samples/$name isn't bundled (samples/bundle.sh samples/$name)" >&2; exit 1; }
-  cp -r "$bundle" "$out/apps/$name"
+  dest=$out/apps/$name
+  cp -r "$bundle" "$dest"
+  if [[ $name == HelloWorld ]]; then cp samples/HelloWorld/Apple/LICENSE.txt "$dest/"; fi
+  # Each bundle still resolves $ORIGIN/lib on its own. Tar and cp -a keep
+  # hard links inside this pack. Never link back to a developer's build.
+  for lib in "$dest"/lib/*; do
+    [[ -f $lib && ! -L $lib ]] || continue
+    base=${lib##*/}
+    first=${libraries[$base]:-}
+    if [[ -z $first ]]; then
+      libraries[$base]=$lib
+    elif cmp -s "$first" "$lib"; then
+      ln -f "$first" "$lib"
+    fi
+  done
   [ ! -f "samples/$name/menu.desktop" ] || cp "samples/$name/menu.desktop" "$out/apps/$name/"
 done
 cp install/stop.sh install/install.sh install/uninstall.sh install/README.md LICENSE "$out/"

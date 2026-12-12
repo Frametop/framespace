@@ -72,6 +72,32 @@ esac
                         'stop', REPO / 'install/stop.sh'], env=env, check=True)
         self.assertEqual((self.tmp / 'stops').read_text().splitlines(), ['mine-server.service', 'framespace-app-A.service'])
 
+    def test_pack_shares_only_identical_runtime_libraries(self):
+        checkout = self.tmp / 'source'
+        checkout.mkdir()
+        shutil.copy(REPO / 'pack.sh', checkout)
+        shutil.copy(REPO / 'LICENSE', checkout)
+        shutil.copytree(REPO / 'install', checkout / 'install')
+        runtime = checkout / 'runtime'
+        (runtime / 'build/actions').mkdir(parents=True)
+        shutil.copy(REPO / 'runtime/framespace-open', runtime / 'framespace-open')
+        shutil.copy(runtime / 'framespace-open', runtime / 'build/framespace')
+        for name in ['A', 'B']:
+            bundle = checkout / 'samples' / name / '.build/bundle'
+            (bundle / 'lib').mkdir(parents=True)
+            shutil.copy(runtime / 'framespace-open', bundle / name)
+            (bundle / 'lib/shared.so').write_text('same')
+            (bundle / 'lib/unique.so').write_text(name)
+        subprocess.run([checkout / 'pack.sh', 'A', 'B'], check=True, capture_output=True)
+        archive, = (checkout / 'build').glob('*.tar.gz')
+        subprocess.run(['tar', 'xzf', archive, '-C', self.tmp], check=True)
+        installed = self.run_in_home(self.tmp / 'FrameSpace/install.sh', '--prefix', self.prefix, '--no-menu')
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        a, b = (self.prefix / 'apps' / name / 'lib' for name in ['A', 'B'])
+        self.assertTrue((a / 'shared.so').samefile(b / 'shared.so'))
+        self.assertFalse((a / 'unique.so').samefile(b / 'unique.so'))
+        self.assertFalse((a / 'shared.so').samefile(bundle / 'lib/shared.so'))
+
     def test_installs_and_uninstalls(self):
         first = pack(self.tmp / 'pack1', {'Blocks': True, 'Hidden': False, 'Gone': True})
         done = self.run_in_home(first / 'install.sh')
