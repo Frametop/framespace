@@ -25,7 +25,7 @@ runtime/build/framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
-`runtime/build.sh` builds it. On the headset it runs on SteamOS as it is, with no container. `runtime/framespace-open APP` opens an app's program in it, starting it when it isn't up and ending it with the app (`samples/run.sh` and an installed app's menu entry both go through it). Apps connect on `@framespace_app` (`--apps`) with the C library in `sdk/` (../DESIGN.md). `--demo` puts up a scene of three shapes in front of you. `--backend projection` shows the picture on SteamVR's projection overlays, one per eye, instead of the sheet: it's untried by a person yet.
+`runtime/build.sh` builds it. On the headset it runs on SteamOS as it is, with no container. `runtime/framespace-open APP` opens an app's program in it, starting the shared server on demand and leaving it up for other clients (`samples/run.sh` and an installed app's menu entry both go through it). Apps connect on `@framespace_app` (`--apps`) with the C library in `sdk/` (../DESIGN.md). `--demo` puts up a scene of three shapes in front of you. `--backend projection` shows the picture on SteamVR's projection overlays, one per eye, instead of the sheet: it's untried by a person yet.
 
 Its own commands below put model files up as volumes. A model is a model file (`NAME.ftmodel`) with a body: Frametop's `ft-model-import` writes one from a VRM, glTF or FBX avatar. The model is drawn rigid, in its rest pose.
 
@@ -149,3 +149,9 @@ Limits that stay with SteamVR's overlays:
 `framespace-open` starts the server in a transient user unit independent of each app. It verifies a protocol handshake before running the app. The managed server exits ten seconds after its last client disconnects. A manual server stays up unless given `--idle SECONDS`. Run `framespace --ready SOCKET` to try the same handshake.
 
 The primary install uses the standard sockets and overlay keys. A checkout, a different prefix or a server override has its own suffix derived from the launcher directory and server path. The launcher supplies the app socket through `FRAMESPACE_SOCKET`. The server logs the socket names in the journal. Pass its trace path to `tools/anchor.py` when using a separate instance.
+
+## Measuring app input during texture loads
+
+Run `python3 tests/bench_upload.py 20` from the repository root after building the server. The benchmark times a simulated release through the demo's tap receipt, then waits for an ordered scene placement from the uploader. It reports the cost of deferring work as well as input latency. This excludes headset tracking and display time.
+
+The listener rotates the first client each tick. It services up to 256 packets per client and uses a shared 2 MiB, 1.5 ms soft allowance for resources. Textures of at least 1 MiB stream from sealed mappings in row groups of at most 1 MiB. A commit waits behind its client's uploads. A single allocation, mesh, row group or mipmap operation can exceed the allowance. Other clients can still send control packets and receive input.

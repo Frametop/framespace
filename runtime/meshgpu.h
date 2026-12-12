@@ -25,13 +25,17 @@ struct Eye {
     bool topFirst = true;   // the clip turns the picture over: front faces wind the other way
 };
 
-class Renderer : public world::Gpu {
+class Renderer : public world::Gpu, public world::TextureStream {
 public:
     // False with a line on stderr starting with `who` when the GPU can't.
     bool Init(const char *who);
     void Done();
 
     uint32_t Mesh(const world::MeshData &m) override;
+    world::TextureStream *Stream() override { return this; }
+    uint32_t Begin(int width, int height) override;
+    bool Rows(uint32_t handle, int width, int y, int count, const uint8_t *pixels) override;
+    bool Finish(uint32_t handle, int width, int height) override;
     uint32_t Texture(const world::TextureData &t) override;
     void FreeMesh(uint32_t handle) override;
     void FreeTexture(uint32_t handle) override;

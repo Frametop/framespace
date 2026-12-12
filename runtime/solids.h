@@ -38,6 +38,7 @@ public:
     ~Shapes() override;
 
     uint32_t Mesh(const world::MeshData &m) override;
+    world::TextureStream *Stream() override { return gpu_.Stream(); }
     uint32_t Texture(const world::TextureData &t) override { return gpu_.Texture(t); }
     void FreeMesh(uint32_t handle) override;
     void FreeTexture(uint32_t handle) override { gpu_.FreeTexture(handle); }

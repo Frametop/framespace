@@ -3,7 +3,7 @@
 // app that breaks the protocol gets an FT_EV_ERROR saying why and is hung up on.
 #pragma once
 
-#include "world.h"
+#include "uploads.h"
 
 #include <string>
 #include <vector>
@@ -16,7 +16,7 @@ int Read(int fd, uint16_t &type, std::vector<uint8_t> &body, int &passed);
 
 // Everything waiting on `fd` to `app`, and what `app` is to be told back. False when the app is
 // to go: it hung up, or broke the protocol (then `why` says how, and it was told).
-bool Pump(int fd, world::App &app, std::string &why);
+bool Pump(int fd, world::App &app, std::string &why, world::Upload *upload = nullptr, world::UploadBudget *budget = nullptr);
 // What `app` is to be told, sent without waiting: what doesn't fit waits for the next call, in
 // order. False when more than kMaxBacklog messages wait: the app isn't reading, and is to go.
 constexpr size_t kMaxBacklog = 1 << 14;
@@ -46,6 +46,7 @@ private:
     struct Conn {
         int fd;
         uint64_t app;
+        world::Upload upload;
     };
     world::World &world_;
     int64_t emptySince_ = 0;

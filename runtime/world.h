@@ -42,10 +42,22 @@ struct HitMesh {
     std::vector<uint32_t> idx;
 };
 
+class Upload;
+
+// Optional incremental upload path. The app owns the handle from Begin
+// through disconnect, even when a transfer or its final mip generation fails.
+struct TextureStream {
+    virtual ~TextureStream() = default;
+    virtual uint32_t Begin(int width, int height) = 0;
+    virtual bool Rows(uint32_t handle, int width, int y, int count, const uint8_t *pixels) = 0;
+    virtual bool Finish(uint32_t handle, int width, int height) = 0;
+};
+
 // Where meshes and textures live once taken: a handle each, 0 for none.
 class Gpu {
 public:
     virtual ~Gpu() = default;
+    virtual TextureStream *Stream() { return nullptr; }
     virtual uint32_t Mesh(const MeshData &m) = 0;
     virtual uint32_t Texture(const TextureData &t) = 0;
     virtual void FreeMesh(uint32_t handle) = 0;
@@ -131,7 +143,7 @@ class App {
 public:
     // One message: its type, the bytes after the header, and the file descriptor that came with
     // it (-1: none; it's taken, and closed). Empty, or why the app is to be hung up on.
-    std::string Take(uint16_t type, const void *body, size_t size, int fd);
+    std::string Take(uint16_t type, const void *body, size_t size, int fd, Upload *upload = nullptr);
     // What the server has yet to tell the app, oldest first: apps::Flush takes what it sent.
     std::deque<std::vector<uint8_t>> &Out();
 

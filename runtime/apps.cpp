@@ -4,6 +4,7 @@
 #include "../lib/sys/ftsock.h"
 
 #include <errno.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -61,15 +62,42 @@ bool Flush(int fd, world::App &app) {
     return out.size() <= kMaxBacklog;
 }
 
-bool Pump(int fd, world::App &app, std::string &why) {
-    for (int i = 0; i < 4096; ++i) {   // a few thousand a tick at the most: the others wait
-        uint16_t type = 0;
-        std::vector<uint8_t> body;
-        int passed = -1;
-        const int r = Read(fd, type, body, passed);
-        if (r == 0) break;
-        if (r < 0) return why = "hung up", false;
-        why = app.Take(type, body.data(), body.size(), passed);
+bool Pump(int fd, world::App &app, std::string &why, world::Upload *upload, world::UploadBudget *budget) {
+    // Never process another packet for a client with an incomplete texture.
+    // Peers can still send control messages when this tick's upload budget is gone.
+    if (upload && !budget) return why = "upload needs a budget", false;
+    for (int i = 0; i < (budget ? 256 : 4096); ++i) {
+        uint16_t type = FT_TEXTURE;
+        if (upload && upload->pending()) {
+            pollfd peer{fd, 0, 0};
+            if (poll(&peer, 1, 0) > 0 && (peer.revents & (POLLHUP | POLLERR))) return why = "hung up", false;
+            if (!budget->available()) break;
+            if (upload->Step(*budget)) continue;
+            why = "TEXTURE: upload failed";
+        } else {
+            if (budget && !budget->available()) {
+                ft_head head;
+                if (recv(fd, &head, sizeof head, MSG_PEEK | MSG_DONTWAIT) == sizeof head &&
+                    (head.type == FT_TEXTURE || head.type == FT_MESH)) break;
+            }
+            std::vector<uint8_t> body;
+            int passed = -1;
+            const int r = Read(fd, type, body, passed);
+            if (r == 0) break;
+            if (r < 0) return why = "hung up", false;
+            why = app.Take(type, body.data(), body.size(), passed, upload);
+            if (budget && why.empty()) {
+                if (type == FT_TEXTURE) {
+                    ft_texture t;
+                    std::memcpy(&t, body.data(), sizeof t);
+                    budget->charge(upload && upload->pending() ? 1 : size_t(t.width) * t.height * 4);
+                } else if (type == FT_MESH) {
+                    ft_mesh m;
+                    std::memcpy(&m, body.data(), sizeof m);
+                    budget->charge(size_t(m.vertices) * 32 + m.indices * 4 + m.parts * sizeof(ft_part));
+                }
+            }
+        }
         if (!why.empty()) {
             ft_ev_error e{};
             e.code = type;
@@ -121,12 +149,15 @@ void Listener::Tick() {
         }
         int buf = 1 << 20;
         setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &buf, sizeof buf);
-        conns_.push_back({fd, world_.Join().id()});
+        conns_.push_back({fd, world_.Join().id(), {}});
     }
+    // Give each peer first use of the common byte and time allowance in turn.
+    if (conns_.size() > 1) std::rotate(conns_.begin(), conns_.begin() + 1, conns_.end());
+    world::UploadBudget budget;
     for (size_t i = 0; i < conns_.size();) {
         world::App *a = world_.Find(conns_[i].app);
         std::string why;
-        if (a && Pump(conns_[i].fd, *a, why)) {
+        if (a && Pump(conns_[i].fd, *a, why, &conns_[i].upload, &budget)) {
             ++i;
             continue;
         }

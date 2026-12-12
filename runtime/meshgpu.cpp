@@ -77,26 +77,44 @@ uint32_t Renderer::Mesh(const world::MeshData &m) {
 }
 
 uint32_t Renderer::Texture(const world::TextureData &t) {
-    GLuint id;
+    const auto id = Begin(t.width, t.height);
+    if (id && Rows(id, t.width, 0, t.height, t.rgba.data()) && Finish(id, t.width, t.height)) return id;
+    if (id) FreeTexture(id);
+    return 0;
+}
+
+uint32_t Renderer::Begin(int width, int height) {
+    GLuint id = 0;
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_2D, id);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    if (!id || glGetError() != GL_NO_ERROR) {
+        glDeleteTextures(1, &id);
+        return 0;
+    }
+    textures_[next_] = id;
+    return next_++;
+}
+
+bool Renderer::Rows(uint32_t handle, int width, int y, int count, const uint8_t *pixels) {
+    glBindTexture(GL_TEXTURE_2D, textures_.at(handle));
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, t.width, t.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.data());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, width, count, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    return glGetError() == GL_NO_ERROR;
+}
+
+bool Renderer::Finish(uint32_t handle, int width, int height) {
+    glBindTexture(GL_TEXTURE_2D, textures_.at(handle));
     // Smaller copies for seeing it from further off, or text crawls as the head moves. GLES 2 makes
     // them only for a power-of-two texture; a newer GPU's for any. Only a power-of-two one repeats.
-    const bool pot = PowerOfTwo(t.width) && PowerOfTwo(t.height), mips = pot || anyMips_;
+    const bool pot = PowerOfTwo(width) && PowerOfTwo(height), mips = pot || anyMips_;
     if (mips) glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     if (mips && aniso_ > 1) glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso_);   // sharp on a slant too
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, pot ? GL_REPEAT : GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, pot ? GL_REPEAT : GL_CLAMP_TO_EDGE);
-    if (glGetError() != GL_NO_ERROR) {
-        glDeleteTextures(1, &id);
-        return 0;
-    }
-    textures_[next_] = id;
-    return next_++;
+    return glGetError() == GL_NO_ERROR;
 }
 
 void Renderer::FreeMesh(uint32_t handle) {

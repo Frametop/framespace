@@ -724,7 +724,71 @@ static void TestMath() {
     CHECK(!math34::Inverse(zero, inv));
 }
 
+// Even a commit already queued behind a large upload must wait for the
+// last row and mipmaps. Disconnect and a failed transfer free partial work.
+static void TestUpload() {
+    struct FakeStream : CountingGpu, world::TextureStream {
+        int rows = 0;
+        bool finished = false, fail = false;
+        world::TextureStream *Stream() override { return this; }
+        uint32_t Begin(int w, int h) override {
+            CHECK(w == 1024 && h == 1024);
+            return ++textures;
+        }
+        bool Rows(uint32_t id, int w, int y, int n, const uint8_t *data) override {
+            CHECK(id == 1 && w == 1024 && y == rows && n == 256 && *data == y / 256);
+            rows += n;
+            return !fail;
+        }
+        bool Finish(uint32_t id, int, int) override {
+            CHECK(id == 1 && rows == 1024);
+            return finished = true;
+        }
+    };
+    for (int mode = 0; mode < 3; ++mode) {
+        FakeStream gpu;
+        world::World w(gpu);
+        auto &app = w.Join();
+        ft_hello hello{};
+        hello.version = FT_PROTO_VERSION;
+        CHECK(app.Take(FT_HELLO, &hello, sizeof hello, -1).empty());
+        int sv[2];
+        CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) == 0);
+        int fd = memfd_create("rgba", MFD_ALLOW_SEALING);
+        constexpr size_t slice = world::UploadBudget::kSlice;
+        CHECK(ftruncate(fd, slice * 4) == 0);
+        for (uint8_t i = 0; i < 4; ++i) CHECK(pwrite(fd, &i, 1, i * slice) == 1);
+        CHECK(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_WRITE) == 0);
+        world::Upload upload;
+        ft_texture texture{1, 1024, 1024, FT_RGBA8_SRGB};
+        CHECK(app.Take(FT_TEXTURE, &texture, sizeof texture, fd, &upload).empty());
+        ft_head commit{FT_COMMIT, 0, 0};
+        CHECK(send(sv[0], &commit, sizeof commit, 0) == sizeof commit);
+        auto tick = [&] {
+            std::string why;
+            world::UploadBudget b;
+            b.until = world::UploadBudget::Clock::time_point::max();
+            return apps::Pump(sv[1], app, why, &upload, &b);
+        };
+        const auto before = w.version();
+        CHECK(tick() && gpu.rows == 512 && !gpu.finished && w.version() == before);
+        if (mode == 0) {
+            CHECK(tick() && gpu.rows == 1024 && !gpu.finished && w.version() == before);
+            CHECK(tick() && gpu.finished && w.version() == before + 1);
+        } else {
+            if (mode == 1) close(sv[0]);
+            else gpu.fail = true;
+            CHECK(!tick() && !gpu.finished && w.version() == before);
+        }
+        w.Leave(app);
+        CHECK(gpu.textures == 0);
+        if (mode != 1) close(sv[0]);
+        close(sv[1]);
+    }
+}
+
 int main() {
+    TestUpload();
     TestMath();
     TestShapes();
     TestHelloFirst();

@@ -55,7 +55,16 @@ class Bench(hands.SpaceHandsTest):
                 self.sight(0, -0.11, z)
                 time.sleep(1 / 60)
             at = self.sight(0, -0.11, 0.16)
-            self.said.wait(lambda line: line.startswith('tap 12'), 1)
+            # Tracking smooths a sequence of sightings. A single clear sample
+            # followed by silence looks like losing tracking mid-press.
+            while True:
+                try:
+                    self.said.wait(lambda line: line == 'tap 12', 1 / 60)
+                    break
+                except AssertionError:
+                    if time.monotonic() - at >= 1:
+                        raise
+                    self.sight(0, -0.11, 0.16)
             waits.append((time.monotonic() - at) * 1000)
         waits.sort()
         print(f'the app told {statistics.median(waits):.1f} ms after the finger let go (95%: {waits[int(len(waits) * 0.95)]:.1f} ms)')

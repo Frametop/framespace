@@ -2,9 +2,7 @@
 // there to its scene graph, and what it is sent back. world.cpp has the world they all share.
 #include "world.h"
 
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
+#include "uploads.h"
 #include <unistd.h>
 
 #include <algorithm>
@@ -34,33 +32,6 @@ bool FiniteAll(const float *v, int n) {
     return true;
 }
 
-// The bytes of a memfd: at least `want` of them, mapped read-only, then the fd closed. Only a
-// memfd sealed against shrinking and writing: an app that cut its file short while it's read
-// would kill framespace with SIGBUS, and one that wrote to it could change what was checked.
-constexpr int kSeals = F_SEAL_SHRINK | F_SEAL_WRITE;
-
-class Mapped {
-public:
-    Mapped(int fd, size_t want) {
-        struct stat st;
-        const int seals = fd >= 0 ? fcntl(fd, F_GET_SEALS) : -1;   // -1 for a file that can't be sealed at all
-        if (seals >= 0 && (seals & kSeals) == kSeals && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
-            size_t(st.st_size) >= want && want > 0) {
-            void *p = mmap(nullptr, want, PROT_READ, MAP_PRIVATE, fd, 0);
-            if (p != MAP_FAILED) data_ = p, size_ = want;
-        }
-        if (fd >= 0) close(fd);
-    }
-    ~Mapped() {
-        if (data_) munmap(data_, size_);
-    }
-    const uint8_t *data() const { return static_cast<const uint8_t *>(data_); }
-
-private:
-    void *data_ = nullptr;
-    size_t size_ = 0;
-};
-
 }  // namespace
 
 void App::Send(uint16_t type, const void *body, size_t size) {
@@ -73,7 +44,7 @@ void App::Send(uint16_t type, const void *body, size_t size) {
 
 std::deque<std::vector<uint8_t>> &App::Out() { return out_; }
 
-std::string App::Take(uint16_t type, const void *body, size_t size, int fd) {
+std::string App::Take(uint16_t type, const void *body, size_t size, int fd, Upload *upload) {
     // fd is closed on every path: by Mapped, or here
     auto refuse = [&](const std::string &why) {
         if (fd >= 0) close(fd);
@@ -150,13 +121,18 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd) {
                 return refuse("TEXTURE " + std::to_string(h.id) + ": a size or format out of range");
             const size_t want = size_t(h.width) * h.height * 4;
             if (bytes_ + want > FT_MAX_BYTES) return refuse("meshes and textures past " + std::to_string(FT_MAX_BYTES >> 20) + " MB");
-            Mapped map(fd, want);
-            if (!map.data()) return "TEXTURE " + std::to_string(h.id) + ": no sealed memfd of " + std::to_string(want) + " bytes with it";
-            TextureData t;
-            t.width = int(h.width), t.height = int(h.height), t.srgb = h.format == FT_RGBA8_SRGB;
-            t.rgba.assign(map.data(), map.data() + want);
+            auto map = std::make_unique<Mapped>(fd, want);
+            if (!map->data()) return "TEXTURE " + std::to_string(h.id) + ": no sealed memfd of " + std::to_string(want) + " bytes with it";
             Tex x;
-            x.handle = world_.gpu_.Texture(t);
+            auto *stream = world_.gpu_.Stream();
+            if (upload && stream && want >= UploadBudget::kSlice) {
+                x.handle = upload->Start(*stream, h, std::move(map));
+            } else {
+                TextureData t;
+                t.width = int(h.width), t.height = int(h.height), t.srgb = h.format == FT_RGBA8_SRGB;
+                t.rgba.assign(map->data(), map->data() + want);
+                x.handle = world_.gpu_.Texture(t);
+            }
             if (!x.handle) return "TEXTURE " + std::to_string(h.id) + ": the GPU can't take it";
             x.bytes = want;
             bytes_ += want;
