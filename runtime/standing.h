@@ -8,7 +8,7 @@
 // (the tests use it).
 #pragma once
 
-#include "fitchoice.h"
+#include "recovery.h"
 #include <limits>
 
 namespace standing {
@@ -20,7 +20,7 @@ public:
         double due = std::numeric_limits<double>::infinity();
         if (fitted_ && grow_ > kGrow) due = stoodAt_ + kCalm;
         if (fitted_ && !checked_ && roomySince_ >= 0) due = std::min(due, roomySince_ + kRoomyFor);
-        return due;
+        return std::min(due, recovery_.wake());
     }
     int arm() const { return arm_; }
     int recoveries() const { return recovered_; }
@@ -37,17 +37,28 @@ public:
         Need need;
         if (plan_.any) {
             need = Needed(plan_, h, draws);
-            if (!need.some) return roomySince_ = -1, false;
+            if (!need.some) return recovery_.Cancel(), roomySince_ = -1, false;
             plane = need.fits && Faces(h);
             if (plane && (px_.w > most || px_.h > most) && Within(need.rect, plan_) &&
                 !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
                 // Change only the sampling grid on a budget downgrade. Preserve the physical aperture.
                 const double scale = double(most) / std::max(px_.w, px_.h);
                 px_ = {std::max(1, int(std::round(px_.w * scale))), std::max(1, int(std::round(px_.h * scale)))};
+                recovery_.Cancel();
                 ++times_;
                 return true;
             }
             if (plane && Within(need.rect, plan_) && !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
+                if (fitted_ && tighten_ && recovery_.Due(plan_, px_, h, need.rect, seconds)) {
+                    Choice tighter;
+                    if (Recover(tighter, plan_, px_, need, h, draws, screens, most)) {
+                        recovery_.Taken(seconds);
+                        plan_ = tighter.plan, px_ = tighter.px, arm_ = tighter.arm;
+                        grow_ = kGrow, stoodAt_ = seconds, roomySince_ = -1;
+                        ++recovered_, ++times_;
+                        return true;
+                    }
+                }
                 if (!Roomy(need.rect, seconds) && !(calm && px_.w * px_.h > kRoomyPx)) return true;
                 shrink = true, checked_ = true;
                 // (it may well be as big again: what makes it so is past the edge of sight)
@@ -84,7 +95,10 @@ public:
             const double factor = std::min(h.sharp / choice.density(), double(most) / std::max(px_.w, px_.h));
             px_ = {int(std::round(px_.w * factor)), int(std::round(px_.h * factor))};
         }
+        recovery_.Cancel();
         plan_ = p, stoodAt_ = seconds, roomySince_ = -1;
+        // There need not be another app commit or head movement after this draw.
+        if (fitted_ && tighten_) recovery_.Due(p, px_, h, Needed(p, h, draws).rect, seconds);
         if (!plane) from_ = sheetplan::Look(h).between - p.centre, at_ = p.centre, ++planes_;
         ++times_;
         return true;
@@ -119,6 +133,7 @@ private:
         return seconds >= roomySince_ + kRoomyFor;
     }
 
+    Recovery recovery_;
     Plan plan_;
     sheetplan::Pixels px_;
     Vec at_, from_;            // its middle, and from there to between the eyes, when it was stood in this plane

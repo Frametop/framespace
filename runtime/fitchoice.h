@@ -61,7 +61,7 @@ inline Plan Along(const Plan &p, const Need &need, const Head &h, const std::vec
                   double w = sheetplan::kWide) {
     const sheetplan::Look look = sheetplan::Look(h).Toward(p.out * -1);
     Need all = need;
-    for (int e = 0; e < 2; ++e) all.Take(p, look, e, {-w, w, -w, w}, draws);
+    if (w > 0) for (int e = 0; e < 2; ++e) all.Take(p, look, e, {-w, w, -w, w}, draws);
     const Vec off = look.between - p.centre;
     const double away = off.dot(p.out), x = off.dot(p.right), y = off.dot(p.up), most = kOblique * away;
     Rect on = all.rect;
@@ -105,16 +105,21 @@ struct Choice {
     double density() const { return px.w * plan.away / plan.width; }
 };
 
+inline Head Turn(const Head &h, float yaw) {
+    sheetplan::Pose turn;
+    turn.m[0][0] = turn.m[2][2] = std::cos(yaw);
+    turn.m[0][2] = std::sin(yaw);
+    turn.m[2][0] = -std::sin(yaw);
+    Head next = h;
+    next.pose = sheetplan::Mul(h.pose, turn);
+    return next;
+}
+
 // A nearby panel can grow rapidly with small head movements. Require the
 // candidate to cover the same visible geometry through a head turn as well.
 inline bool Stable(const Plan &p, const Head &h, const std::vector<world::Draw> &draws, float angle) {
     for (float yaw : {-angle, angle}) {
-        sheetplan::Pose turn;
-        turn.m[0][0] = turn.m[2][2] = std::cos(yaw);
-        turn.m[0][2] = std::sin(yaw);
-        turn.m[2][0] = -std::sin(yaw);
-        Head next = h;
-        next.pose = sheetplan::Mul(h.pose, turn);
+        const auto next = Turn(h, yaw);
         const auto n = Needed(p, next, draws);
         if (!n.fits || !Within(n.rect, p)) return false;
     }

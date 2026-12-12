@@ -40,6 +40,14 @@ Fitted and uniform now reject a screen overlap for an eye only if the entire ove
 
 With the same approximate replay method, placements fell from 201 to 153 on this walk. Estimated 99th percentile floor-block jump fell from 0.57° to 0.18° and estimated median Dicer lowercase height rose from 4.54 to 5.47 sheet pixels. On the earlier walk placements fell from 325 to 274 and 90th percentile floor jump fell from 0.065° to 0.033°, but the 99th percentile rose from 0.36° to 0.40°. The largest residual jumps included repeated pictures close to the desktop. These estimates hold frame timing fixed and approximate the boxes from their radii. Check floor blocks on a return to the desktop, a second app entering each lens, and the table rim in motion. Also verify foreground objects remain visible over the desktop through a quick turn.
 
+## Returning to an app
+
+In the next fitted trial the cap stayed at 2048. One placement lasted six seconds before the recovery counter advanced and the reported density rose from 498 to 1182 pixels per tangent. The trace records head pose and server publication, so it cannot identify eye fixation or exactly when the display became clear.
+
+[Recovery](recovery.h) adds a one-shot check ahead of the slower timers below. After 250 ms within 5.5 cm, about eight degrees and a visible-bounds tolerance of 0.15 times plane distance, try the union of both lens projections now and at ±0.75 radians of yaw. Reserve the margin around that union rather than around the old plane normal. Keep the same plane and require at least 1.6 times the current linear sampling density. Recheck coverage and desktop clearance. New content still forces expansion immediately. Leave two seconds between fast recoveries and retain the earlier fallback checks.
+
+With the approximate replay method above, placements rose from 69 to 72 in this walk and 153 to 156 in the preceding one. Estimated 99th percentile floor jumps were unchanged to three decimals in each. Check in the headset by turning from Blocks to Dicer, holding briefly, then reversing through a desktop edge. Watch the button, table rim and floor blocks. Look for fit 3 and check that repeated turns do not keep forcing handoffs.
+
 ## What to improve
 
 On one Frame the installed server reported a target of 1203 pixels per tangent. In 34 seconds with both apps open, 2,753 recorded draws outside overlay transitions gave an estimated median of 393 at the sheet normal (10th to 90th percentile 288 to 479). This is a density on the intermediate image. It varies with angle and distance and says nothing directly about panel resolution.
