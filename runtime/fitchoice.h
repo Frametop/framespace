@@ -116,7 +116,7 @@ inline Choice Choose(Plan control, const Head &h, const std::vector<world::Draw>
     const Need need = Needed(control, h, draws);
     if (!need.some || !need.fits || !need.rect.some()) return broad;
     for (int arm : {1, 2}) {
-        const auto p = Along(control, need, h, draws, std::min(grow, 0.75), 0.25, arm == 1 ? sheetplan::kWide : 1.7);
+        const auto p = Along(control, need, h, draws, grow, 0.25, arm == 1 ? sheetplan::kWide : 1.7);
         if (!p.any) continue;
         const Choice candidate = fitted(p, arm);
         if (candidate.density() < broad.density() * 1.15) continue;

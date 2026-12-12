@@ -48,8 +48,26 @@ static void approach() {
     }
 }
 
+// Walk past a small foreground control. Once it is behind us, its rapid
+// growth must not cost the distant panel detail on a fresh plane.
+static void pastPanel() {
+    const screenfit::Screen screen{{0, 1.6, -.7}, {1,0,0}, {0,1,0}, {0,0,1}, 1, .6};
+    const std::vector<world::Draw> scene{make(0,1.6,-.3,.05,.05,.01,0), make(0,1.6,-1.6,2.,.40,.03,0)};
+    standing::Standing control(true, false), fitted(true);
+    for (int i = 0; i <= 50; ++i) {
+        auto h = sheetplan::HeadAt({0,1.6,-.01*i}, {0,0,-1});
+        h.sharp = 1203;
+        for (auto *s : {&control, &fitted}) assert(s->Stand(h, scene, 2048, i/90., {screen}));
+        const auto need = standing::Needed(fitted.plan(), h, scene);
+        assert(need.fits && standing::Within(need.rect, fitted.plan()));
+    }
+    assert(control.planes() >= 3 && control.times() == fitted.times());
+    assert(fitted.px().w / fitted.plan().width >= 1.15 * control.px().w / control.plan().width);
+}
+
 int main() {
     approach();
+    pastPanel();
 
     auto h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1}, .064, 1.7);
     h.sharp = 1203;

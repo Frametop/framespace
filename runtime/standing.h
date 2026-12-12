@@ -66,7 +66,11 @@ public:
         const double slide = screenfit::Slide(p, h, draws, screens);
         if (slide > 0) screenfit::Bring(p, h, slide), plane = false;
         // Freeze the 2048 control aperture for the larger sampling grid.
-        const auto choice = Choose(p, h, draws, screens, grow_, std::min(most, 2048), fitted_ && tighten_ && grow_ < 0.8, shrink);
+        // Growth needed to keep up with content in the last plane may be
+        // wasted on a new one. Keep the broad plan as a fallback for turns.
+        const bool burst = grow_ >= 0.8;
+        const bool trial = fitted_ && tighten_ && (!plane || !burst);
+        const auto choice = Choose(p, h, draws, screens, burst ? kGrow : grow_, std::min(most, 2048), trial, shrink);
         if (shrink && fitted_) {
             const auto actual = Needed(choice.plan, h, draws);
             if (!plane || !actual.fits || !Within(actual.rect, choice.plan) ||
