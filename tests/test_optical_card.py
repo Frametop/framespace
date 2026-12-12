@@ -14,7 +14,10 @@ class CardTest(apps.SpaceAppsTest):
     def test_stereo_card(self):
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
             optical_card.show(client, self.apps)
-            _, image = self.picture_now()
+            # The only commit is the chart. The initial empty PNG can sit
+            # in the queue while the large stereo image is still encoding.
+            self.drawn.wait(lambda line: line.startswith('drew ') and int(line.split()[1]) > 0)
+            image = apps.read_png(self.picture)
             for eye in (0, 1):
                 sample = optical_card.measure(image, eye)
                 self.assertGreater(sample['modulation']['20'], sample['modulation']['90'])
