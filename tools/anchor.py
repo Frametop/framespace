@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """How far off the shared space's things looked, from a trace (trace.h; framespace --trace FILE).
 
-Usage: anchor.py [FILE]    (the last run of a sample's when none is given)
+Usage: anchor.py [--radius METRES] [FILE]    (the last run of a sample's when none is given)
 
 A picture on the sheet is right from where the eyes were meant to be. For each frame of the
 display this works out which picture was up, where the head really was, and by what angle each
 thing seemed to be off from where it stands. A steady error can't be seen; what's seen is the
 error changing from one frame to the next, so that's given too ("jump").
 """
+import argparse
 import bisect
 import math
 import os
-import sys
 
 COMPOSE = 0.003  # seconds before a vsync that a picture has to be up (handtiming.h)
 HEADJUMP = 0.02  # metres in 1/50 s or less: more than anyone's head moves
@@ -39,7 +39,7 @@ def seen(thing, drawn, sheet, eye):
     centre, out = sheet[0:3], sheet[3:6]
     way = sub(thing, drawn)
     through = dot(way, out)
-    if through > -1e-6:
+    if through > -1e-6 or dot(sub(drawn, centre), out) <= 0 or dot(sub(eye, centre), out) <= 0:
         return None
     k = dot(sub(centre, drawn), out) / through
     return sub([drawn[i] + way[i] * k for i in range(3)], eye)
@@ -83,7 +83,7 @@ def last(rows, at, t):
 
 def frames(t):
     """Every frame of the display: (its photons' time, the picture's D line, its sheet, changing)."""
-    ups, sheets = [], {}
+    ups, prior, sheet = [], None, None
     draws = [d for d in t['D'] if len(d) == 30]
     at = [d[0] for d in draws]
     for u in t['U']:
@@ -91,12 +91,15 @@ def frames(t):
         if d is None or len(u) != 3:
             continue
         face, changing = int(u[1]), bool(u[2])
-        if not changing or face not in sheets:
-            sheets[face] = d[22:28]
-        ups.append((u[0], d, sheets[face], changing))
+        # D describes the destination. U keeps naming the outgoing face
+        # until takeover. A reused face number has a new transform by then.
+        if not changing or face != prior:
+            sheet = d[22:28]
+        prior = face
+        ups.append((u[0], d, sheet, changing))
     upAt = [u[0] for u in ups]
     for a, b in zip(t['V'], t['V'][1:]):
-        if len(a) != 4 or a[3] <= 0:
+        if len(a) != 4 or len(b) != 4 or a[3] <= 0:
             continue
         for n in range(max(1, min(int(b[1] - a[1]), 9))):
             vsync = a[0] + n / a[3]
@@ -113,12 +116,21 @@ def spread(name, xs, unit):
     print(f'{name:46} p50 {pick(.5):6.3f}  p90 {pick(.9):6.3f}  p99 {pick(.99):6.3f}  most {xs[-1]:6.3f} {unit}   ({len(xs)})')
 
 
-def report(path):
+def report(path, radius=None):
     t = read(path)
+    t['V'] = [v for v in t['V'] if len(v) == 4]
+    t['D'] = [d for d in t['D'] if len(d) == 30]
     head = Motion(t['H'])
     if not head.at or not t['D'] or not t['V']:
+        if radius is not None:
+            raise ValueError('no timed pictures in the trace')
         return print('anchor: nothing was drawn in it')
     start = head.at[0]
+    if radius is not None:
+        # A recorded object has no stable id. Only take a unique match.
+        for row in t['C']:
+            hits = [row[i:i+4] for i in range(1, len(row)-3, 4) if row[i+3] == radius]
+            row[1:] = hits[0] if len(hits) == 1 else []
     eyes = [e for e in t["E"] if len(e) == 7]
     eyesAt = [e[0] for e in eyes]
     things, thingsAt = t['C'], [c[0] for c in t['C']]
@@ -128,11 +140,16 @@ def report(path):
              if b[0] - a[0] < 0.02 and (d := math.dist([a[4], a[8], a[12]], [b[4], b[8], b[12]])) > HEADJUMP]
     moved, eyed, worst, before, up = [], [], [], {}, None
     late = repeats = total = 0
+    previous = None
+    clearance = []
     for T, d, sheet, changing in frames(t):
         pose, eye, c = head.pose(T), last(eyes, eyesAt, T), last(things, thingsAt, T)
         if pose is None or eye is None or c is None or any(abs(T - at) < 0.1 for at, _ in leaps):
             before = {}
             continue
+        if previous is not None and T - previous > .025:
+            before = {}
+        previous = T
         total += 1
         repeats += up is d
         late += up is not d and T > d[1] + 0.004
@@ -142,6 +159,7 @@ def report(path):
         moved.append(1000 * math.dist([meant[3], meant[7], meant[11]], [pose[3], pose[7], pose[11]]))
         eyed.append(1000 * max(math.dist(off[e * 3:e * 3 + 3], eye[1 + e * 3:4 + e * 3]) for e in range(2)))
         now = {}
+        near = math.inf
         for e in range(2):
             there, drawn = apply(pose, eye[1 + e * 3:4 + e * 3]), apply(meant, off[e * 3:e * 3 + 3])
             for i in range(1, len(c) - 3, 4):
@@ -151,17 +169,25 @@ def report(path):
                 if ahead < 0.2 or ahead < 0.6 * math.sqrt(dot(real, real)):
                     continue  # out of sight
                 way = seen(p, drawn, sheet, there)
-                if way is None:
+                if way is None or dot(way, real) <= 0:
                     continue
+                near = min(near, dot(sub(there, sheet[:3]), sheet[3:6]))
                 n, m = math.sqrt(dot(way, way)), math.sqrt(dot(real, real))
                 now[e, (i - 1) // 4] = [x / n - y / m for x, y in zip(way, real)]
                 err[kind].append(angle(way, real))
+        if now:
+            clearance.append(near)
         by = [math.degrees(math.dist(now[k], before[k])) for k in now if k in before]
         if by:
             jump[kind] += by
             worst.append((max(by), T - start, kind))
         before = now
-    seconds = head.at[-1] - start
+    if radius is not None and not worst:
+        raise ValueError('no consecutive frames with a unique visible target of this radius')
+    if clearance:
+        print(f'nearest eye to visible plane: {100*min(clearance):.1f} cm, '
+              f'{sum(d < .25 for d in clearance)}/{len(clearance)} refreshes below 25 cm')
+    seconds = max(head.at[-1] - start, .000001)
     hz = t['V'][-1][3]
     stood = t['D'][-1][20] - t['D'][0][20] if len(t['D'][-1]) == 30 else 0
     print(f'{seconds:.0f} s, {len(t["D"]) / seconds:.1f} pictures a second on a display of {hz:.0f}, {100 * repeats / max(1, total):.1f}% of frames saw one again')
@@ -177,6 +203,11 @@ def report(path):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 2 or sys.argv[1:2] in (['-h'], ['--help']):
-        sys.exit(__doc__)
-    report(sys.argv[1] if len(sys.argv) > 1 else f'/run/user/{os.getuid()}/frametop-space/trace')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('path', nargs='?', default=f'/run/user/{os.getuid()}/frametop-space/trace')
+    parser.add_argument('--radius', type=float, help='track only a unique object of this recorded radius in m')
+    args = parser.parse_args()
+    try:
+        report(args.path, args.radius)
+    except ValueError as error:
+        parser.error(str(error))

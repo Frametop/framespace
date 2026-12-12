@@ -62,6 +62,27 @@ class Anchor(unittest.TestCase):
         self.assertIn('0.0% of pictures were seen later', said)
         self.assertIn('leapt 0 times', said)
 
+    def test_reusing_the_first_face_takes_the_new_transform(self):
+        t = {'D': [], 'U': [], 'V': []}
+        for n, (face, changing, distance) in enumerate([(0, 0, 1), (0, 1, 2), (1, 1, 2),
+                                                         (1, 0, 2), (1, 1, 3), (0, 1, 3)]):
+            at = 1 + n/90
+            t['D'].append([at] + [0]*21 + [0, 0, -distance, 0, 0, 1, 1, 1])
+            t['U'].append([at+.001, face, changing])
+            t['V'].append([at+.006, n, .0134, 90])
+        t['V'].append([1.1, 6, .0134, 90])
+        self.assertEqual([-sheet[2] for _, _, sheet, _ in anchor.frames(t)], [1, 1, 2, 2, 2, 3])
+
+    def test_a_sheet_behind_the_eye_cannot_show_the_thing(self):
+        self.assertIsNone(anchor.seen([0, 0, -2], [0, 0, 0], [0, 0, 1, 0, 0, 1], [0, 0, 0]))
+
+    def test_unambiguous_target_required(self):
+        with tempfile.NamedTemporaryFile('w') as f:
+            f.write(trace(.01, 1, 2).replace('-2 0.1', '-2 0.1 0 0 -3 0.1'))
+            f.flush()
+            with self.assertRaisesRegex(ValueError, 'unique'):
+                anchor.report(f.name, .1)
+
     def test_nothing_drawn(self):
         self.assertIn('nothing was drawn', report('H 1 2'))
 

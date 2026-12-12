@@ -76,3 +76,5 @@ Its parts are in `tools/porting/`, one job each: `pbx.py` reads the project file
 ## `anchor.py`: how steady the picture was
 
 Reads a trace of what framespace drew and from where (`framespace --trace FILE`), and says how far off it looked. [../runtime/README.md](../runtime/README.md) has when to use it.
+
+For a walk away from the Blocks table and back, run `python3 tools/anchor.py --radius .447 FILE`. The trace stores rounded radii. The current table has a radius of 0.447 m. The filter skips samples with a missing or ambiguous match. Check the worst jumps during overlay changes and how often the nearer eye came within 25 cm of the visible plane. These are estimates using recorded poses and a compositor deadline. A different object of the same size can invalidate this comparison. Keep motion traces private.
