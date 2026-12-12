@@ -52,6 +52,18 @@ class InstallTest(unittest.TestCase):
         env = {'HOME': str(self.home), 'PATH': os.environ['PATH']}
         return subprocess.run([str(script), *args], env=env, capture_output=True, text=True)
 
+    def test_self_install_through_alias_preserves_pack(self):
+        source = pack(self.tmp / 'pack', {'Dicer': True})
+        alias = self.tmp / 'alias'
+        alias.symlink_to(source)
+        for start, dest in [(alias, alias), (source, alias), (alias, source), (source, source)]:
+            with self.subTest(start=start, dest=dest):
+                done = self.run_in_home(start / 'install.sh', '--prefix', dest, '--no-menu')
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertIn('pack itself', done.stderr)
+                self.assertTrue(os.access(source / 'bin/framespace', os.X_OK))
+                self.assertTrue(os.access(source / 'apps/Dicer/Dicer', os.X_OK))
+
     def test_only_units_from_this_install_stop(self):
         # Simulate the systemd user manager, including a legacy unit and a
         # second installation returned by the same list-units call.

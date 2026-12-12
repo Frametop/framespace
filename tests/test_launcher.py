@@ -1,6 +1,7 @@
 """Drive the actual launcher with a private headless server and a stand-in unit manager."""
 import os
 from pathlib import Path
+import shutil
 import socket
 import struct
 import subprocess
@@ -30,6 +31,36 @@ class LauncherTest(unittest.TestCase):
                                                 folder / 'App', 'close'], env=env)
             self.assertNotEqual(unit(a), unit(b))
             self.assertEqual(unit(a), unit(root / 'alias'))
+
+    def test_socket_identity_is_stable_across_data_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            primary = root / '.local/share'
+
+            def probe(folder, data):
+                bin_dir = folder / 'framespace/bin'
+                bin_dir.mkdir(parents=True, exist_ok=True)
+                launcher = bin_dir / 'framespace-open'
+                shutil.copy(apps.REPO / 'runtime/framespace-open', launcher)
+                server = bin_dir / 'framespace'
+                server.write_text('#!/bin/bash\ntest "$1" = --ready && echo "$2"\n')
+                server.chmod(0o755)
+                app = root / 'Demo'
+                app.write_text('#!/bin/bash\necho "$FRAMESPACE_SOCKET"\n')
+                app.chmod(0o755)
+                env = dict(os.environ, HOME=tmp, XDG_DATA_HOME=str(data))
+                env.pop('FRAMESPACE_SERVER', None)
+                answer = subprocess.check_output([launcher, app, 'serve'], env=env, text=True).splitlines()
+                self.assertEqual(answer[0], answer[1])
+                return answer[0]
+
+            default = probe(primary, primary)
+            a, b = root / 'a', root / 'b'
+            self.assertEqual(default, 'framespace_app')
+            self.assertEqual(probe(primary, b), default)
+            one, two = probe(a, a), probe(b, b)
+            self.assertEqual(probe(a, b), one)
+            self.assertEqual(len({default, one, two}), 3)
 
     def test_probe_checks_welcome(self):
         apps.built()

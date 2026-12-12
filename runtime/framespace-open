@@ -17,7 +17,9 @@ group=framespace-${prefix:0:16}-${instance:0:16}
 identity=$(printf %s "$(readlink -m "$app")" | sha256sum)
 unit=$group-app-${identity:0:16}-${name:0:90}
 suffix=.${group#framespace-}
-primary=$(readlink -m "${XDG_DATA_HOME:-$HOME/.local/share}/framespace/bin")
+# XDG_DATA_HOME can differ between launches. Reserve the shared names for
+# one fixed location. A custom data root has the same suffix as any prefix.
+primary=$(readlink -m "$HOME/.local/share/framespace/bin")
 if [[ $here == "$primary" && $space == "$here/framespace" ]]; then suffix=; fi
 socket=framespace_app$suffix
 fail() {

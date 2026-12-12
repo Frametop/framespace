@@ -13,7 +13,7 @@
 # menu, SteamVR's dashboard's list of programs and Frametop's menu read. uninstall.sh, beside it in
 # the prefix afterwards, takes all of it away.
 set -euo pipefail
-from=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+from=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 prefix=${XDG_DATA_HOME:-$HOME/.local/share}/framespace
 menu=1
 while [ $# -gt 0 ]; do
@@ -27,7 +27,7 @@ done
   { echo "install.sh: $from is no FrameSpace pack (pack.sh makes one)" >&2; exit 1; }
 mkdir -p "$prefix"
 prefix=$(cd "$prefix" && pwd -P)
-[ "$prefix" != "$from" ] || { echo "install.sh: that's the pack itself" >&2; exit 2; }
+[[ ! "$prefix" -ef "$from" ]] || { echo "install.sh: that's the pack itself" >&2; exit 2; }
 if [ -n "$(ls -A "$prefix")" ] && [ ! -f "$prefix/VERSION" ]; then
   echo "install.sh: $prefix has other things in it: give an empty folder or a FrameSpace" >&2
   exit 1
