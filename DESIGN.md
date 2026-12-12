@@ -40,6 +40,8 @@ FrameSpace lets apps written for Apple Vision Pro's Shared Space run on the Stea
 
 ## How framespace draws: the view sheet
 
+[Sharper text and foveated rendering](runtime/FOVEATION.md) describes the proposed experiments. The behavior below is the current renderer.
+
 The default backend draws everything onto **one world-locked sheet**:
 
 - The sheet is a plane facing the head, through the middle of what's in sight, as big as what the eyes see of every scene and somewhat more (`sheetplan.h`). What is behind you or out of sight doesn't count, and one scene can't make the sheet larger than the field of view plus a margin.
