@@ -1,6 +1,7 @@
 """What an Xcode project says an app is made of: its targets, each one's Swift files, the files
 that go in its bundle, the packages it uses and its build settings. It reads project.pbxproj
 (pbx.py) and the folders the project names; it runs nothing of Xcode's."""
+import os
 import plistlib
 import re
 from dataclasses import dataclass, field
@@ -182,6 +183,9 @@ class _Reader:
         return t
 
     def _sort(self, t, path, compiled):
+        # A PBXGroup may be virtual. Collapse its parent segments before
+        # asking the filesystem to walk a directory that never existed.
+        path = Path(os.path.normpath(path))
         if not path.exists():
             t.gone.append(path)
         elif path.suffix == '.swift':

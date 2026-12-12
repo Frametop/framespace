@@ -42,6 +42,8 @@ class Made:
     target: str
     module: str
     out: str
+    sources_only: bool = False
+    resources: list = field(default_factory=list)
     files: dict = field(default_factory=dict)          # a copy, from OUT -> the file it's a copy of
     stand_ins: dict = field(default_factory=dict)      # a module the Frame lacks -> how many files import it
     fetched: list = field(default_factory=list)        # packages the project fetches: (name, url, wants)
@@ -73,7 +75,7 @@ def make(project, target, out, resources=True):
     def short(p):
         return str(p.relative_to(project.root)) if p.is_relative_to(project.root) else str(p)
 
-    made = Made(app=target.name, project=str(project.file), target=target.name, module=target.module, out=str(out),
+    made = Made(sources_only=not resources, app=target.name, project=str(project.file), target=target.name, module=target.module, out=str(out),
                 platforms=target.platforms, info=target.info,
                 other_code=[short(p) for p in target.other_code], gone=[short(p) for p in target.gone],
                 fetched=[(p.name, p.url, p.wants) for _, p in target.products if p and p.url])
@@ -101,6 +103,7 @@ def make(project, target, out, resources=True):
             for module in sources.imports(ported):
                 imported[module] = imported.get(module, 0) + 1
             declared.update({k: v for k, v in sources.declared(ported).items() if k not in declared})
+        made.resources.extend(short(p) for p in resources)
         kept = []
         if resources and not with_resources:
             # something in the bundle's place, so the target still has one (`Bundle.module`)

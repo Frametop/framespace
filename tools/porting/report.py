@@ -15,9 +15,11 @@ KINDS = [
 def as_json(made, findings, built):
     return {
         'app': made.app, 'project': made.project, 'built': built,
+        'sources_only': made.sources_only, 'resources': made.resources, 'target': made.target,
         'stand_ins': made.stand_ins, 'fetched': made.fetched, 'other_code': made.other_code, 'gone': made.gone,
         'previews': made.previews, 'asked_vision': made.asked_vision,
-        'findings': [{'kind': f.kind, 'name': f.name, 'places': len(f.places), 'said': f.said} for f in findings],
+        'findings': [{'kind': f.kind, 'name': f.name, 'places': len(f.places), 'said': f.said,
+                      'locations': [{'file': _short(path, made), 'line': line} for path, line in f.places]} for f in findings],
     }
 
 
@@ -57,10 +59,9 @@ def before_building(made, target):
 
 def after_building(made, findings, built):
     lines = []
-    if built and not findings:
-        return ['  it builds against the SDK as it is']
     if built:
-        lines.append('  it builds')
+        lines.append('  debug build passed (resources omitted)' if made.sources_only else '  debug build passed')
+        lines.append('  release bundle and behavior untested')
     for kind, title in KINDS:
         some = [f for f in findings if f.kind == kind]
         if not some:
@@ -91,14 +92,14 @@ def count(reports):
             if f['kind'] in ('other',):
                 continue
             apps, places = tally.get((f['kind'], f['name']), (set(), 0))
-            tally[(f['kind'], f['name'])] = (apps | {r['app']}, places + f['places'])
+            tally[(f['kind'], f['name'])] = (apps | {(r.get('project'), r.get('target', r['app']))}, places + f['places'])
     return sorted(((k, n, len(a), p) for (k, n), (a, p) in tally.items()), key=lambda row: (-row[2], -row[3], row[1]))
 
 
 def counted(reports):
     """`count` as a Markdown table, after a line on how many of the apps build."""
     built = [r['app'] for r in reports if r['built']]
-    lines = [f'{len(reports)} apps, {len(built)} build as they are' + (f' ({", ".join(built)})' if built else '') + '.', '',
+    lines = [f'{len(reports)} apps, {len(built)} passed a debug build' + (f' ({", ".join(built)})' if built else '') + '.', '',
              '| What | Kind | Apps | Places |', '|---|---|---|---|']
     lines += [f'| `{name}` | {kind} | {apps} | {places} |' for kind, name, apps, places in count(reports)]
     return '\n'.join(lines)

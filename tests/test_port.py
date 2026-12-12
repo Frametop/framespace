@@ -171,6 +171,20 @@ class PortTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             project.app('Nope')
 
+    def test_virtual_group_points_to_sibling_models(self):
+        root = self.listed().root
+        write(root, {'Thing.xcodeproj/project.pbxproj': LISTED.replace('path = Assets.xcassets;', 'path = Virtual/../../../Models/Body.usdc;'),
+                     '../Models/Body.usdc': 'model'})
+        project = xcode.read(root)
+        self.assertEqual(project.app().resources, [self.tmp / 'Models/Body.usdc'])
+        for full in (True, False):
+            out = self.tmp / 'out'
+            made = package.make(project, project.app(), out, resources=full)
+            self.assertEqual(bool(list(out.rglob('Body.usdc'))), full)
+            data = report.as_json(made, [], True)
+            self.assertEqual(data['sources_only'], not full)
+            self.assertIn(str(self.tmp / 'Models/Body.usdc'), data['resources'])
+
     def test_a_folder_the_project_keeps_in_step(self):
         root = self.tmp / 'folder'
         write(root, {
@@ -283,7 +297,8 @@ class PortTest(unittest.TestCase):
         text = '\n'.join(report.after_building(made, list(found.values()), False))
         self.assertIn('VideoPlayer  [Thing/App.swift:8 and 1 more]', text)
         self.assertIn("Modules the Frame has no module for:\n    AVKit", text)
-        self.assertEqual(report.after_building(made, [], True), ['  it builds against the SDK as it is'])
+        self.assertIn('release bundle and behavior untested', ' '.join(report.after_building(made, [], True)))
+        self.assertEqual(len(report.as_json(made, [player], False)['findings'][0]['locations']), 2)
 
     def test_counting_over_apps(self):
         def app(name, built, *findings):
@@ -292,7 +307,7 @@ class PortTest(unittest.TestCase):
                    app('B', False, ('name', 'VideoPlayer', 1)), app('C', True)]
         self.assertEqual(report.count(reports), [('name', 'VideoPlayer', 2, 4), ('member', 'View.ornament', 1, 1)])
         text = report.counted(reports)
-        self.assertIn('3 apps, 1 build as they are (C).', text)
+        self.assertIn('3 apps, 1 passed a debug build (C).', text)
         self.assertIn('| `VideoPlayer` | name | 2 | 4 |', text)
 
     def test_what_it_says_before_building(self):
