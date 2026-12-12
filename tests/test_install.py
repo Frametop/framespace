@@ -63,13 +63,18 @@ case "$2" in
     root=$TEST/mine
     if [[ ${!#} == other-server.service ]]; then root=$TEST/other; fi
     echo "{ path=$root/bin/framespace-open ; argv[]=... ; }" ;;
-  stop) echo "$3" >> "$TEST/stops" ;;
+  stop) echo "$3" >> "$TEST/stops"; if [[ $3 == mine-server.service ]]; then exit 5; fi ;;
 esac
 """)
         ctl.chmod(0o755)
+        # Uninstalling from a symlink must find the launcher's physical prefix.
+        (self.tmp / 'mine').mkdir()
+        (self.tmp / 'alias').symlink_to(self.tmp / 'mine')
         env = dict(os.environ, TEST=str(self.tmp), PATH=str(self.tmp) + ':' + os.environ['PATH'])
-        subprocess.run(['bash', '-ec', '. "$1"; stop_framespace_units "$TEST/mine"',
-                        'stop', REPO / 'install/stop.sh'], env=env, check=True)
+        pack(self.tmp / 'pack', {'A': True})
+        subprocess.run([self.tmp / 'pack/install.sh', '--no-menu', '--prefix', self.tmp / 'alias'],
+                       env=env, check=True, capture_output=True)
+        subprocess.run([self.tmp / 'alias/uninstall.sh'], env=env, check=True, capture_output=True)
         self.assertEqual((self.tmp / 'stops').read_text().splitlines(), ['mine-server.service', 'framespace-app-A.service'])
 
     def test_pack_shares_only_identical_runtime_libraries(self):

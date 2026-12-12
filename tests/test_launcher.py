@@ -1,6 +1,8 @@
 """Drive the actual launcher with a private headless server and a stand-in unit manager."""
 import os
 from pathlib import Path
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,37 @@ import test_space_apps as apps
 
 
 class LauncherTest(unittest.TestCase):
+    def test_identity_includes_the_bundle_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ctl = root / 'systemctl'
+            ctl.write_text('#!/bin/bash\necho "$3"\n')
+            ctl.chmod(0o755)
+            env = dict(os.environ, PATH=tmp + ':' + os.environ['PATH'])
+            a, b = root / 'one', root / 'two'
+            a.mkdir()
+            b.mkdir()
+            (root / 'alias').symlink_to(a)
+            def unit(folder):
+                return subprocess.check_output([apps.REPO / 'runtime/framespace-open',
+                                                folder / 'App', 'close'], env=env)
+            self.assertNotEqual(unit(a), unit(b))
+            self.assertEqual(unit(a), unit(root / 'alias'))
+
+    def test_probe_checks_welcome(self):
+        apps.built()
+        for reply, expected in [(struct.pack('I', 1), 0), (struct.pack('I', 2), 1), (b'', 1)]:
+            with self.subTest(reply=reply), socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as server:
+                name = f'fs_probe_{os.getpid()}'
+                server.settimeout(3)
+                server.bind('\0' + name)
+                server.listen()
+                with subprocess.Popen([apps.SPACE, '--ready', name]) as probe:
+                    with server.accept()[0] as conn:
+                        conn.recv(4096)
+                        conn.send(struct.pack('HHI', 101, 0, len(reply)) + reply)
+                        self.assertEqual(probe.wait(3), expected)
+
     def test_first_app_does_not_own_the_server(self):
         apps.built()
         with tempfile.TemporaryDirectory() as tmp:
@@ -25,8 +58,16 @@ class LauncherTest(unittest.TestCase):
 
             # Only the systemd invocation is replaced. Run serve, the handshake,
             # idle exit, and both app connections using the built programs.
-            script('systemctl', 'test -e "$TEST/started"')
+            script('systemctl', """
+                if [[ -d $TEST/started ]]; then echo active
+                elif [[ ! -e $TEST/closing ]]; then touch "$TEST/closing"; echo deactivating
+                else echo inactive; fi
+            """)
             script('systemd-run', '''
+                # Two lost races must not consume the successful start limit.
+                [[ -f $TEST/closing ]] || { touch "$TEST/too-early"; exit 1; }
+                if [[ ! -e $TEST/race1 ]]; then touch "$TEST/race1"; exit 1; fi
+                if [[ ! -e $TEST/race2 ]]; then touch "$TEST/race2"; exit 1; fi
                 mkdir "$TEST/started" || exit 1
                 echo "$@" > "$TEST/args"
                 "$SERVER" --headless "$TEST/out.png" --size 96 --socket "$ADMIN" \
@@ -51,6 +92,7 @@ class LauncherTest(unittest.TestCase):
                 return p
 
             a, b = start('First'), start('Second')
+            self.assertFalse((root / 'too-early').exists())
             self.assertIn('-server ', (root / 'args').read_text())
             a.terminate()
             a.wait(3)

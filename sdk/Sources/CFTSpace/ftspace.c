@@ -62,6 +62,7 @@ static int read_msg(fts_conn *c, struct fts_message *out, int timeout_ms) {
     if ((size_t)n < sizeof h) return -1;
     memcpy(&h, buf, sizeof h);
     if (h.size != (size_t)n - sizeof h || h.size > sizeof out->u) return -1;
+    if (h.type == FT_EV_WELCOME && h.size != sizeof(struct ft_ev_welcome)) return -1;
     memset(out, 0, sizeof *out);
     out->type = h.type;
     memcpy(&out->u, buf + sizeof h, h.size);
@@ -88,7 +89,11 @@ fts_conn *fts_adopt(int fd, const char *app, char *err, size_t err_size) {
         struct fts_message m;
         const int r = left > 0 ? read_msg(c, &m, left) : 0;
         if (r <= 0) return fts_disconnect(c), say(err, err_size, r == 0 ? "framespace didn't answer" : "framespace hung up"), NULL;
-        if (m.type == FT_EV_WELCOME) return c;
+        if (m.type == FT_EV_WELCOME) {
+            if (m.u.welcome.version != FT_PROTO_VERSION)
+                return fts_disconnect(c), say(err, err_size, "incompatible framespace protocol version"), NULL;
+            return c;
+        }
         if (m.type == FT_EV_ERROR) {
             if (err && err_size) snprintf(err, err_size, "framespace: %.*s", (int)sizeof m.u.error.text, m.u.error.text);
             return fts_disconnect(c), NULL;

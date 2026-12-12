@@ -4,7 +4,7 @@
 #
 #   ./uninstall.sh
 set -euo pipefail
-prefix=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+prefix=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 [ -f "$prefix/VERSION" ] && [ -f "$prefix/menu-entries" ] ||
   { echo "uninstall.sh: $prefix is no installed FrameSpace" >&2; exit 1; }
 . "$prefix/stop.sh"

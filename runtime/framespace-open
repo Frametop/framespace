@@ -14,9 +14,11 @@ space=$(readlink -m "$space")
 prefix=$(printf %s "$here" | sha256sum)
 instance=$(printf %s "$space" | sha256sum)
 group=framespace-${prefix:0:16}-${instance:0:16}
-unit=$group-app-$name
+identity=$(printf %s "$(readlink -m "$app")" | sha256sum)
+unit=$group-app-${identity:0:16}-${name:0:90}
 suffix=.${group#framespace-}
-if [[ $here == "$HOME/.local/share/framespace/bin" && $space == "$here/framespace" ]]; then suffix=; fi
+primary=$(readlink -m "${XDG_DATA_HOME:-$HOME/.local/share}/framespace/bin")
+if [[ $here == "$primary" && $space == "$here/framespace" ]]; then suffix=; fi
 socket=framespace_app$suffix
 fail() {
     echo "framespace-open: $*" >&2
@@ -24,6 +26,7 @@ fail() {
     exit 1
 }
 run=(systemd-run --user --quiet --collect -p SyslogIdentifier=framespace-app
+     "--setenv=XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}"
      "--setenv=FRAMESPACE_SERVER=$space" "--setenv=FRAMESPACE_ARGS=${FRAMESPACE_ARGS:-}")
 ready() { timeout 3 "$space" --ready "$socket"; }
 
@@ -50,11 +53,15 @@ case ${2:-open} in
     starts=0
     until ready; do
         (( SECONDS < 20 )) || fail "The shared space didn't start: journalctl --user -t framespace-app"
-        if ! systemctl --user is-active --quiet "$group-server"; then
+        state=$(systemctl --user show -p ActiveState --value "$group-server" 2>/dev/null || true)
+        case $state in
+          active|activating|deactivating|reloading) ;;
+          *)
             (( starts < 2 )) || fail "The server stopped during startup. See journalctl --user -t framespace-app"
-            ((++starts))
-            "${run[@]}" --unit "$group-server" -p TimeoutStopSec=2s "$here/framespace-open" server server || true
-        fi
+            if "${run[@]}" --unit "$group-server" -p TimeoutStopSec=2s "$here/framespace-open" server server; then
+                ((++starts))
+            fi ;;
+        esac
         sleep 0.2
     done
     export FRAMESPACE_SOCKET=$socket

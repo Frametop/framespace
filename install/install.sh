@@ -26,7 +26,7 @@ done
 [ -f "$from/VERSION" ] && [ -x "$from/bin/framespace" ] ||
   { echo "install.sh: $from is no FrameSpace pack (pack.sh makes one)" >&2; exit 1; }
 mkdir -p "$prefix"
-prefix=$(cd "$prefix" && pwd)
+prefix=$(cd "$prefix" && pwd -P)
 [ "$prefix" != "$from" ] || { echo "install.sh: that's the pack itself" >&2; exit 2; }
 if [ -n "$(ls -A "$prefix")" ] && [ ! -f "$prefix/VERSION" ]; then
   echo "install.sh: $prefix has other things in it: give an empty folder or a FrameSpace" >&2
