@@ -49,3 +49,5 @@ On 2026-12-12 the first guarded focus comparison at yaw 180° showed the full ca
 | Focus right | 605 | 0.9617 | 0.7353 | 0.4561 |
 
 The central pattern survived composition. Check the transition to the periphery separately by looking toward the roll button, turning toward the table and then back. Compare head turns with moving just the eyes. Watch for flicker near the edge of the sharp region and confirm the status still shows `focus/focus` during the test.
+
+After the composition optimizations in 1b6dc39, the wear guard interrupted the paired run after the fitted capture. A separate guarded run at the same test pose captured focus. All four chart widths measured 606 pixels. Both status checks on the focus image confirmed the active detail pass. The 90-cycle scores were 0.3053 and 0.3170 for fitted and 0.4456 and 0.4483 for focus. Treat this as a separate check because the two modes ran in different sessions. Each server reported one late publication out of two.
