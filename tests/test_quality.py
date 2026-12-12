@@ -58,3 +58,17 @@ class QualityTest(unittest.TestCase):
             self.assertNotIn('--side', args)
             # The private server creates only an empty trace directory for this stub.
             Path(args[args.index('--trace') + 1]).parent.rmdir()
+
+    def test_optical_capture_must_use_the_requested_grid(self):
+        from bench_optics import check_mode
+        check_mode('uniform', 'shown, 2560x1792 an eye; quality uniform/uniform cap 2560 (direct)')
+        for line in ('shown, 2048x1792 an eye; quality uniform/fitted cap 2048 (late frames)',
+                     'hidden, 2560x1792 an eye; quality uniform/uniform cap 2560 (direct)',
+                     'shown, 2048x1792 an eye; quality uniform/uniform cap 2560 (direct)'):
+            with self.assertRaises(RuntimeError):
+                check_mode('uniform', line)
+
+    def test_optical_capture_rejects_a_blank_eye(self):
+        from optical_card import measure
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            measure((1024, 512, 3, [bytes(1024*3)]*512), 1)
