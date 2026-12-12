@@ -118,7 +118,7 @@ Pointing with the projection backend hasn't been tried: use the sheet (the defau
 Limits that stay with SteamVR's overlays:
 
 - The compositor knows an overlay only as the flat thing it is. It shows the nearer of two, pixel by pixel, whatever their sort order, so between the shared space and a panel it goes by where the sheet stands, even when the objects are closer. For flat, world-fixed Frametop screens, `screenfit.h` brings the sheet forward when a screen would hide foreground objects. This moves the whole picture, so a farther object can also appear in front.
-- SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late or your head isn't quite where it was expected. The projection backend, once a person has tried it, avoids that. `--trace FILE` writes down what was drawn and from where, and `anchor.py FILE` says how far off it looked. A sample's `run.sh` keeps one in `/run/user/UID/frametop-space/trace`, for you alone.
+- SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late or your head isn't quite where it was expected. The projection backend, once a person has tried it, avoids that. `--trace FILE` writes down what was drawn and from where, and `anchor.py FILE` says how far off it looked. The primary install keeps one in `/run/user/UID/frametop-space/trace`, for you alone. Other launchers append their instance id to the directory name.
 - A VR game is exclusive. The shared space doesn't show inside one, the same as visionOS's Full Space.
 
 ## Tests
@@ -142,3 +142,10 @@ Limits that stay with SteamVR's overlays:
 - `../tests/test_space_assets.py`: the same model written as USDA, USDZ and GLB must read the same with `framespace-view --info`, and show in both eyes through `framespace --headless`: its colours, its texture the right way up, its cube from outside. Files reaching outside their folder, and files that aren't models, are refused with a reason. Skipped where the programs aren't built; the pictures also need a GPU.
 - `../sdk/Tests/FTSpaceSDKTests` (`../sdk/test.sh`: `swift test` in the SDK container): the Swift SDK against a stand-in framespace over a socket pair (../DESIGN.md, "The Swift SDK").
 - `../tests/test_space_picture.py`: the built `framespace --snapshot` on a made-up person the importer wrote. The person must appear in both eyes' views, look narrow from the side, grow when scaled up, and give an error with a reason for what can't be drawn. It is skipped where the programs aren't built or there's no GPU.
+
+
+## Opening several apps
+
+`framespace-open` starts the server in a transient user unit independent of each app. It verifies a protocol handshake before running the app. The managed server exits ten seconds after its last client disconnects. A manual server stays up unless given `--idle SECONDS`. Run `framespace --ready SOCKET` to try the same handshake.
+
+The primary install uses the standard sockets and overlay keys. A checkout, a different prefix or a server override has its own suffix derived from the launcher directory and server path. The launcher supplies the app socket through `FRAMESPACE_SOCKET`. The server logs the socket names in the journal. Pass its trace path to `tools/anchor.py` when using a separate instance.

@@ -26,6 +26,7 @@ struct Ask {
     bool demo = false;                     // a scene of three shapes from the start
     int order = 4;        // its picture among the overlays: over a shared room's people (3), under the panels (5-21)
     int side = 1024;      // each eye's picture, pixels a side
+    double idle = 0;      // exit after this many seconds with no clients (0: stay up)
     double seconds = 0;   // end after this long (0: when told to)
     double status = 0;    // a status line on stdout this often, seconds (0: none)
 };

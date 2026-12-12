@@ -36,11 +36,13 @@ entries=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 
 # the one before goes first: its menu entries (an app this pack doesn't have any more), then its files
 if [ -f "$prefix/menu-entries" ]; then
+  . "$from/stop.sh"
+  stop_framespace_units "$prefix"
   while IFS= read -r entry; do rm -f "$entry"; done < "$prefix/menu-entries"
 fi
 rm -rf "$prefix/bin" "$prefix/apps"
 cp -a "$from/bin" "$from/apps" "$prefix/"
-cp -a "$from/VERSION" "$from/LICENSE" "$from/README.md" "$from/uninstall.sh" "$prefix/"
+cp -a "$from/VERSION" "$from/LICENSE" "$from/README.md" "$from/uninstall.sh" "$from/stop.sh" "$prefix/"
 : > "$prefix/menu-entries"
 for app in "$prefix"/apps/*/; do
   [ -d "$app" ] || continue

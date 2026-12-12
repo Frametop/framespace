@@ -34,6 +34,12 @@ public:
     void Tick();
     // Sends the apps what they're to be told, without waiting for the next Tick.
     void Flush();
+    // Call after accepting new arrivals. A successful launcher handshake
+    // also buys the full grace period for its app to start.
+    bool Idle(int64_t nowNs, double seconds) {
+        if (count() || !emptySince_) emptySince_ = nowNs;
+        return seconds > 0 && double(nowNs - emptySince_) / 1e9 >= seconds;
+    }
     size_t count() const { return conns_.size(); }
 
 private:
@@ -42,6 +48,7 @@ private:
         uint64_t app;
     };
     world::World &world_;
+    int64_t emptySince_ = 0;
     int listen_ = -1;
     std::vector<Conn> conns_;
 };

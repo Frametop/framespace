@@ -32,7 +32,7 @@ def pack(root, apps):
         (root / 'apps' / name / name).chmod(0o755)
         if menu:
             (root / 'apps' / name / 'menu.desktop').write_text(ENTRY.format(name=name))
-    for name in ('install.sh', 'uninstall.sh', 'README.md'):
+    for name in ('install.sh', 'uninstall.sh', 'stop.sh', 'README.md'):
         shutil.copy(REPO / 'install' / name, root / name)
     shutil.copy(REPO / 'LICENSE', root / 'LICENSE')
     (root / 'VERSION').write_text('test-1\n')

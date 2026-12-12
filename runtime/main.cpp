@@ -1,6 +1,7 @@
 // framespace: the shared space (README.md, DESIGN.md). With a headset on it draws every app's
 // windows and volumes together, with depth of their own (space.h). With none it makes a
 // picture of a model standing as a volume (picture.h).
+#include "../sdk/Sources/CFTSpace/include/ftspace.h"
 #include "commands.h"
 #include "headless.h"
 #include "picture.h"
@@ -14,8 +15,8 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
-                 "       framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
+                 "usage: framespace [--backend sheet|projection] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
+                 "       framespace --headless OUT.png [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N]\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
 }
@@ -23,6 +24,13 @@ int Usage() {
 }  // namespace
 
 int main(int argc, char **argv) {
+    if (argc == 3 && !std::strcmp(argv[1], "--ready")) {
+        char why[256]{};
+        fts_conn *c = fts_connect("Launcher", argv[2], why, sizeof why);
+        if (!c) return 1;
+        fts_disconnect(c);
+        return 0;
+    }
     space::Ask live;
     spacepicture::Ask picture;
     bool snapshot = false;
@@ -51,6 +59,7 @@ int main(int argc, char **argv) {
         if (!snapshot && (opt == "--side" || (opt == "--size" && !headlessOut.empty()))) live.side = int(n);
         else if (!snapshot && opt == "--order" && headlessOut.empty()) live.order = int(n);
         else if (opt == "--bench" && !headlessOut.empty()) live.bench = int(n);
+        else if (!snapshot && opt == "--idle" && n >= 0) live.idle = n;
         else if (!snapshot && opt == "--seconds") live.seconds = n;
         else if (!snapshot && opt == "--status") live.status = n;
         else if (snapshot && opt == "--away") picture.away = n;

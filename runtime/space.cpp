@@ -195,6 +195,7 @@ int Run(const Ask &ask) {
             own.Tick(looking, line);
             if (own.quit()) g_stop = 1;
             listener.Tick();
+            if (listener.Idle(MonoNs(), ask.idle)) break;
 
             // pointing: SteamVR's laser on the scenes' panes, the commands' rays, and the hands
             laser.Tick(panes.shown(), poses, looking.between, now);

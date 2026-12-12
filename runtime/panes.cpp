@@ -1,4 +1,5 @@
 // The overlays SteamVR's laser lands on (panes.h).
+#include "session.h"
 #include "panes.h"
 
 #include "../lib/sys/ftsock.h"
@@ -34,7 +35,7 @@ void Interactive(vr::VROverlayHandle_t o, bool on) { vr::VROverlay()->SetOverlay
 
 bool Panes::Make(vr::VROverlayHandle_t &overlay) {
     if (!spare_.empty()) return overlay = spare_.back(), spare_.pop_back(), true;
-    const std::string key = "frametop.space.pane" + std::to_string(made_);
+    const std::string key = session::OverlayKey() + ".pane" + std::to_string(made_);
     if (vr::VROverlay()->CreateOverlay(key.c_str(), "Frametop space", &overlay) != vr::VROverlayError_None)
         return std::fprintf(stderr, "space: can't create the overlay %s\n", key.c_str()), false;
     ++made_;

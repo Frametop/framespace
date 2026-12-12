@@ -29,7 +29,7 @@ for name in "${samples[@]}"; do
   cp -r "$bundle" "$out/apps/$name"
   [ ! -f "samples/$name/menu.desktop" ] || cp "samples/$name/menu.desktop" "$out/apps/$name/"
 done
-cp install/install.sh install/uninstall.sh install/README.md LICENSE "$out/"
+cp install/stop.sh install/install.sh install/uninstall.sh install/README.md LICENSE "$out/"
 echo "$version" > "$out/VERSION"
 tar -C build -czf "build/FrameSpace-$version.tar.gz" FrameSpace
 echo "packed build/FrameSpace-$version.tar.gz ($(du -sh "$out" | cut -f1)): ${samples[*]:-no apps}"

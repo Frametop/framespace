@@ -1,4 +1,5 @@
 // How framespace shows its one shared pass (backend.h).
+#include "session.h"
 #include "backend.h"
 
 #include "../lib/draw/billboard.h"
@@ -124,7 +125,7 @@ class SheetBackend : public Backend {
 public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
-        if (!sheet_.Make(maker, "frametop.space", "Frametop space", order, side, kSamples)) return false;
+        if (!sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, side, kSamples)) return false;
         std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
         for (const vr::VROverlayHandle_t o : {sheet_.handle(0), sheet_.handle(1)}) {
             // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
@@ -205,7 +206,7 @@ public:
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         side_ = side;
         for (int e = 0; e < 2; ++e) {
-            const std::string key = "frametop.space.eye" + std::to_string(e);
+            const std::string key = session::OverlayKey() + ".eye" + std::to_string(e);
             if (vr::VROverlay()->CreateOverlay(key.c_str(), "Frametop space", &overlay_[e]) != vr::VROverlayError_None)
                 return std::fprintf(stderr, "%s: can't create the overlay %s (already running?)\n", maker.who, key.c_str()), false;
             const vr::VRTextureBounds_t half = {e ? 0.5f : 0.f, 0, e ? 1.f : 0.5f, 1};

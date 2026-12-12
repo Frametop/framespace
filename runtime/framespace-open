@@ -1,33 +1,31 @@
 #!/usr/bin/env bash
-# Open an app in the shared space, and the shared space with it when it isn't up. It runs on the
-# Frame, with SteamVR on. The shared space it starts goes when the app does.
-#
-#   framespace-open APP            opens it (a second time: closes and opens it again)
-#   framespace-open APP close      closes it
-#
-# APP is the app's program: one built against the SDK and bundled (samples/bundle.sh leaves
-# samples/NAME/.build/bundle/NAME). The server is the framespace beside this script (installed) or
-# in build/ beside it (a checkout); FRAMESPACE_SERVER names another. FRAMESPACE_ARGS adds to its
-# arguments, as "--hands-from feed".
-#
-# What the app and the server say goes to the journal: journalctl --user -t framespace-app
+# One transient user unit per app, plus an independently owned server.
+# FRAMESPACE_SERVER overrides the executable. FRAMESPACE_ARGS adds server options.
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 app=${1:?usage: framespace-open APP [open|close]}
-export XDG_RUNTIME_DIR=/run/user/$(id -u)   # the desktop's apps have one of their own
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 name=$(basename "$app")
 [[ $name =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || { echo "framespace-open: $name is no app's name" >&2; exit 2; }
-unit=framespace-app-$name
-space=${FRAMESPACE_SERVER:-}
-[ -n "$space" ] || for space in "$here/framespace" "$here/build/framespace"; do [ ! -x "$space" ] || break; done
-
+space=${FRAMESPACE_SERVER:-$here/framespace}
+if [[ -z ${FRAMESPACE_SERVER:-} && ! -x $space ]]; then space=$here/build/framespace; fi
+space=$(readlink -m "$space")
+prefix=$(printf %s "$here" | sha256sum)
+instance=$(printf %s "$space" | sha256sum)
+group=framespace-${prefix:0:16}-${instance:0:16}
+unit=$group-app-$name
+suffix=.${group#framespace-}
+if [[ $here == "$HOME/.local/share/framespace/bin" && $space == "$here/framespace" ]]; then suffix=; fi
+socket=framespace_app$suffix
 fail() {
-  echo "framespace-open: $*" >&2
-  notify-send -a FrameSpace "$name didn't open" "$*" 2>/dev/null || true
-  exit 1
+    echo "framespace-open: $*" >&2
+    notify-send -a FrameSpace "$name didn't open" "$*" 2>/dev/null || true
+    exit 1
 }
-up() { grep -q ' @framespace_app$' /proc/net/unix; }
+run=(systemd-run --user --quiet --collect -p SyslogIdentifier=framespace-app
+     "--setenv=FRAMESPACE_SERVER=$space" "--setenv=FRAMESPACE_ARGS=${FRAMESPACE_ARGS:-}")
+ready() { timeout 3 "$space" --ready "$socket"; }
 
 case ${2:-open} in
   open)
@@ -35,31 +33,28 @@ case ${2:-open} in
     [ -x "$space" ] || fail "The shared space isn't built (runtime/build.sh)"
     pgrep -x vrserver >/dev/null || fail "SteamVR isn't running"
     systemctl --user stop "$unit" 2>/dev/null || true
-    systemd-run --user --quiet --collect --unit "$unit" -p SyslogIdentifier=framespace-app \
-      ${FRAMESPACE_SERVER:+--setenv=FRAMESPACE_SERVER="$FRAMESPACE_SERVER"} ${FRAMESPACE_ARGS:+--setenv=FRAMESPACE_ARGS="$FRAMESPACE_ARGS"} \
-      "$here/framespace-open" "$(readlink -f "$app")" serve ;;
+    "${run[@]}" --unit "$unit" "$here/framespace-open" "$(readlink -f "$app")" serve ;;
   close)
     systemctl --user stop "$unit" ;;
-  serve)   # in its unit
-    end() {
-      [ -z "${pid:-}" ] || kill "$pid" 2>/dev/null || true
-      [ -z "${server:-}" ] || { kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; }
-    }
-    trap end EXIT
-    trap 'exit 0' TERM INT
-    if ! up; then
-      # over Frametop's panels (5-22), so that one in front doesn't hide the app, and sharp enough to read
-      trace=$XDG_RUNTIME_DIR/frametop-space/trace   # for tools/anchor.py; the one before is kept too
-      mkdir -p -m 700 "${trace%/*}"
-      [[ -f $trace ]] && mv "$trace" "$trace.before"
-      # shellcheck disable=SC2086
-      "$space" --order 23 --side 2048 --status 5 --trace "$trace" ${FRAMESPACE_ARGS:-} &
-      server=$!
-      for _ in $(seq 40); do up && break; sleep 0.5; done
-      up || fail "The shared space didn't start: journalctl --user -t framespace-app"
-    fi
-    stdbuf -oL "$app" &   # a line at a time, so that the journal has when it was said
-    pid=$!
-    wait "$pid" ;;
-  *) echo "usage: $0 APP [open|close]" >&2; exit 2 ;;
+  server)
+    trace=$XDG_RUNTIME_DIR/frametop-space$suffix/trace
+    mkdir -p -m 700 "${trace%/*}"
+    if [[ -f $trace ]]; then mv "$trace" "$trace.before"; fi
+    read -ra extra <<< "${FRAMESPACE_ARGS:-}"
+    export FRAMESPACE_INSTANCE=$suffix
+    exec "$space" --order 23 --side 2048 --status 5 --trace "$trace" "${extra[@]}" \
+        --socket "framespace$suffix" --apps "$socket" --idle 10 ;;
+  serve)
+    # systemd arbitrates simultaneous starts. Only the winning unit rotates
+    # the trace. A server finishing idle shutdown may still own its unit.
+    until ready; do
+        (( SECONDS < 20 )) || fail "The shared space didn't start: journalctl --user -t framespace-app"
+        if ! systemctl --user is-active --quiet "$group-server"; then
+            "${run[@]}" --unit "$group-server" -p TimeoutStopSec=2s "$here/framespace-open" server server || true
+        fi
+        sleep 0.2
+    done
+    export FRAMESPACE_SOCKET=$socket
+    exec stdbuf -oL "$app" ;;
+  *) echo "usage: framespace-open APP [open|close]" >&2; exit 2 ;;
 esac

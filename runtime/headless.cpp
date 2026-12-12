@@ -80,6 +80,7 @@ int Run(const space::Ask &ask, const std::string &out) {
             std::snprintf(line, sizeof line, "%zu apps, %zu scenes; %d pictures", listener.count(), world.Scenes().size(), pictures);
             own.Tick(looking, line);
             listener.Tick();
+            if (listener.Idle(MonoNs(), ask.idle)) break;
             hands.Tick(ask.hands.empty() ? nullptr : &pose, MonoNs());
             tracking.Tick(world, &pose, hands.hands(), hands.sightings(), MonoNs());
             std::vector<input::Touch> touches = own.Touches();
