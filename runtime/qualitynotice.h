@@ -7,11 +7,11 @@ namespace quality {
 enum class Notice { Quiet, Direct, Budget, Disabled, Head, Base, Active };
 
 inline Notice State(const Session &s, bool large, bool tracking) {
-    if (s.requested != Mode::Gaze && s.requested != Mode::Focus) return Notice::Quiet;
+    if (!Steer(s.requested) && s.requested != Mode::Focus) return Notice::Quiet;
     if (s.mode != Mode::Focus) return s.retrying() ? Notice::Budget : Notice::Disabled;
     if (!large) return Notice::Direct;
     if (std::string_view(s.pass) != "detail") return Notice::Base;
-    if (s.requested == Mode::Gaze && !tracking) return Notice::Head;
+    if (Steer(s.requested) && !tracking) return Notice::Head;
     return Notice::Active;
 }
 

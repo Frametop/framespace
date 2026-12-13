@@ -54,13 +54,18 @@ inline double Density(const Head &h, const Plan &p, const gaze::Pair &rays) {
     return low;
 }
 
+inline bool Useful(const Head &h, const Plan &p, int baseWidth) {
+    const double away = (sheetplan::Look(h).between-p.centre).dot(p.out)-offset;
+    return p.any && baseWidth > 0 && away > .06 &&
+           std::clamp(h.sharp,900.,1203.)*p.width > 1.1*baseWidth*away;
+}
+
 inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::Pair &rays, const Plan &old) {
-    if (!base.any || !rays.Valid() || baseWidth <= 0) return {};
+    if (!rays.Valid() || !Useful(h,base,baseWidth)) return {};
     Plan p = base;
     p.centre = p.centre + p.out*offset;
     const double away = (sheetplan::Look(h).between-p.centre).dot(p.out);
     const double target = std::clamp(h.sharp,900.,1203.);
-    if (!(away > .06) || target*base.width <= 1.1*baseWidth*away) return {};
     // A moving eye can leave the original aperture completely.
     sheetplan::Rect centre;
     if (!Bounds(h,p,rays,0,centre) || centre.x0 < -base.width/2 || centre.x1 > base.width/2 ||

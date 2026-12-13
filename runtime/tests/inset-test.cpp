@@ -70,6 +70,9 @@ int main() {
     assert(!g.Due() && g.stats.guarded == 1);
     g.Sample(.04,{0,0,-1},Fixation(h,{.51,1.6,-1}));
     assert(!g.Due());
+    auto expired = g;
+    expired.Expire(.2);
+    assert(expired.Due() && !expired.tracking() && expired.InsetRays().Near(inset::Forward(),.01));
     g.Reset("no consent");
     assert(g.Due() && g.InsetRays().Near(inset::Forward(),.01));
 

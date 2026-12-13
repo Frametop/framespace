@@ -51,6 +51,11 @@ public:
         if (now-last_ <= limit) return;
         // Stop steering immediately. A still picture may stay up through
         // a blink. Any subsequent draw uses forward until reacquired.
+        if (insetMode_ && steeredNow_) {
+            ++revision_;
+            steeredNow_ = false;
+            inset_ = {};
+        }
         stats.Lost("expired");
         outside_ = false, gapAt_ = 0;
         active_ = false;
@@ -107,7 +112,7 @@ public:
             if (outside && !outside_) gapAt_ = now, ++stats.gaps;
             if (!outside) gapAt_ = 0;
             outside_ = outside;
-            if (!examined_.Near(pair,1) && !inset::Covers(insetHead_,inset_,pair,7)) ++revision_;
+            if (!examined_.Near(pair,1) && !inset::Covers(insetHead_,inset_,pair,narrow_ ? 3 : 7)) ++revision_;
             return;
         }
         if (!view_.w) return;
@@ -161,7 +166,9 @@ public:
         if (!active_ || !steer_) return;
         examined_ = pair_;
         steeredNow_ = p.any;
-        planned_ = {true,p.any,inset::Covers(h,p,pair_,0),inset::Covers(h,p,pair_,7),last_};
+        const bool guarded = inset::Covers(h,p,pair_,7);
+        narrow_ = p.any && !guarded;
+        planned_ = {true,p.any,inset::Covers(h,p,pair_,0),guarded,last_};
     }
 
     focus::Centres Choose(const View &v, const std::vector<world::Draw> &draws) {

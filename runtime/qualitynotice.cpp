@@ -18,12 +18,12 @@ const char *Message(Notice n, bool gaze) {
 } // namespace
 
 void SteamNotices::Tick(double now, const Session &s, bool visible, bool large, bool tracking, int face) {
-    if (now < next_ || (s.requested != Mode::Gaze && s.requested != Mode::Focus)) return;
+    if (now < next_ || (!Steer(s.requested) && s.requested != Mode::Focus)) return;
     next_ = now + .25;
     const bool ready = visible && gaze::Presence().worn;
     const auto change = notices_.Update(now, ready ? State(s,large,tracking) : Notice::Quiet);
     if (change == Notice::Quiet) return;
-    const char *text = Message(change, s.requested == Mode::Gaze);
+    const char *text = Message(change, Steer(s.requested));
     auto *api = vr::VRNotifications();
     auto *overlays = vr::VROverlay();
     const auto key = session::OverlayKey() + (face == 1 ? ".spare" : "");

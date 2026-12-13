@@ -51,3 +51,18 @@ On 2026-12-12 the first guarded focus comparison at yaw 180° showed the full ca
 The central pattern survived composition. Check the transition to the periphery separately by looking toward the roll button, turning toward the table and then back. Compare head turns with moving just the eyes. Watch for flicker near the edge of the sharp region and confirm the status still shows `focus/focus` during the test.
 
 After the composition optimizations in 1b6dc39, the wear guard interrupted the paired run after the fitted capture. A separate guarded run at the same test pose captured focus. All four chart widths measured 606 pixels. Both status checks on the focus image confirmed the active detail pass. The 90-cycle scores were 0.3053 and 0.3170 for fitted and 0.4456 and 0.4483 for focus. Treat this as a separate check because the two modes ran in different sessions. Each server reported one late publication out of two.
+
+## Independent stereo detail
+
+Use `--inset` with the guarded procedure above at yaw 180°. Both modes keep the same fitted 2048 ceiling. The second server runs `inset-head` without reading eyes. Add `--turn` to move the simulated head to yaw 160°, 200° and back to 180° before the second capture. The probe checks active detail after each pose and requires at least two relocations. Use the same flags with `--read` for offline measurement.
+
+On 2026-12-13, the fitted and inset base grids held 2048 × 1664 at 435 pixels per tangent. The inset reported 1203 local pixels per radian. Both eyes showed the whole chart. The return capture followed three relocations.
+
+| Capture | Inner width L/R | 20 cycles L/R | 54 cycles L/R | 90 cycles L/R |
+| --- | --- | --- | --- | --- |
+| Fitted | 606 / 606 | 0.9420 / 0.9419 | 0.6331 / 0.6337 | 0.3185 / 0.3231 |
+| Inset | 605 / 605 | 0.9891 / 0.9881 | 0.9259 / 0.9162 | 0.8049 / 0.7993 |
+| Fitted before turns | 607 / 606 | 0.9365 / 0.9420 | 0.6061 / 0.6348 | 0.2845 / 0.3256 |
+| Inset after return | 606 / 605 | 0.9870 / 0.9893 | 0.9087 / 0.9223 | 0.7769 / 0.8037 |
+
+These samples measure compositor contrast at settled poses. They cannot establish transient alignment during motion, tracking latency, or perceived sharpness through the lenses.

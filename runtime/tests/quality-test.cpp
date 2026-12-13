@@ -7,7 +7,15 @@ int main() {
     assert(req.cap() == 1024 && req.cap(true) == 2048);
     auto live = req;
     live.LiveDefault(true);
-    assert(live.mode == Mode::Gaze && live.cap() == 2560);
+    assert(live.mode == Mode::Inset && live.cap() == 2048);
+    Session inset(live,true);
+    inset.insetUseful = false;
+    assert(!inset.Split(2048));
+    auto sized = req;
+    sized.side = 1536;
+    sized.LiveDefault(true);
+    assert(Session(sized,true).mode == Mode::Fitted);
+    assert(live.Parse("gaze") && live.cap() == 2560);
     assert(Session(live,true).mode == Mode::Focus);
     Session native(live,true);
     assert(!native.Split(2175) && !native.Split(2304) && native.Split(2305));
@@ -18,7 +26,7 @@ int main() {
     auto plain = req;
     plain.LiveDefault(false);
     assert(plain.mode == Mode::Baseline && plain.cap() == 1024);
-    for (auto name : {"baseline","fitted","uniform","focus","shadow","gaze"}) {
+    for (auto name : {"baseline","fitted","uniform","focus","shadow","gaze","inset","inset-head"}) {
         Request custom;
         assert(custom.Parse(name));
         custom.LiveDefault(true);

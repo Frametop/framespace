@@ -1,8 +1,18 @@
 # Sharper text and foveated rendering on Steam Frame
 
-**Implementation status, 2026-12-12.** [Live sheets](README.md#trying-sharper-text) default to [SteamVR eye tracking](README.md#steamvr-eye-tracking). The server falls back to head-directed focus when the provider is unavailable. Explicit `focus` skips all eye reads. Neither path changes app input, placement or physics.
+**Implementation status, 2026-12-13.** [Live sheets](README.md#trying-sharper-text) default to [SteamVR eye tracking](README.md#steamvr-eye-tracking). The server falls back to head-directed focus when the provider is unavailable. Explicit `focus` skips all eye reads. Neither path changes app input, placement or physics.
 
-## Head-directed rendering
+## Independent detail overlay
+
+The default `inset` mode keeps a complete stereo sheet at up to 2048 per eye. [The planner](insetplan.h) intersects each predicted eye ray and its surrounding 7° guard with a plane 1 mm nearer than the sheet. It sizes a single world-fixed window to contain both projections, aiming for 900–1203 pixels per tangent at the normal. A steep view can use a 3° guard. Unsafe geometry or less than 10% potential sampling gain leaves the complete base. No gaze depth estimate selects an object. Each eye gets its own off-axis projection of the entire scene, including intervening occluders.
+
+[The GPU pass](insetpass.cpp) draws the second stereo pair at 1024 × 896 per eye with four samples where supported, otherwise two. The outer 64 pixels taper to zero. SteamVR can select the two textures independently, so the base has no hole. The inset replaces fully covered pixels, including translucent material resolved over opaque geometry. Standalone glass and partially covered silhouettes stay on the base to avoid doubling their opacity. A thin object over the room can therefore still look softer than one over an opaque background.
+
+[The output layer](insetlayer.cpp) uses two overlay handles, each with three colour buffers. Only a hidden handle changes pose. The base and inset share a GPU timer and completion fence. SteamVR receives the base first, then the new window, then the old window is hidden. A retired handle stays unused for 40 ms. Rapid reversals, sheet changes and failed submissions have a complete base to fall back to. Submission does not prove simultaneous compositor selection. The latch observer measures the base only. The overlay transform is visible to SteamVR and may reveal the approximate region of interest to local software with overlay access. FrameSpace does not send eye rays to apps. Use `inset-head` to skip eye reads or `gaze` for the previous renderer with a fixed overlay position during eye movements.
+
+The first budget reduction preserves the inset and caps the base at 1536. Repeated severe overload pauses the inset. Admission, timing or import failure keeps direct rendering available. See [the guarded comparison](../tests/OPTICS.md) for what has been measured. A wearer should check the reel, line and pond at rest, during eye-only changes and while leaning sideways. Watch for doubled edges, a visible moving rectangle and motion of the near object against the room.
+
+## Single-sheet head-directed rendering
 
 The [planner](cropplan.h) chooses one world point per predicted stereo picture. It uses the closest forward intersection with a transformed draw box, falling back to one metre ahead between the eyes. A box can include transparent space. There is no dwell timer or dependency on presses. Each eye projects that point separately, snaps to a 16-pixel grid and clips to its own boundaries. A turn can move the sharp region on the next draw, independently of the slower physical refit.
 

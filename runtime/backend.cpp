@@ -212,6 +212,7 @@ public:
             return false;
         }
         const int side = std::max(to.w,to.h);
+        if (trial_.inset()) trial_.insetUseful = inset::Useful(p.head,plan,to.w);
         trial_.Begin(still || sheet_.changing(), side > 2048 || trial_.Split(side));
         if (eyes_) eyes_->Begin(p.seconds);
         incoming_ = still ? 1-sheet_.face() : sheet_.face();

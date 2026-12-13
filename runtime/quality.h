@@ -36,7 +36,8 @@ struct Request {
     // Resolve only for live sessions. Headless plots and the projection
     // backend do not use the headset's foveation centers.
     void LiveDefault(bool sheet) {
-        if (sheet && !specified) mode = Mode::Gaze, specified = true;
+        // Keep explicit size controls on the single-sheet path.
+        if (sheet && !specified) mode = side ? Mode::Gaze : Mode::Inset, specified = true;
     }
     // A small shift toward a finer mip for tagged text. Leave the reference
     // and the projection backend unchanged.
@@ -69,10 +70,10 @@ public:
     }
     bool inset() const { return Inset(requested) && mode == Mode::Focus; }
     bool retrying() const { return retry_; }
-    // Only a verified focus session can retain the detail pass at the
-    // lower cap. A small direct view or an explicit size limit cannot.
+    // Small views already near the density target can use the base alone.
     bool Split(int side) const {
-        return inset() || (mode == Mode::Focus && (side > kDirectSide || (retry_ && side >= 2048)));
+        if (inset()) return insetUseful;
+        return mode == Mode::Focus && (side > kDirectSide || (retry_ && side >= 2048));
     }
     // Both faces can share the atlas sequentially. After two consecutive
     // misses shed the extra work for the rest of this transition only.
@@ -173,7 +174,7 @@ public:
     Mode mode;
     int cap;
     const char *reason = "direct";
-    bool pending = false;
+    bool pending = false, insetUseful = true;
     double wake = std::numeric_limits<double>::infinity(), density = 0, deadline = 0;
     int arm = 0, recovered = 0, insetDensity = 0;
     Picture last;
@@ -196,7 +197,7 @@ private:
     int reduced() const { return Inset(requested) ? std::min(ceiling_,1536) : 2048; }
     void Pause(const char *why, double now) {
         if (mode != Mode::Focus) return Lower(why);
-        // The large pool and focus atlas are still valid. First reduce
+        // The stereo targets are still valid. First reduce
         // peripheral cost. Drop the detail pass only on severe overload.
         if (retry_) Lower(why);
         else {
