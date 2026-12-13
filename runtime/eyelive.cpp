@@ -53,18 +53,17 @@ Eligibility State() {
 } // namespace
 
 void Live::Event(const vr::VREvent_t &ev) {
+    using S = Stats;
     switch (ev.eventType) {
         case vr::VREvent_TrackedDeviceUserInteractionEnded:
-            if (ev.trackedDeviceIndex == vr::k_unTrackedDeviceIndex_Hmd) poll_.Interrupt(control,"away");
+            if (ev.trackedDeviceIndex == vr::k_unTrackedDeviceIndex_Hmd) poll_.Event(control,S::Doff,State);
             break;
-        case vr::VREvent_ChaperoneUniverseHasChanged:
-        case vr::VREvent_SeatedZeroPoseReset:
-        case vr::VREvent_StandingZeroPoseReset:
-        case vr::VREvent_IpdChanged:
-        case vr::VREvent_SceneApplicationStateChanged:
-        case vr::VREvent_DashboardActivated:
-            poll_.Interrupt(control,"scene changed");
-            break;
+        case vr::VREvent_ChaperoneUniverseHasChanged: return poll_.Event(control,S::Universe,State);
+        case vr::VREvent_SeatedZeroPoseReset: return poll_.Event(control,S::Seated,State);
+        case vr::VREvent_StandingZeroPoseReset: return poll_.Event(control,S::Standing,State);
+        case vr::VREvent_IpdChanged: return poll_.Event(control,S::Ipd,State);
+        case vr::VREvent_SceneApplicationStateChanged: return poll_.Event(control,S::Scene,State);
+        case vr::VREvent_DashboardActivated: return poll_.Event(control,S::Dashboard,State);
     }
 }
 

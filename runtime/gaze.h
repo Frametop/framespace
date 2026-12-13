@@ -32,6 +32,12 @@ public:
         lastHead_ = {};
     }
 
+    void GeometryChanged() {
+        if (!steeredNow_) ++revision_;  // Rebuild the projections even at rest.
+        Reset("geometry changed");
+        view_ = {};
+    }
+
     void Expire(double now) {
         // A stock Frame can repeat the same reading for six 90 Hz
         // refreshes. Learn the gap between changes during acquisition.

@@ -11,13 +11,16 @@ struct Stats {
     uint64_t reads = 0, slow = 0, empty = 0, zero = 0, invalid = 0, valid = 0, changed = 0;
     uint64_t measured = 0, covered = 0, attempts = 0, rejected = 0, steered = 0;
     uint64_t submitted = 0, onTarget = 0, guarded = 0, stale = 0;
+    enum Event { Universe, Seated, Standing, Ipd, Scene, Dashboard, Doff, Count };
+    std::array<uint64_t,Count> events{};
+    uint64_t clearScene = 0;
     double eligible = 0, tracked = 0;
     std::array<uint64_t,5> delays{};
     static constexpr std::string_view reasons[] = {
         "expired", "expired during turn", "frozen", "invalid", "slow source",
         "inactive", "scene changed", "paused", "away", "no consent",
         "SteamVR permission unavailable", "clock reset", "presence gap",
-        "hidden", "handoff", "direct", "unavailable", "zero pair"
+        "hidden", "handoff", "direct", "unavailable", "zero pair", "geometry changed"
     };
     std::array<uint64_t,std::size(reasons)+1> losses{};
     void Lost(std::string_view why) {
@@ -38,7 +41,9 @@ struct Stats {
             ", submitted stereo/steered/center/guard " + to_string(submitted)+"/"+to_string(steered)+"/"+to_string(onTarget)+"/"+to_string(guarded) +
             ", superseded " + to_string(stale) + ", age ms <=11/22/25/50/over";
         for (auto n : delays) out += " " + to_string(n);
-        out += ", losses";
+        out += ", events universe/seated/standing/ipd/scene/dashboard/doff";
+        for (auto n : events) out += " " + to_string(n);
+        out += ", scene clear " + to_string(clearScene) + ", losses";
         for (size_t i=0; i<losses.size(); ++i)
             if (losses[i]) out += " " + std::string(i<std::size(reasons) ? reasons[i] : "other") + "=" + to_string(losses[i]);
         return out;

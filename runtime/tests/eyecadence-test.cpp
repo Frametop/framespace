@@ -26,6 +26,29 @@ int main() {
         c.Expire(10.091);
         assert(!c.tracking());
     }
+    for (auto event : {Stats::Scene, Stats::Ipd, Stats::Universe, Stats::Seated, Stats::Standing, Stats::Dashboard, Stats::Doff}) {
+        for (Eligibility gate : {Eligibility{true,true,true}, {false,true,true}, {true,false,true}, {true,true,false}}) {
+            Poll p(true);
+            Control c(true);
+            int reads = 0;
+            auto tick = [&](int i) {
+                p.Tick(c,true,i,head,Grant::Steam,[]{return Eligibility{true,true,true};},
+                       [&]{return Input(++reads);},[&]{return i/90.;});
+            };
+            for (int i=1;i<150;++i) tick(i);
+            assert(c.tracking());
+            const int before = reads;
+            p.Event(c,event,[&]{return gate;});
+            const bool clear = gate.sceneClear && gate.allowed && gate.worn &&
+                               event != Stats::Dashboard && event != Stats::Doff;
+            tick(149); // A duplicate frame never samples.
+            assert(reads == before && c.stats.events[event] == 1);
+            assert(c.tracking() == (clear && event == Stats::Scene));
+            if (clear && event != Stats::Scene) assert(c.Due());
+            for (int i=150;i<=152;++i) tick(i);
+            assert(c.tracking() == clear && reads == before + (clear ? 3 : 0));
+        }
+    }
     enum Gap { Handoff, Removed, Denied, Blocked, OptOut, Stall, LostPose };
     for (Gap gap : {Handoff,Removed,Denied,Blocked,OptOut,Stall,LostPose}) {
         Control c(true);
