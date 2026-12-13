@@ -13,7 +13,7 @@ openvr_commit=0924064316de3effbcd1acf1e309182a2deb1c05   # the commit v2.15.6 na
 openvr_steamvr=/opt/steamvr/bin/linuxarm64
 
 openvr_fetch() {  # openvr_fetch <header> <sha256>
-  local f=build/include/$1
+  local f=build/include/${3:-$1}
   echo "$2  $f" | sha256sum -c --status 2>/dev/null && return 0
   mkdir -p build/include
   curl -fsSL "https://raw.githubusercontent.com/ValveSoftware/openvr/$openvr_commit/headers/$1" -o "$f.part" || return
@@ -32,3 +32,9 @@ openvr_rpath=$openvr_steamvr
 [ "$openvr_lib" = "$openvr_steamvr" ] || openvr_rpath=$openvr_steamvr:$openvr_lib
 OPENVR_CFLAGS=-Ibuild/include
 OPENVR_LIBS="-L$openvr_lib -lopenvr_api -Wl,-rpath,$openvr_rpath"
+
+# Only the optional latch observer uses 029. Keep the live ABI on 028.
+openvr_latch() {
+  local openvr_tag=v2.18.4 openvr_commit=89a78f2224fae83a99334ee87609be92daed17f1
+  openvr_fetch openvr.h 8a60c7fca0541b5819da9b0ecdbaec9cb99a471887b652b62f034b96746b5fa9 openvr029.h
+}

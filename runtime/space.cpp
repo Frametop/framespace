@@ -9,6 +9,7 @@
 #include "admin.h"
 #include "gputime.h"
 #include "eyelive.h"
+#include "latch.h"
 #include "qualitynotice.h"
 #include "handsin.h"
 #include "input.h"
@@ -113,7 +114,8 @@ int Run(const Ask &ask) {
     quality::Session trial(ask.quality, ask.backend == "sheet");
     std::unique_ptr<gaze::Live> eyes;
     if (quality::Eyes(trial.requested)) eyes = std::make_unique<gaze::Live>(trial.requested == quality::Mode::Gaze);
-    auto show = backend::Make(ask.backend, trial, eyes ? &eyes->control : nullptr);
+    latch::Observer observer;
+    auto show = backend::Make(ask.backend, trial, eyes ? &eyes->control : nullptr, ask.latchStats ? &observer : nullptr);
     if (!show) return std::fprintf(stderr, "space: no backend called %s (sheet or projection)\n", ask.backend.c_str()), 2;
     handsin::From handsFrom = handsin::From::Auto;
     if (!handsin::ParseFrom(ask.handsFrom, handsFrom)) return std::fprintf(stderr, "space: hands from auto, feed or steamvr, not %s\n", ask.handsFrom.c_str()), 2;
@@ -128,6 +130,7 @@ int Run(const Ask &ask) {
     vr::EVRInitError err = vr::VRInitError_None;
     vr::VR_Init(&err, vr::VRApplication_Overlay);
     if (err != vr::VRInitError_None) return std::fprintf(stderr, "space: openvr: %s\n", vr::VR_GetVRInitErrorAsEnglishDescription(err)), 1;
+    if (ask.latchStats) observer.Start();
     vroutput::Maker maker;
     EGLContext ctx = EGL_NO_CONTEXT;
     maker.who = "space", maker.egl = gpuctx::Load(), maker.modifiers = vroutput::Modifiers();
@@ -304,10 +307,13 @@ int Run(const Ask &ask) {
                               show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
                 line = text;
                 if (ask.backend == "sheet") line += "; " + trial.Status();
+                const bool report = now-lastEyes >= 30'000'000'000;
+                if (report) {
+                    if (ask.latchStats) line += "; " + observer.Status();
+                    lastEyes = now;
+                }
                 if (eyes) {
-                    const bool report = now-lastEyes >= 30'000'000'000;
                     line += "; " + eyes->control.Status(report);
-                    if (report) lastEyes = now;
                 }
                 if (ask.status > 0) std::printf("%s\n", line.c_str());
                 draws = 0, lastStatus = now, cpu0 = cpu1;
@@ -320,6 +326,8 @@ int Run(const Ask &ask) {
             while (!status && show->drawing() && std::chrono::steady_clock::now() + poll < until) std::this_thread::sleep_for(poll), put();
             if (!status) std::this_thread::sleep_until(until);
         }
+        if (ask.latchStats) std::printf("%s\n",observer.Status().c_str());
+        observer.Stop();
         panes.Free();
         show->Free(maker);
         in.Free();

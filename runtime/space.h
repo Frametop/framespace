@@ -25,6 +25,7 @@ struct Ask {
     int bench = 0;                         // headless: time this many pictures at the end (bench.h)
     std::string backend = "sheet";         // how it shows the picture: "sheet" or "projection"
     std::string trace;                     // a file what's drawn is traced in (trace.h; none when empty)
+    bool latchStats = false;
     bool demo = false;                     // a scene of three shapes from the start
     int order = 4;        // its picture among the overlays: over a shared room's people (3), under the panels (5-21)
     quality::Request quality;

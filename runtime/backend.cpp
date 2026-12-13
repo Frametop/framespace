@@ -2,6 +2,7 @@
 #include "session.h"
 #include "gaze.h"
 #include "backend.h"
+#include "latch.h"
 
 #include "../lib/draw/billboard.h"
 #include "../lib/draw/mirror.h"
@@ -125,7 +126,7 @@ std::vector<screenfit::Screen> Screens() {
 
 class SheetBackend : public Backend {
 public:
-    SheetBackend(quality::Session &trial, gaze::Control *eyes) : eyes_(eyes), trial_(trial), standing_(trial.mode != quality::Mode::Baseline) {}
+    SheetBackend(quality::Session &trial, gaze::Control *eyes, latch::Observer *observer) : observer_(observer), eyes_(eyes), trial_(trial), standing_(trial.mode != quality::Mode::Baseline) {}
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
         if (side > 2048) {
@@ -210,7 +211,13 @@ public:
     }
     vroutput::Result Show(const vroutput::Maker &maker) override {
         if (failed_) return vroutput::Result::Failed;
+        const int previous = sheet_.face();
         const auto result = sheet_.Show(maker);
+        if (observer_ && result != vroutput::Result::Failed && sheet_.visible() &&
+            (previous != sheet_.face() || result == vroutput::Result::Passed)) {
+            observer_->Submit({sheet_.handle(sheet_.face()),sheet_.texture(),trial_.last.id,
+                               trial_.cap,std::string_view(trial_.pass) == "detail"});
+        }
         if (sheet_.retry() > lastRetry_) {
             lastRetry_ = sheet_.retry();
             trial_.Lower("spare overlay rejected");
@@ -218,7 +225,7 @@ public:
         }
         return result;
     }
-    void Hide() override { trial_.wake = std::numeric_limits<double>::infinity(); sheet_.Hide(); }
+    void Hide() override { if (observer_) observer_->Hide(); trial_.wake = std::numeric_limits<double>::infinity(); sheet_.Hide(); }
     sheetplan::Pixels size() const override { return standing_.px(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
@@ -271,6 +278,7 @@ private:
     std::unique_ptr<focus::Pass> focus_;
     bool failed_ = false;
     double lastRetry_ = 0;
+    latch::Observer *observer_;
     gaze::Control *eyes_;
     quality::Session &trial_;
     twosheets::Sheet sheet_;
@@ -370,8 +378,8 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial, gaze::Control *eyes) {
-    if (name == "sheet") return std::make_unique<SheetBackend>(trial, eyes);
+std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial, gaze::Control *eyes, latch::Observer *observer) {
+    if (name == "sheet") return std::make_unique<SheetBackend>(trial, eyes, observer);
     if (name == "projection") return std::make_unique<ProjectionBackend>();
     return nullptr;
 }

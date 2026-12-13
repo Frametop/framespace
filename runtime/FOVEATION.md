@@ -44,6 +44,12 @@ The offline GPU chart holds the head still, directs synthetic glances at single-
 
 With `--status`, [eye counters](eyestats.h) appear at most once per 30 seconds. The four submission counts cover current authorized stereo pictures, those steered away from forward, those containing both fixation centers, and those containing the full angular guard. The age histogram starts at the changed reading used to draw and ends at overlay acceptance. Neither the camera timestamp nor display scanout is available.
 
+## Optional compositor feedback
+
+`--latch-stats` enables an in-process [observer](latchvr.cpp) for the sheet backend. The renderer keeps using OpenVR overlay 028. The observer separately requests 029, waits for Steam Frame latch signals on its own thread with a 25 ms timeout, and sleeps after eight unchanged refreshes. Older runtimes can report it unavailable. The observer stops before overlay destruction.
+
+[Matching](latch.h) uses the visible face, the generation of each submitted texture and the picture revision. An intervening face change, a concurrent submission during the query, or an ambiguous reused buffer counts as unknown. The aggregate counts distinguish selected generations, repeat observations and observations behind the latest submission. A repeat can be intentional. The observer can miss a signal. Its results never control fence handling, retirement or draw timing. Only aggregate totals leave the server, at 30-second intervals with `--status` and at exit.
+
 ## Earlier direct trials on one Frame
 
 [The two-app replay](../tests/bench_quality.py) launched Blocks, opened its table and then launched Dicer. The static trials used 300 timed pictures after warmup. The moving trials used 900 with the same poses across modes. Each motion replay included a single refit and four pictures drawing both faces. It reused one offscreen target serially. No compositor or live headset pose was involved. GPU p95 includes the resolve. It excludes server intake, hand tracking, SteamVR import and display.

@@ -20,6 +20,7 @@
 #include <memory>
 #include <string>
 
+namespace latch { class Observer; }
 namespace gaze { class Control; }
 
 namespace backend {
@@ -70,6 +71,6 @@ bool SheetView(const Head &head, const std::vector<world::Draw> &draws, int side
 void Light(float out[3]);
 
 // "sheet" or "projection"; null for a name it doesn't know.
-std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial, gaze::Control *eyes);
+std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial, gaze::Control *eyes, latch::Observer *observer);
 
 }  // namespace backend

@@ -54,6 +54,7 @@ public:
     bool changing() const { return turn_.changing(); }   // on its way elsewhere: it can't be sent anywhere else yet
     int face() const { return turn_.seen(); }            // which of its overlays is seen
     bool visible() const { return overlay_[turn_.seen()].shown(); }
+    uint64_t texture() { return out_[turn_.face(face()).shown].handle; }
     bool smooth() const { return out_.smooth(); }
     // The longest a picture has been seen for during a change of places since the last call, in
     // milliseconds (0: there wasn't one).

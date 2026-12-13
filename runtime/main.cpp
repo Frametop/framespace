@@ -17,7 +17,7 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus|shadow|gaze] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
+                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus|shadow|gaze] [--demo] [--latch-stats] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
                  "       framespace --headless OUT.png [--quality baseline|fitted|uniform|focus] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
                  "       framespace --eye-consent status|steam|shadow|steer|off\n"
                  "       framespace --quality-test\n"
@@ -46,6 +46,10 @@ int main(int argc, char **argv) {
     if (argc >= 4 && !std::strcmp(argv[1], "--snapshot")) snapshot = true, picture.out = argv[2], picture.model = argv[3], i = 4;
     for (; i < argc; ++i) {
         const std::string opt = argv[i];
+        if (!snapshot && headlessOut.empty() && opt == "--latch-stats") {
+            live.latchStats = true;
+            continue;
+        }
         if (opt == "--demo" && !snapshot) {
             live.demo = true;
             continue;
@@ -83,6 +87,7 @@ int main(int argc, char **argv) {
         else return Usage();
     }
     if (!snapshot && headlessOut.empty()) live.quality.LiveDefault(live.backend == "sheet");
+    if (live.latchStats && live.backend != "sheet") return Usage();
     if (quality::Eyes(live.quality.mode) && (!headlessOut.empty() || live.backend != "sheet")) return Usage();
     if (!headlessOut.empty()) return headless::Run(live, headlessOut);
     return snapshot ? spacepicture::Snapshot(picture) : space::Run(live);
