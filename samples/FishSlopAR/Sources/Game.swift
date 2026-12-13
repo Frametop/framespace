@@ -13,6 +13,7 @@ import Fishery
             }
         }
     }
+    let audio = PondAudio()
     var catchInfo: String?
     var active = false
     var unavailable = false

@@ -1,5 +1,6 @@
 """Cast with tracked fingers and steer a hooked fish by rotating a stationary controller."""
 import os
+import plistlib
 import subprocess
 import time
 import unittest
@@ -25,7 +26,7 @@ class FishingTest(hands.SpaceHandsTest):
         allowed = self.dir / 'permissions.json'
         allowed.write_text('{"hands":{"FishSlopAR":true}}')
         env = dict(os.environ, FRAMESPACE_SOCKET=self.apps, HOME=str(self.dir), XDG_CONFIG_HOME=str(self.dir),
-                   FRAMESPACE_PERMISSIONS=str(allowed))
+                   FRAMESPACE_PERMISSIONS=str(allowed), PULSE_SERVER=f'unix:{self.dir}/no-audio')
         proc = subprocess.Popen(['stdbuf', '-oL', app], cwd=self.dir, env=env, stdout=subprocess.PIPE, text=True)
         self.addCleanup(hands.apps.stop, proc)
         self.said = hands.apps.Lines(proc)
@@ -62,6 +63,15 @@ class FishingTest(hands.SpaceHandsTest):
             self.assertLess(time.monotonic(), until)
             time.sleep(0.05)
         self.assertIn('window', self.ask('scenes'))
+
+        # The Sound page controls are independent and survive leaving the shop.
+        _, y = map(float, self.ask('scenes').splitlines()[1].split()[3:5])
+        for x, offset in [(0.08, 0.15), (-0.035, -0.033), (0.045, -0.096)]:
+            self.point(x, y + offset, True)
+            self.point(x, y + offset, False)
+        prefs = plistlib.loads((self.dir / 'FishSlopAR.plist').read_bytes())
+        self.assertEqual(prefs['FishSlopAR.music'], 'Off')
+        self.assertEqual(prefs['FishSlopAR.effects'], 'Soft')
 
     def test_controller_cast(self):
         # Keep the trigger held, tip the wrist down without moving the

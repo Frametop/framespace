@@ -10,10 +10,11 @@ let package = Package(
             name: "FishSlopAR",
             dependencies: [
                 "Fishery", .product(name: "FrameSpaceHands", package: "kit"),
+                .product(name: "AVFAudio", package: "sdk"),
                 .product(name: "SwiftUI", package: "sdk"),
                 .product(name: "RealityKit", package: "sdk"),
             ],
-            path: "Sources",
+            path: "Sources", resources: [.copy("Audio")],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/lib"])]),
         .testTarget(name: "FisheryTests", dependencies: ["Fishery"], path: "Tests"),
     ],

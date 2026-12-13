@@ -17,6 +17,9 @@ import Fishery
     private var catchOffset: V?
     private var time: Float = 0
     private var castStart = V.zero, lureOffset = V.zero, previousTip = V.zero
+    private var held = false, wound = false
+    private var lastSlap = -1
+    private var strainDelay: Float = 0
     private var lastPhase = Phase.ready
     private var lastDirection: Float = 0
 
@@ -52,7 +55,9 @@ import Fishery
         if e === rod.grip || e === rod.lineTarget {
             rod.grab(e, point: point, delta: delta, device: device, rotation: rotation)
         } else if e === rod.knob {
-            water.wind(turns: rod.wind(at: point, device: device))
+            let turns = rod.wind(at: point, device: device)
+            if turns > 0 { wound = true }
+            water.wind(turns: turns)
         } else if e === catchBox {
             water.grab()
             if catchOffset == nil { catchOffset = catchBox.position - (device ?? point) }
@@ -91,7 +96,15 @@ import Fishery
         }
         previousTip = rod.tip
         water.update(dt, rod: rod.steer)
+        let sound = game.audio
+        if rod.held && !held { sound.play(.grip) }
+        held = rod.held
+        if wound { sound.play(.crank, pan: -0.16); wound = false }
+        sound.duck(water.phase == .fighting || water.phase == .tired, dt: dt)
         if water.phase != lastPhase {
+            sound.change(to: water.phase, from: lastPhase, water: water)
+            lastSlap = -1
+            strainDelay = 0
             lastDirection = 0
             lastPhase = water.phase
             if water.phase == .held || water.phase == .released {
@@ -104,11 +117,22 @@ import Fishery
         }
         if water.phase == .fighting && water.direction != lastDirection {
             lastDirection = water.direction
+            sound.play(.dart, pan: water.direction * 0.77)
             print(water.direction < 0 ? "FishSlop AR: left" : "FishSlop AR: right")
+        }
+        strainDelay -= dt
+        if water.phase == .fighting && water.tension > 0.6 && strainDelay <= 0 {
+            sound.play(.strain, gain: water.tension)
+            strainDelay = 1.32 - 0.86 * water.tension
         }
         let landing = rest + V(-0.09, 0.155, 0.068)
         let tired = water.phase == .tired
-        let beat = (water.age * 2.2).truncatingRemainder(dividingBy: 1)
+        let cycle = water.age * 2.2
+        let beat = cycle.truncatingRemainder(dividingBy: 1)
+        if tired && Int(cycle) != lastSlap {
+            lastSlap = Int(cycle)
+            sound.play(lastSlap.isMultiple(of: 2) ? .slap : .flick, pan: water.positions[water.target].x)
+        }
         let flop: Float = tired ? min(1, water.age * 6, max(0, water.tiredTime - water.age) * 6) : 0
         let index = water.target
         for i in school.indices {

@@ -29,6 +29,6 @@ struct FishingView: View {
         .task {
             _ = await session.run(SpatialTrackingSession.Configuration(tracking: [.hand]))
         }
-        .onDisappear { rig.stop(); game.catchInfo = nil; game.active = false }
+        .onDisappear { rig.stop(); game.audio.packUp(); game.catchInfo = nil; game.active = false }
     }
 }

@@ -25,6 +25,14 @@ With a Frame controller, squeeze the side grip near the cork or the line. You ca
 
 To play one-handed, release the rod. It returns to its starting position, where you can take the crank. Releasing the handle during a cast keeps the line in the water.
 
+## Sound
+
+Open **Sound** in the shop to set music and effects independently to **Off**, **Soft** or **Full**. The app remembers both settings. It starts with soft music and full effects.
+
+A chime marks the hook. Listen for a splash on the side the fish darts toward. A strained line creaks faster as tension rises. When the fish tires, each flop makes a splash and every quarter turn of the crank clicks. The music drops in volume during the fight and picks up again afterward.
+
+The original 72-second Lily Waltz and the effects ship as FLAC files in [Audio](Sources/Audio/). To regenerate them, run [score.py](score.py) with Python, NumPy and the flac encoder. Playing the game needs none of those tools.
+
 ## Tackle box
 
 - **Ponds** sells permanent access. Harder ponds have larger fish, faster turns and shorter rests.
