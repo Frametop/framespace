@@ -70,7 +70,10 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
                 const meshgpu::Eye eyes[2], const float light[3], const Centres *target) {
     const int w = eyes[0].w, h = eyes[0].h;
     if (w <= 0 || h <= 0 || eyes[1].w != w || eyes[1].h != h || !program_ || !destination) return false;
-    const double scale = std::min(1., double(kBase) / std::max(w,h));
+    // Keep the full-resolution core at both steps. The 2048 pressure
+    // step shades a 1024 peripheral view inside the existing atlas.
+    const int base = std::max(w,h) <= 2048 ? 1024 : kBase;
+    const double scale = std::min(1., double(base) / std::max(w,h));
     const int bw = std::max(1, int(std::round(w*scale))), bh = std::max(1, int(std::round(h*scale)));
     meshgpu::Eye views[4];
     Crop tiles[2]{};

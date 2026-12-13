@@ -234,20 +234,22 @@ int Run(const Ask &ask) {
                 }
                 if (result != vroutput::Result::Passed) return;
                 const double at = double(MonoNs()) / 1e9;
+                const bool late = trial.mode == quality::Mode::Focus && !trial.last.overlap &&
+                                  trial.deadline > 0 && at > trial.deadline;
                 trial.Presented(at);
                 if (eyes) eyes->control.Presented();
-                pace.Up(at - beganAt), trace.Up(at, show->face(), show->changing());
+                pace.Up(at - beganAt, late), trace.Up(at, show->face(), show->changing());
             };
             put();
             if (status) break;
             gpu.Tick(trial);
             display.Look(pace);
             const auto size = show->size();
-            const bool large = std::max(size.w,size.h) > 2048;
             const bool settled = valid && show->visible() && !show->changing() && !world.Scenes().empty();
             if (settled && !show->drawing()) trial.Retry(double(now) / 1e9);
-            if (eyes) eyes->Tick(trial.mode == quality::Mode::Focus && settled && large, hp, display.frame(), world);
-            notices.Tick(double(now) / 1e9,trial,settled,large,eyes && eyes->control.tracking(),show->face());
+            const bool split = trial.Split(std::max(size.w,size.h));
+            if (eyes) eyes->Tick(settled && split, hp, display.frame(), world);
+            notices.Tick(double(now) / 1e9,trial,settled,split,eyes && eyes->control.tracking(),show->face());
             if (valid && trace.on()) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));

@@ -193,7 +193,8 @@ public:
             trial_.wake = std::max(p.seconds + .001, sheet_.retry());
             return false;
         }
-        trial_.Begin(still || sheet_.changing(), std::max(to.w,to.h) > 2048);
+        const int side = std::max(to.w,to.h);
+        trial_.Begin(still || sheet_.changing(), side > 2048 || trial_.Split(side));
         if (eyes_) eyes_->Begin();
         // A static view still needs a detail draw after the outgoing
         // overlay retires. Never change the plane for focus movement.
@@ -234,9 +235,16 @@ private:
         sheet_.Next(at);
         trial_.pass = "direct";
         p.gpu.Begin(trial_.last);   // the second view continues the same query
-        if (focus_ && std::max(at.w, at.h) > 2048) {
+        const int side = std::max(at.w,at.h);
+        if (focus_ && (side > 2048 || trial_.Split(side))) {
             const bool detail = !trial_.last.overlap && trial_.mode == quality::Mode::Focus;
-            const auto forward = detail ? focus::Target(p.head, p.draws) : Vec{};
+            auto forward = detail ? focus::Target(p.head, p.draws) : Vec{};
+            if (detail && eyes[0].sees && eyes[1].sees) {
+                const auto original = forward;
+                forward = focus::OnSheet(p.head,p.draws,eyes[0].clip,eyes[1].clip,
+                                         at.w,at.h,forward,at.at.centre);
+                if ((forward-original).norm() > 1e-6) ++trial_.recentered;
+            }
             focus::Centres point(forward);
             if (detail && eyes_ && eyes[0].sees && eyes[1].sees) {
                 const gaze::View view{p.head,{eyes[0].clip,eyes[1].clip},at.w,at.h,forward};

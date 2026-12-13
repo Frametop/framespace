@@ -12,7 +12,9 @@ int main() {
     assert(State(s,true,false) == Notice::Head);
     assert(State(s,true,true) == Notice::Active);
     for (int i = 0; i < 6; ++i) s.Timed(s.Begin(false),5.);
-    assert(State(s,false,false) == Notice::Budget);
+    assert(State(s,s.Split(2048),true) == Notice::Active);
+    for (int i = 0; i < 6; ++i) s.Timed(s.Begin(false),5.);
+    assert(State(s,s.Split(2048),false) == Notice::Budget);
     s.Lower("spare overlay rejected");
     assert(State(s,false,false) == Notice::Disabled);
     for (auto name : {"fitted","uniform","baseline","shadow"}) {

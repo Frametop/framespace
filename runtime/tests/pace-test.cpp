@@ -47,6 +47,22 @@ static Ran run(double hz, double takes, double jitter, int each, bool known = tr
 }
 
 int main() {
+    pace::Pace stressed, normal;
+    for (auto *p : {&stressed,&normal}) p->Now(1, {0,90,.0134}, 90, true);
+    for (int i = 0; i < 20; ++i) {
+        stressed.Up(.004,true);
+        normal.Up(.004);
+    }
+    check("under pressure, start while a normal draw would still wait", stressed.Due(1,1) && !normal.Due(1,1));
+    // Sample the wait while both draws are still ahead. Once a picture
+    // is due, Sleep targets the following refresh.
+    for (auto *p : {&stressed,&normal}) p->Now(1, {.007,90,.0134}, 90, true);
+    const double delta = normal.Sleep(1,.011) - stressed.Sleep(1,.011);
+    check("a burst buys bounded extra lead with the same prediction",
+          delta > .001 && delta <= .001501 && stressed.Photons(1) == normal.Photons(1)
+          && stressed.Deadline(1) == normal.Deadline(1));
+    for (int i = 0; i < 65; ++i) stressed.Up(.004);
+    check("normal lead returns after timely frames", std::abs(normal.Sleep(1,.011) - stressed.Sleep(1,.011)) < 1e-8);
     for (const double hz : {72.0, 90.0, 120.0}) {
         const Ran r = run(hz, 0.004, 0.0006, 1);
         std::printf("      %g Hz: %d pictures, %d off, %d for one refresh, %.1f ms ahead at most, %d ticks\n", hz, r.pictures, r.off, r.twice, 1000 * r.most, r.ticks);

@@ -81,14 +81,18 @@ int main() {
     assert(split.mode == Mode::Focus);
     const auto previous = split.last;
     for (int i = 0; i < 8; ++i) present(split, 23+i*.01, true, true, 1.);
-    assert(split.mode == Mode::Fitted && split.retrying() && split.pending && split.cap == 2048);
-    for (int i = 0; i < 65; ++i) present(split, 24+i*.01, false, false, 1.);
+    assert(split.mode == Mode::Focus && split.retrying() && split.pending && split.cap == 2048);
+    assert(split.Split(2048) && !split.Split(1792));
+    for (int i = 0; i < 65; ++i) present(split, 24+i*.01, true, false, 1.);
     split.Retry(28);
     assert(split.cap == 2048);
-    for (int i = 0; i < 60; ++i) present(split, 34+i*.01, false, true, 4.);
+    // Small direct draws cannot make the reduced stereo pass look overloaded.
+    for (int i = 0; i < 60; ++i) present(split, 30+i*.01, false, true, 5.);
+    for (int i = 0; i < 15; ++i) present(split, 34+i*.01, true, i%2 == 0, 4.);
+    assert(split.Split(2048));
     split.Retry(35);
     assert(split.cap == 2048);
-    for (int i = 0; i < 60; ++i) present(split, 36+i*.01, false, false, 1.);
+    for (int i = 0; i < 60; ++i) present(split, 36+i*.01, true, false, 1.);
     split.Retry(37);
     assert(split.cap == 2560 && split.mode == Mode::Focus && split.pending && !split.retrying());
     const auto valid = split.valid;
@@ -96,7 +100,7 @@ int main() {
     assert(split.valid == valid);
     for (int i = 0; i < 6; ++i) present(split, 38+i*.01, true, false, 5.);
     assert(split.retrying());
-    for (int i = 0; i < 60; ++i) present(split, 40+i*.01, false, false, 1.);
+    for (int i = 0; i < 60; ++i) present(split, 40+i*.01, true, false, 1.);
     split.Retry(50);
     assert(split.cap == 2048);
     split.Lower("spare overlay rejected");
@@ -104,7 +108,15 @@ int main() {
     assert(split.cap == 2048 && !split.retrying());
     Session sustained(req, true);
     for (int i = 0; i < 84; ++i) present(sustained, 1+i*.01, true, i%3 == 0, 1.);
-    assert(sustained.retrying());
+    assert(sustained.retrying() && sustained.Split(2048));
+    for (int i = 0; i < 12; ++i) present(sustained, 2+i*.01, true, true, 1.);
+    assert(sustained.mode == Mode::Fitted && sustained.retrying() && !sustained.Split(2048));
+    for (int i = 0; i < 60; ++i) present(sustained, 3+i*.01, false, false, 1.);
+    sustained.Retry(13);
+    assert(sustained.cap == 2048 && sustained.Split(2048));
+    for (int i = 0; i < 60; ++i) present(sustained, 14+i*.01, true, false, 1.);
+    sustained.Retry(24);
+    assert(sustained.cap == 2560 && sustained.Split(2560) && !sustained.Split(2048));
     Session failed(req, true);
     failed.Lower("focus draw failed");
     assert(failed.mode == Mode::Fitted && failed.pending);

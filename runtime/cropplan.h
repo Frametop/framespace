@@ -75,6 +75,27 @@ inline Crop Project(const viewmath::Mat4 &clip, int w, int h, const avatar::Vec 
     return {left, bottom, std::min(w,i+kTile)-left, std::min(h,j+kTile)-bottom};
 }
 
+// Looking past the sheet must not remove detail from both eyes. Choose
+// one forward-facing draw center that projects into both views. The
+// physical sheet center is a last resort when even the boxes straddle it.
+inline avatar::Vec OnSheet(const sheetplan::Head &head, const std::vector<world::Draw> &draws,
+                           const viewmath::Mat4 &left, const viewmath::Mat4 &right, int w, int h,
+                           avatar::Vec target, avatar::Vec centre) {
+    auto fits = [&](avatar::Vec p) { return Project(left,w,h,p).any() && Project(right,w,h,p).any(); };
+    if (fits(target)) return target;
+    const sheetplan::Look look(head);
+    double best = 0;
+    for (const auto &d : draws) {
+        float local[3], room[3];
+        for (int i = 0; i < 3; ++i) local[i] = (d.lo[i]+d.hi[i])*.5f;
+        math34::Apply(d.world,local,room);
+        const avatar::Vec p{room[0],room[1],room[2]};
+        const double score = (p-look.between).unit().dot(look.ahead);
+        if (score > best && fits(p)) best = score, centre = p;
+    }
+    return centre;
+}
+
 // Remap x and y before perspective division. Preserve depth, winding and
 // full-image pixel centres, including at clipped eye boundaries.
 inline viewmath::Mat4 Remap(viewmath::Mat4 m, int w, int h, Crop c) {

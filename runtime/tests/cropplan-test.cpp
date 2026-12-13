@@ -48,6 +48,16 @@ int main() {
     assert(Target(head,{panel(.5),panel(4)}).z == -.5);
     viewmath::Mat4 clip{};
     clip.m[11] = -1, clip.m[15] = 0;
+    // One lens misses the original target. Both eyes must use the same
+    // alternate object, even with the viewer facing off the sheet.
+    auto right = clip;
+    right.m[12] = .3;
+    const avatar::Vec past{.9,0,-1}, centre{0,0,-2};
+    assert(Project(clip,w,h,past).any() && !Project(right,w,h,past).any());
+    const auto chosen = OnSheet(head,{panel(-1),panel(1)},clip,right,w,h,past,centre);
+    assert(chosen.z == -1 && Project(clip,w,h,chosen).any() && Project(right,w,h,chosen).any());
+    assert(OnSheet(head,{},clip,right,w,h,past,centre).z == -2);
+    assert(OnSheet(head,{},clip,clip,w,h,past,centre).x == .9);
     auto box = Bounds(clip,w,h,panel(2));
     assert(box.x > 0 && box.x < 960 && box.x+box.w > 1600 && box.x+box.w < w);
     assert(Bounds(clip,w,h,panel(-1)).w == w);

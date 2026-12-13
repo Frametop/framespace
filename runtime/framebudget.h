@@ -39,6 +39,9 @@ struct FrameBudget {
         return severe >= 6 || slow.run() >= 16 || (slow.full() && slow.bad() >= 45);
     }
     void Break() { misses.Break(); slow.Break(); severe = 0; }
+    bool Overloaded() const {
+        return misses.run() >= 12 || (misses.full() && misses.bad() >= 30);
+    }
     bool Healthy() const {
         return misses.full() && misses.bad() <= 9 && !misses.run() &&
                slow.full() && slow.bad() <= 20 && !slow.run();

@@ -7,8 +7,8 @@
 
 namespace bench {
 
-bool FocusChart(meshgpu::Renderer &renderer) {
-    constexpr int w = 2176, h = 800;
+static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
+    constexpr int h = 800;
     rendertarget::Gl gl;
     rendertarget::Target out;
     focus::Pass pass;
@@ -119,6 +119,10 @@ bool FocusChart(meshgpu::Renderer &renderer) {
     renderer.FreeMesh(mesh);
     if (ok) std::puts("focus: stereo bars, alpha, occlusion, seam and reuse passed");
     return ok;
+}
+
+bool FocusChart(meshgpu::Renderer &renderer) {
+    return CheckGrid(renderer,2176) && CheckGrid(renderer,2048);
 }
 
 }  // namespace bench

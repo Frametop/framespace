@@ -61,6 +61,11 @@ public:
         if (Large(mode) && cap <= 2048) Lower("explicit cap");
     }
     bool retrying() const { return retry_; }
+    // Only a verified focus session can retain the detail pass at the
+    // lower cap. A small direct view or an explicit size limit cannot.
+    bool Split(int side) const {
+        return mode == Mode::Focus && (side > 2048 || (retry_ && side == 2048));
+    }
     // A failed allocation, render, timing source or overlay is terminal.
     void Lower(const char *why) {
         retry_ = false;
@@ -73,10 +78,12 @@ public:
     void Retry(double now) {
         if (!retry_ || !budget_.Healthy() || missing_ > 4) return;
         if (now < retryAt_) return;
-        retry_ = false;
-        cap = ceiling_;
+        // Climb one step at a time after a severe overload.
+        retry_ = mode == Mode::Fitted;
+        cap = retry_ ? 2048 : ceiling_;
         mode = Mode::Focus;
-        reason = "retry";
+        reason = retry_ ? "reduced retry" : "retry";
+        retryAt_ = now + 10;
         pending = true;
         ++retries;
         ResetBudget();
@@ -84,7 +91,7 @@ public:
     bool Due(double now) const { return pending || now >= wake; }
     Picture Begin(bool overlap, bool large = true) {
         if (overlap && !last.overlap) ++handoffs, pairLate_ = 0, counted_ = false;
-        if (overlap || (!large && !retry_)) budget_.Break();
+        if (overlap || (!large && mode != Mode::Fitted)) budget_.Break();
         last = {last.id + 1, mode, overlap, large};
         if (++missing_ > 30) Lower("missing GPU timing");
         return last;
@@ -94,9 +101,11 @@ public:
         missing_ = 0;
         times_[count_++ % times_.size()] = ms;
         ++valid;
-        if (picture.overlap) return;
-        if (retry_) budget_.slow.Add(ms > 1.9);
-        else if (Large(mode) && picture.large && budget_.Cost(ms)) Pause("GPU budget", lastAt_);
+        if (picture.overlap || (mode == Mode::Focus && !picture.large)) return;
+        if (retry_) {
+            budget_.Cost(ms);
+            if (mode == Mode::Focus && picture.large && budget_.severe >= 6) Pause("GPU overload", lastAt_);
+        } else if (Large(mode) && picture.large && budget_.Cost(ms)) Pause("GPU budget", lastAt_);
     }
     void Presented(double now) {
         if (deadline <= 0) return;
@@ -104,11 +113,15 @@ public:
         deadline = 0;
         ++measured;
         if (late) ++missed;
-        if (last.mode != mode) return;
+        if (last.id < first_ || last.mode != mode) return;
         if (lastAt_ && now - lastAt_ > .25) budget_.Break();
         lastAt_ = now;
+        if (mode == Mode::Focus && !last.large) return;
         if (retry_) {
-            if (!last.overlap) budget_.misses.Add(late);
+            if (!last.overlap) {
+                budget_.misses.Add(late);
+                if (mode == Mode::Focus && last.large && budget_.Overloaded()) Pause("sustained misses", now);
+            }
             return;
         }
         if (!Large(mode) || !last.large) return;
@@ -135,7 +148,7 @@ public:
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
         if (requested == Mode::Focus || Eyes(requested))
             return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) + ", last " + pass +
-                ", retries " + std::to_string(retries) + (retry_ ? " pending" : "");
+                ", recentered " + std::to_string(recentered) + ", retries " + std::to_string(retries) + (retry_ ? " pending" : "");
         return out;
     }
     const Mode requested;
@@ -148,7 +161,7 @@ public:
     Picture last;
     uint64_t valid = 0;
     const char *pass = "direct";
-    unsigned pairs = 0, baseOnly = 0;
+    unsigned pairs = 0, baseOnly = 0, recentered = 0;
     unsigned missed = 0, measured = 0, handoffs = 0;
 private:
     std::array<double, 512> times_{};
@@ -161,9 +174,17 @@ private:
         counted_ = false;
     }
     void Pause(const char *why, double now) {
-        const bool canRetry = mode == Mode::Focus;
-        Lower(why);
-        retry_ = canRetry;
+        if (mode != Mode::Focus) return Lower(why);
+        // The large pool and focus atlas are still valid. First reduce
+        // peripheral cost. Drop the detail pass only on severe overload.
+        if (retry_) Lower(why);
+        else {
+            cap = 2048;
+            reason = why;
+            pending = true;
+            ResetBudget();
+        }
+        retry_ = true;
         retryAt_ = now + std::min(120., 10. * (1u << std::min(4u,retries)));
     }
     const int ceiling_;

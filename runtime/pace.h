@@ -31,11 +31,16 @@ public:
     }
     void Began(double now) { drawnAt_ = now, drawn_ = known_ ? Refresh(now) : 0; }
     // A picture's up, this long after it was begun.
-    void Up(double took) { ready_.Add(took); }
+    void Up(double took, bool late = false) {
+        ready_.Add(took);
+        // Start earlier after a missed deadline without moving the pose
+        // prediction or the compositor's deadline to a later refresh.
+        lead_ = std::clamp(lead_ + (late ? .00035 : -.000025), 0., .0015);
+    }
     // Seconds from NOW to when to tick again, LONGEST at most: as a picture should begin, if it's by then.
     double Sleep(double now, double longest) const {
         if (!known_) return longest;
-        const double wait = handtiming::Wake(Then(now), Takes() + kSpareS, kEarlyS) - kEarlyS / 2;
+        const double wait = handtiming::Wake(Then(now), Takes() + kSpareS + lead_, kEarlyS) - kEarlyS / 2;
         return wait <= longest ? wait : std::min(longest, wait / 2);
     }
 
@@ -47,7 +52,7 @@ private:
         return v;
     }
     // Till a picture should begin: none at all just after one should have.
-    double Wait(double now) const { return handtiming::Wake(Then(now), Takes() + kSpareS, -kSpareS); }
+    double Wait(double now) const { return handtiming::Wake(Then(now), Takes() + kSpareS + lead_, -kSpareS - lead_); }
     // The refresh a picture begun now would be seen at.
     uint64_t Refresh(double now) const {
         const handtiming::Vsync v = Then(now);
@@ -56,7 +61,7 @@ private:
 
     handtiming::Vsync v_;
     handtiming::Ready ready_;
-    double at_ = 0, drawnAt_ = -1;
+    double at_ = 0, drawnAt_ = -1, lead_ = 0;
     uint64_t count_ = 0, drawn_ = 0;
     bool known_ = false;
 };
