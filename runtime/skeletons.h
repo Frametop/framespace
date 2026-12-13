@@ -19,6 +19,7 @@ public:
     bool Open();
     // SteamVR's hands now, or null with none read. `poses`: every device's, standing universe.
     const handsin::Frame *Read(const vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount], int64_t nowNs);
+    steamhands::Input &actions() { return input_; }
     std::string Seen() const { return input_.Seen(); }
 
 private:

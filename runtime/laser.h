@@ -7,6 +7,7 @@
 #pragma once
 
 #include "input.h"
+#include "grips.h"
 #include "panes.h"
 
 #include <openvr.h>
@@ -21,7 +22,7 @@ class Laser {
 public:
     // The panes' events since the last tick, read against the devices' poses now (the standing
     // universe). `eye` is the viewer's.
-    void Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevicePose_t *poses, const avatar::Vec &eye, int64_t nowNs);
+    void Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevicePose_t *poses, const avatar::Vec &eye, int64_t nowNs, const grips::Reader &grips);
     // A ray for each device on a pane now.
     std::vector<input::Pointer> Pointers() const { return pointers_; }
 
@@ -33,7 +34,8 @@ private:
         bool wasDown = false, letGo = false;   // pressed, and let go, since the last tick: the press is told first
         bool controller = false, grip = false;
         bool mouse = false;          // Frametop's 3D mouse
-        int64_t lastNs = 0;
+        int64_t lastNs = 0, trackedNs = 0;
+        math34::M lastPose;
     };
 
     std::map<uint32_t, Device> devices_;

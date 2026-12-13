@@ -177,6 +177,29 @@ static void TestGrip() {
     }
 }
 
+static void TestNearbyGrip() {
+    Rig r(FT_IMMERSIVE, true);
+    const auto scene = r.w.Scenes().front().pose;
+    input::Pointer p;
+    p.id = 8;
+    p.posed = p.grip = p.directOnly = true;
+    for (float z : {.4f, .14f, .35f}) {
+        const float at[3] = {0, 0, z};
+        math34::Apply(scene, at, p.origin);
+        p.device = math34::Mul(scene, math34::YawAt(0, 1, 0, 0, z));
+        r.in.Tick({p}, {}, kTick);
+        const auto events = r.Events();
+        CHECK(r.presses == (z == .4f ? 0 : 1));
+        if (z == .35f) {
+            CHECK(events.size() == 2 && events.back().kind == FT_DRAG_CHANGE);
+            CHECK(!events.empty() && Near(events.back().device[11], z));
+        }
+    }
+    r.Nothing();
+    r.Events();
+    CHECK(r.releases == 1);
+}
+
 static void TestCast() {
     const float o[3] = {0, 1.4f, 0}, ahead[3] = {0, 0, -2};   // not unit: Cast makes it so
     pick::Hit hit;
@@ -591,6 +614,7 @@ static void TestPanes() {
 
 int main() {
     TestGrip();
+    TestNearbyGrip();
     TestCast();
     TestShapes();
     TestAim();

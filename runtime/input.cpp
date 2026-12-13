@@ -1,5 +1,6 @@
 // Pointing and touching in the shared space (input.h).
 #include "input.h"
+#include "reach.h"
 
 #include <algorithm>
 #include <cmath>
@@ -103,7 +104,25 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
         const Seen *was = nullptr;
         for (const Seen &o : seen_)
             if (o.id == p.id && o.found) was = &o;
-        s.found = (Holding(p.id) || !Quiet(p, touches)) && pick::Aim(targets, scenes, p.origin, p.dir, was ? &was->hit : nullptr, s.hit);
+        // A squeeze can pick up a nearby solid without the controller
+        // pointing back at its own handle. Prefer it over a distant ray hit.
+        if (p.posed && p.grip && !Holding(p.id)) {
+            float best = .055f;
+            for (const auto &t : targets) {
+                if (!t.input || !world_.DragPoses(t.app, t.scene)) continue;
+                const reach::Body body(t);
+                if (!body.ok() || body.flat() || !body.InScene(p.origin)) continue;
+                const float gap = body.Gap(p.origin);
+                if (gap >= best) continue;
+                best = gap;
+                s.found = true;
+                s.hit.app = t.app, s.hit.scene = t.scene, s.hit.entity = t.entity;
+                s.hit.input = true, s.hit.lights = t.lights, s.hit.world = t.world;
+                std::memcpy(s.hit.point, p.origin, sizeof s.hit.point);
+            }
+        }
+        if (!s.found && !p.directOnly && (Holding(p.id) || (p.posed && p.grip) || !Quiet(p, touches)))
+            s.found = pick::Aim(targets, scenes, p.origin, p.dir, was ? &was->hit : nullptr, s.hit);
         // A physical grip joins a trigger only for opted-in immersive
         // objects. It must never click a window or its chrome.
         const auto held = holds_.find(p.id);
@@ -116,7 +135,7 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
         const Pointer &p = pointers[i];
         Seen &s = seen[i];
         const float len = Length(p.dir);
-        if (s.found && s.hit.part != chrome::Part::Glass && !InWindow(scenes, s.hit)) dots.push_back(DotAt(s.hit, s.pressed));
+        if (!p.directOnly && s.found && s.hit.part != chrome::Part::Glass && !InWindow(scenes, s.hit)) dots.push_back(DotAt(s.hit, s.pressed));
         auto held = holds_.find(p.id);
         if (held != holds_.end()) {
             Hold &h = held->second;

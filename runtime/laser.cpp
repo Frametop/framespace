@@ -14,15 +14,9 @@ namespace {
 constexpr int64_t kGoneNs = 2'000'000'000;   // a device whose laser hasn't moved on a pane this long has left it, if SteamVR never said so...
 constexpr int64_t kHeldNs = 30'000'000'000;  // ...and one pressing, should its release never come
 
-bool Gripping(uint32_t device) {
-    vr::VRControllerState_t state{};
-    return vr::VRSystem()->GetControllerState(device, &state, sizeof state) &&
-           (state.ulButtonPressed & vr::ButtonMaskFromId(vr::k_EButton_Grip));
-}
-
 }  // namespace
 
-void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevicePose_t *poses, const avatar::Vec &eye, int64_t nowNs) {
+void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevicePose_t *poses, const avatar::Vec &eye, int64_t nowNs, const grips::Reader &grips) {
     for (auto &d : devices_) {
         if (d.second.letGo) d.second.pressed = false;
         d.second.letGo = d.second.wasDown = false;
@@ -69,30 +63,41 @@ void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevice
             }
         }
     }
+    // A physical squeeze does not need a laser event. In particular, the
+    // second controller can take a crank while the first holds its handle.
+    for (uint32_t id = 0; id < vr::k_unMaxTrackedDeviceCount; ++id)
+        if (grips.Down(id) && poses[id].bPoseIsValid) devices_[id].controller = true;
     pointers_.clear();
     for (auto it = devices_.begin(); it != devices_.end();) {
         Device &s = it->second;
-        s.grip = s.controller && Gripping(it->first);
+        s.grip = s.controller && grips.Down(it->first);
         const vr::TrackedDevicePose_t &p = poses[it->first];
         const bool there = std::any_of(panes.begin(), panes.end(), [&](const panes::Shown &o) { return o.overlay == s.on; });
-        if (!there || !p.bPoseIsValid || nowNs - s.lastNs > ((s.pressed || s.grip) ? kHeldNs : kGoneNs)) {
+        const bool keep = s.controller && (s.pressed || s.grip);
+        const bool tracked = p.bPoseIsValid || (keep && s.trackedNs && nowNs - s.trackedNs < 400'000'000);
+        if (!tracked || (!s.grip && ((!there && !keep) || nowNs - s.lastNs > (s.pressed ? kHeldNs : kGoneNs)))) {
             it = devices_.erase(it);
             continue;
         }
-        const auto &m = p.mDeviceToAbsoluteTracking.m;
+        if (p.bPoseIsValid) {
+            std::memcpy(s.lastPose.m, p.mDeviceToAbsoluteTracking.m, sizeof s.lastPose.m);
+            s.trackedNs = nowNs;
+        }
+        const float *m = s.lastPose.m;
         input::Pointer ptr;
+        ptr.directOnly = !there;
         ptr.posed = s.controller;
         ptr.grip = s.grip;
-        if (ptr.posed) std::memcpy(ptr.device.m, m, sizeof ptr.device.m);
+        if (ptr.posed) ptr.device = s.lastPose;
         ptr.id = it->first, ptr.source = FT_SRC_CONTROLLER, ptr.pressed = s.pressed;
         for (int k = 0; k < 3; ++k) {
-            ptr.origin[k] = m[k][3];
-            ptr.dir[k] = m[k][0] * s.dir[0] + m[k][1] * s.dir[1] + m[k][2] * s.dir[2];   // follows the device as it turns
+            ptr.origin[k] = m[k * 4 + 3];
+            ptr.dir[k] = m[k * 4 + 0] * s.dir[0] + m[k * 4 + 1] * s.dir[1] + m[k * 4 + 2] * s.dir[2];   // follows the device as it turns
         }
         if (s.mouse) {
             // The 3D mouse's device is put just in front of what its cursor is on, on the line from
             // the viewer: its ray starts back at them, so what stands out from a pane is met too.
-            const double off = std::sqrt(std::pow(eye.x - m[0][3], 2) + std::pow(eye.y - m[1][3], 2) + std::pow(eye.z - m[2][3], 2));
+            const double off = std::sqrt(std::pow(eye.x - m[3], 2) + std::pow(eye.y - m[7], 2) + std::pow(eye.z - m[11], 2));
             const double len = std::sqrt(double(ptr.dir[0]) * ptr.dir[0] + double(ptr.dir[1]) * ptr.dir[1] + double(ptr.dir[2]) * ptr.dir[2]);
             for (int k = 0; k < 3 && len > 1e-9; ++k) ptr.origin[k] -= float(ptr.dir[k] / len * off);
         }

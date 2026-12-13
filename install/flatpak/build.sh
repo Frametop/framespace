@@ -20,6 +20,7 @@ data=$files/share/framespace-installer
 bin=$data/runtime
 install -d "$bin/actions" "$files/bin"
 install -m755 runtime/build/framespace runtime/framespace-open "$bin/"
+install -m644 runtime/grips.py "$bin/"
 install -m644 hands/steamvr/actions/*.json "$bin/actions/"
 install -m644 LICENSE "$bin/"
 sed -n '/^ALTERNATIVE A - MIT License/,/^SOFTWARE\.$/p' runtime/build/include/stb_image_write.h > "$bin/NOTICES"

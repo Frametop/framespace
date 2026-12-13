@@ -35,6 +35,9 @@ public:
     // SteamVR won't take it.
     bool Open(const std::string &manifest, std::string &err);
     bool open() const { return open_; }
+    // Update both action sets together. A negative value is no reading.
+    void Update(bool hands, bool grab);
+    float grip(uint32_t device) const { return open_ && grabActive_ ? pull_[device] : -1; }
     // poses: every device's pose now, in the standing universe (the head's among them).
     Reading Read(const vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount], int64_t nowNs);
     // What the last reading had on each side, for the log: the device's controller type, and why
@@ -45,6 +48,10 @@ private:
     void Scan();
     bool open_ = false;
     vr::VRActionSetHandle_t set_ = vr::k_ulInvalidActionSetHandle;
+    bool grabActive_ = false;
+    vr::VRActionSetHandle_t grabSet_ = vr::k_ulInvalidActionSetHandle;
+    vr::VRActionHandle_t grips_[2]{};
+    float pull_[vr::k_unMaxTrackedDeviceCount]{};
     vr::VRActionHandle_t skeleton_[2] = {vr::k_ulInvalidActionHandle, vr::k_ulInvalidActionHandle};
     bool bare_[vr::k_unMaxTrackedDeviceCount] = {};   // the devices known to be bare hands
     int64_t scannedNs_ = 0;

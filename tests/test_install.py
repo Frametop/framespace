@@ -98,6 +98,7 @@ esac
         runtime = checkout / 'runtime'
         (runtime / 'build/actions').mkdir(parents=True)
         shutil.copy(REPO / 'runtime/framespace-open', runtime / 'framespace-open')
+        shutil.copy(REPO / 'runtime/grips.py', runtime / 'grips.py')
         shutil.copy(runtime / 'framespace-open', runtime / 'build/framespace')
         for name in ['A', 'B']:
             bundle = checkout / 'samples' / name / '.build/bundle'
@@ -110,6 +111,7 @@ esac
         subprocess.run(['tar', 'xzf', archive, '-C', self.tmp], check=True)
         installed = self.run_in_home(self.tmp / 'FrameSpace/install.sh', '--prefix', self.prefix, '--no-menu')
         self.assertEqual(installed.returncode, 0, installed.stderr)
+        self.assertTrue((self.prefix / 'bin/grips.py').is_file())
         a, b = (self.prefix / 'apps' / name / 'lib' for name in ['A', 'B'])
         self.assertTrue((a / 'shared.so').samefile(b / 'shared.so'))
         self.assertFalse((a / 'unique.so').samefile(b / 'unique.so'))

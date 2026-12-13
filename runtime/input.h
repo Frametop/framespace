@@ -27,7 +27,7 @@ struct Pointer {
     uint32_t source = FT_SRC_CONTROLLER;
     float origin[3] = {}, dir[3] = {0, 0, -1};
     bool pressed = false;
-    bool posed = false, grip = false;
+    bool posed = false, grip = false, directOnly = false;
     math34::M device;
 };
 

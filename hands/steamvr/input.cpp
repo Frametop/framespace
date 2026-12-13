@@ -32,6 +32,10 @@ bool Input::Open(const std::string &manifest, std::string &err) {
         vr::VRInput()->GetActionHandle(kSkeleton[0], &skeleton_[0]) != vr::VRInputError_None ||
         vr::VRInput()->GetActionHandle(kSkeleton[1], &skeleton_[1]) != vr::VRInputError_None)
         return err = "SteamVR refused the action manifest " + manifest, false;
+    if (vr::VRInput()->GetActionSetHandle("/actions/grab", &grabSet_) != vr::VRInputError_None ||
+        vr::VRInput()->GetActionHandle("/actions/grab/in/left", &grips_[0]) != vr::VRInputError_None ||
+        vr::VRInput()->GetActionHandle("/actions/grab/in/right", &grips_[1]) != vr::VRInputError_None)
+        grabSet_ = vr::k_ulInvalidActionSetHandle;
     vr::EVRSettingsError e = vr::VRSettingsError_None;
     if (!vr::VRSettings()->GetBool("steamvr", "globalActionSetPriority", &e)) {
         vr::VRSettings()->SetBool("steamvr", "globalActionSetPriority", true);
@@ -46,6 +50,31 @@ void Input::Scan() {
                    ftdev::IsBareHand(Prop(i, vr::Prop_ControllerType_String).c_str(), Prop(i, vr::Prop_ModelNumber_String).c_str());
 }
 
+void Input::Update(bool hands, bool grab) {
+    if (!open_) return;
+    vr::VRActiveActionSet_t active[2]{};
+    uint32_t count = 0;
+    if (hands) active[count++].ulActionSet = set_;
+    grab = grab && grabSet_ != vr::k_ulInvalidActionSetHandle;
+    if (grab) active[count++].ulActionSet = grabSet_;
+    if (!count && !grabActive_) return;
+    grabActive_ = false;
+    if (vr::VRApplications()->GetCurrentSceneProcessId() == 0)
+        for (uint32_t i = 0; i < count; ++i) active[i].nPriority = vr::k_nActionSetOverlayGlobalPriorityMin;
+    auto *input = vr::VRInput();
+    if (input->UpdateActionState(active, sizeof active[0], count) != vr::VRInputError_None || !grab) return;
+    grabActive_ = true;
+    for (float &value : pull_) value = -1;
+    for (auto action : grips_) {
+        vr::InputAnalogActionData_t data{};
+        vr::InputOriginInfo_t origin{};
+        if (input->GetAnalogActionData(action, &data, sizeof data, vr::k_ulInvalidInputValueHandle) == vr::VRInputError_None &&
+            data.bActive && input->GetOriginTrackedDeviceInfo(data.activeOrigin, &origin, sizeof origin) == vr::VRInputError_None &&
+            origin.trackedDeviceIndex < vr::k_unMaxTrackedDeviceCount)
+            pull_[origin.trackedDeviceIndex] = data.x;
+    }
+}
+
 Reading Input::Read(const vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount], int64_t nowNs) {
     Reading out;
     seen_[0] = seen_[1] = "not read";
@@ -55,11 +84,6 @@ Reading Input::Read(const vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDevice
     if (!hmd.bPoseIsValid) return out;
     // SteamVR's own lasers and dashboard take every app's input while they're up (input.h)
     seen_[0] = seen_[1] = vr::VRSystem()->IsInputAvailable() ? "none" : "none, SteamVR gives apps no input now";
-
-    vr::VRActiveActionSet_t active{};
-    active.ulActionSet = set_;
-    active.nPriority = vr::VRApplications()->GetCurrentSceneProcessId() == 0 ? vr::k_nActionSetOverlayGlobalPriorityMin : 0;
-    vr::VRInput()->UpdateActionState(&active, sizeof active, 1);
 
     for (int s = 0; s < 2; ++s) {
         vr::InputSkeletalActionData_t data{};

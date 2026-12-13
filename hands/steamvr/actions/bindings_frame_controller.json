@@ -3,6 +3,12 @@
   "name": "FrameSpace hands",
   "description": "FrameSpace reads the hand skeletons, so your hands can touch what its apps show",
   "bindings": {
+    "/actions/grab": {
+      "sources": [
+        {"path": "/user/hand/left/input/grip", "mode": "trigger", "inputs": {"pull": {"output": "/actions/grab/in/left"}}},
+        {"path": "/user/hand/right/input/grip", "mode": "trigger", "inputs": {"pull": {"output": "/actions/grab/in/right"}}}
+      ]
+    },
     "/actions/framespace": {
       "skeleton": [
         {"output": "/actions/framespace/in/skeleton_left", "path": "/user/hand/left/input/skeleton/left"},

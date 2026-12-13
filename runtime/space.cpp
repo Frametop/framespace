@@ -164,6 +164,7 @@ int Run(const Ask &ask) {
         pace::Pace pace;
         double beganAt = 0;   // the last picture, seconds
         laser::Laser laser;
+        grips::Reader grips;
         handsin::HandsIn hands(fh::RuntimeDir(), handsFrom);
         skeletons::Skeletons skeletons;
         if (status == 0 && handsFrom != handsin::From::Feed) skeletons.Open();
@@ -202,6 +203,8 @@ int Run(const Ask &ask) {
                         show->Hide();
                         panes.Free();
                         laser = {};
+                        grips.Stop();
+                        skeletons.actions().Update(false, false);
                         hands.Tick(nullptr,now);
                         in.Suspend();
                         if (eyes) eyes->Suspend();
@@ -254,7 +257,14 @@ int Run(const Ask &ask) {
             if (listener.Idle(MonoNs(), ask.idle)) break;
 
             // pointing: SteamVR's laser on the scenes' panes, the commands' rays, and the hands
-            laser.Tick(panes.shown(), poses, looking.between, now);
+            bool grab = false;
+            for (const auto &pane : panes.shown())
+                if (pane.at.entity && world.DragPoses(pane.at.app, pane.at.scene)) { grab = true; break; }
+            grab = grab && valid && !vr::VROverlay()->IsDashboardVisible();
+            skeletons.actions().Update(valid && hands.wantsSteamVR(), grab);
+            if (grab) grips.Tick(poses, now, skeletons.actions());
+            else grips.Stop();
+            laser.Tick(panes.shown(), poses, looking.between, now, grips);
             std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
             hands.Tick(valid ? &hp.mDeviceToAbsoluteTracking : nullptr, now, valid && hands.wantsSteamVR() ? skeletons.Read(poses, now) : nullptr);

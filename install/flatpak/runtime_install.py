@@ -14,7 +14,7 @@ from contextlib import contextmanager
 
 PROGRAMS = {"framespace", "framespace-open"}
 ACTIONS = {"bindings_fht_hand.json", "bindings_frame_controller.json", "framespace_actions.json"}
-EXTRAS = {"RUNTIME_VERSION", "LICENSE", "NOTICES"}
+EXTRAS = {"grips.py", "RUNTIME_VERSION", "LICENSE", "NOTICES"}
 
 
 def regular(path):

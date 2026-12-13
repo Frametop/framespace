@@ -21,7 +21,7 @@ version=$(git describe --always --dirty 2>/dev/null || echo unknown)
 out=build/FrameSpace
 rm -rf "$out"
 mkdir -p "$out/bin" "$out/apps"
-cp runtime/build/framespace runtime/framespace-open "$out/bin/"
+cp runtime/build/framespace runtime/framespace-open runtime/grips.py "$out/bin/"
 cp -r runtime/build/actions "$out/bin/"
 declare -A libraries=()
 for name in "${samples[@]}"; do
