@@ -116,8 +116,8 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
             fine.x = x, fine.y = bh, fine.w = c.w, fine.h = c.h;
             fine.clip = Remap(fine.clip, w, h, c);
         };
-        for (int e : {0,1}) extra(e,tiles[e],e*kTile);
-        if (label.any()) for (int e : {0,1}) extra(e,label.eye[e],2*kTile+e*kTextWidth);
+        for (int e : {0,1}) extra(e,tiles[e],e*kTileWidth);
+        if (label.any()) for (int e : {0,1}) extra(e,label.eye[e],2*kTileWidth+e*kTextWidth);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, scratch_.fbo);
     // Both active extents get a fresh clear, including the sampling apron.
@@ -160,7 +160,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
         glViewport(e*w, 0, w, h);
         glUniform4f(extent_, e*w, 0, float(bw)/w, float(bh)/h);
         glUniform4f(base_, e*bw, 0, bw, bh);
-        glUniform4f(slot_, e*kTile, bh, 1.f/width, 1.f/height);
+        glUniform4f(slot_, e*kTileWidth, bh, 1.f/width, 1.f/height);
         if (detail) {
             const auto &c = tiles[e];
             glUniform4f(tile_, c.x, c.y, c.w, c.h);
@@ -169,7 +169,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
         } else glUniform4f(feather_, 0, 0, 0, 0);
         const Crop &text = label.eye[e];
         glUniform4f(label_, text.x, text.y, text.w, text.h);
-        glUniform2f(labelSlot_, 2*kTile+e*kTextWidth, bh);
+        glUniform2f(labelSlot_, 2*kTileWidth+e*kTextWidth, bh);
         glDrawArrays(GL_TRIANGLES, 0, 6 * count);
     }
     glBindTexture(GL_TEXTURE_2D, 0);

@@ -44,6 +44,10 @@ struct Request {
     }
 };
 
+// Modest apertures can use the existing full-resolution MSAA target.
+// Keep them on the GPU and deadline budgets above 2048.
+constexpr int kDirectSide = 2304;
+
 struct Picture {
     uint64_t id = 0;
     Mode mode = Mode::Baseline;
@@ -64,7 +68,7 @@ public:
     // Only a verified focus session can retain the detail pass at the
     // lower cap. A small direct view or an explicit size limit cannot.
     bool Split(int side) const {
-        return mode == Mode::Focus && (side > 2048 || (retry_ && side == 2048));
+        return mode == Mode::Focus && (side > kDirectSide || (retry_ && side >= 2048));
     }
     // Both faces can share the atlas sequentially. After two consecutive
     // misses shed the extra work for the rest of this transition only.
@@ -102,7 +106,7 @@ public:
     void Timed(Picture picture, double ms) {
         if (picture.id < first_ || picture.mode != mode || !(ms > 0) || !std::isfinite(ms)) return;
         missing_ = 0;
-        times_[count_++ % times_.size()] = ms;
+        if (!picture.overlap) times_[count_++ % times_.size()] = ms;
         ++valid;
         if (picture.overlap || (mode == Mode::Focus && !picture.large)) return;
         if (retry_) {
@@ -153,7 +157,7 @@ public:
                       Name(requested), Name(mode), cap, reason, density, arm, handoffs, recovered, pct(50), pct(95), pct(99), n,
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
         if (requested == Mode::Focus || Eyes(requested))
-            return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) +
+            return std::string(out) + ", native text pairs " + std::to_string(textPairs) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) +
                 ", overlap detail/base " + std::to_string(overlapDetail) + "/" + std::to_string(overlapBase) + ", last " + pass +
                 ", recentered " + std::to_string(recentered) + ", retries " + std::to_string(retries) + (retry_ ? " pending" : "");
         return out;
@@ -170,7 +174,7 @@ public:
     const char *pass = "direct";
     bool incomingVisible = true;
     unsigned overlapDetail = 0, overlapBase = 0;
-    unsigned pairs = 0, baseOnly = 0, recentered = 0;
+    unsigned pairs = 0, textPairs = 0, baseOnly = 0, recentered = 0;
     unsigned missed = 0, measured = 0, handoffs = 0;
 private:
     std::array<double, 512> times_{};

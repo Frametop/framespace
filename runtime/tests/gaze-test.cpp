@@ -57,7 +57,7 @@ int main() {
         assert(std::abs(p.x-.5)*640 < .25 && std::abs(p.y-.23)*640 < .25);
     }
     assert(!view.Covers(right,view.forward) && view.Covers(right,hit));
-    assert(focus::Project(view.clip[0],view.w,view.h,hit.at[0]).y < view.h/2-focus::kTile/2);
+    assert(focus::Project(view.clip[0],view.w,view.h,hit.at[0]).y < view.h/2-focus::kTileHeight/2);
     assert(!view.Aim(right,{}).accepted && !view.Aim(bad,scene).accepted);
     pane.clipHi[0] = .2;
     const auto gap = view.Aim(right,{pane});
@@ -109,9 +109,11 @@ int main() {
         assert(!live.Due());
     }
     live.Sample(.35,head,look(-.5));
-    assert(live.Due());
-    live.Begin();
+    live.Sample(.36,head,look(-.51));
+    assert(live.Due() && live.Urgent());
+    live.Begin(.3605);
     assert(live.Choose(view,scene).at[0].x < -.4);
+    assert(live.GapStart() == .35 && live.stats.readAge[0] == 1);
     live.Reset("revoked");
     live.Presented();
     assert(live.stats.steered == 1 && live.stats.stale == 1);

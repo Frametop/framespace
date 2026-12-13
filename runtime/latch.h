@@ -12,16 +12,20 @@ struct Frame {
     int cap = 0;
     bool detail = false;
     double deadline = 0; // Monotonic seconds. Zero excludes handoffs and untimed pictures.
+    double submittedAt = 0, uncoveredAt = 0;
 };
 
 struct History {
     uint64_t accepted = 0, selected = 0, held = 0, behind = 0, unknown = 0;
     uint64_t detail = 0, reduced = 0, timeouts = 0, errors = 0;
     uint64_t hints = 0;
+    std::array<uint64_t,5> correction{};
+    uint64_t unseen = 0;
     Frame current{};
     uint64_t epoch = 0;
 
     void Hide() {
+        if (current.uncoveredAt > observed_) ++unseen;
         ++epoch;
         current = {};
         last_ = 0;
@@ -29,6 +33,7 @@ struct History {
     }
     void Submit(Frame f) {
         if (current.overlay != f.overlay) Hide();
+        if (current.uncoveredAt > observed_ && current.uncoveredAt != f.uncoveredAt) ++unseen;
         current = f;
         ++accepted;
         // If the compositor never showed a newer generation in between,
@@ -46,8 +51,9 @@ struct History {
         Hide();
         ++unknown;
     }
-    // Accept evidence only for a revision already pending before the
-    // wait, still current after the query, and past its intended deadline.
+    // A submit can land during WaitLatchSync. Require an unambiguous
+    // older selection, a stable query, and a full 2 ms of submission
+    // lead in that case. A late submission already adjusts pace locally.
     uint64_t Observe(uint64_t faceEpoch, uint64_t atSignal, uint64_t texture,
                      uint64_t beforeWait = 0, double signal = 0) {
         if (!texture || epoch != faceEpoch || accepted != atSignal) { ++unknown; return 0; }
@@ -57,7 +63,9 @@ struct History {
             if (slot.generation < accepted) {
                 ++behind;
                 const double age = signal-current.deadline;
-                if (beforeWait == accepted && current.detail && current.deadline > 0 &&
+                const bool pending = beforeWait == accepted ||
+                    (current.submittedAt > 0 && signal-current.submittedAt >= .002);
+                if (pending && current.submittedAt <= current.deadline && current.detail && current.deadline > 0 &&
                     age >= 0 && age <= .020 && current.revision > hinted_) {
                     ++hints;
                     hint = hinted_ = current.revision;
@@ -65,6 +73,12 @@ struct History {
             }
             if (last_ == slot.generation) { ++held; return hint; }
             ++selected;
+            const auto &f = slot.frame;
+            if (f.detail && f.uncoveredAt > observed_ && f.submittedAt >= f.uncoveredAt && signal >= f.submittedAt) {
+                const double s = signal - f.uncoveredAt;
+                ++correction[s <= .011 ? 0 : s <= .022 ? 1 : s <= .025 ? 2 : s <= .050 ? 3 : 4];
+                observed_ = f.uncoveredAt;
+            }
             detail += slot.frame.detail;
             reduced += slot.frame.detail && slot.frame.cap == 2048;
             last_ = slot.generation;
@@ -77,6 +91,7 @@ private:
     struct Slot { Frame frame; uint64_t generation; bool ambiguous; };
     std::array<Slot,6> slots_{};
     uint64_t last_ = 0, hinted_ = 0;
+    double observed_ = 0;
 };
 
 class Observer {

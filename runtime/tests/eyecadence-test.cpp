@@ -49,6 +49,20 @@ int main() {
             assert(c.tracking() == clear && reads == before + (clear ? 3 : 0));
         }
     }
+    for (bool allowed : {true,false}) {
+        Poll p(true);
+        Control c(true);
+        int reads=0;
+        auto tick = [&](int i,bool due,bool permission) {
+            p.Tick(c,true,i,head,Grant::Steam,[&]{return Eligibility{true,true,permission};},
+                   [&]{return Input(++reads);},[&]{return i/90.+(due?.003:0);},"inactive",due);
+        };
+        for (int i=1;i<=120;++i) tick(i,false,true);
+        assert(!reads);
+        tick(120,true,allowed);
+        tick(120,true,true);
+        assert(reads==int(allowed)); // Withdrawing between ticks blocks the deferred read.
+    }
     enum Gap { Handoff, Removed, Denied, Blocked, OptOut, Stall, LostPose };
     for (Gap gap : {Handoff,Removed,Denied,Blocked,OptOut,Stall,LostPose}) {
         Control c(true);

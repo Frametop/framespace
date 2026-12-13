@@ -74,7 +74,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         for (const auto &mat : draw.mats)
             if (mat.m.flags & FT_MAT_TEXT) ++labels;
     std::printf("bench: %d text materials, mip bias %.3f\n", labels, request.textBias());
-    if (split && std::max(px.w,px.h) > 2048) {
+    if (split && std::max(px.w,px.h) > quality::kDirectSide) {
         const auto point = focus::Target(head,draws);
         const focus::Crop tiles[] = {focus::Project(eyes[0].clip,px.w,px.h,point),focus::Project(eyes[1].clip,px.w,px.h,point)};
         const auto label = focus::TextRegion(draws,eyes[0].clip,eyes[1].clip,px.w,px.h,tiles);
@@ -94,7 +94,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     int overlap = 0, pairs = 0;
     unsigned detail = 0, baseOnly = 0, textPairs = 0;
     auto draw = [&](const meshgpu::Eye *views, const focus::Centres *point) {
-        if (split && std::max(views[0].w, views[0].h) > 2048)
+        if (split && std::max(views[0].w, views[0].h) > quality::kDirectSide)
             return pass.Draw(output.fbo, renderer, draws, views, light, point);
         glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
         renderer.Draw(draws, views, 2, light);

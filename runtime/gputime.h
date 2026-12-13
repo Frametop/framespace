@@ -57,6 +57,9 @@ public:
             const double ms = ns / 1e6;
             receive(slot.picture, ms);
             total_ += ms, ++count_;
+            // A transition draws two faces in one query. Charge its full
+            // cost to telemetry, but keep it out of single-face cadence.
+            if (slot.picture.overlap) continue;
             usual_ = usual_ > 0 ? usual_ + (ms - usual_) * 0.05 : ms;
         }
     }

@@ -2,6 +2,20 @@
 #include <cassert>
 
 int main() {
+    latch::History live;
+    live.Submit({4,10,1,2560,true,1.,.999});
+    live.Submit({4,11,2,2560,true,1.011,1.010,1.003});
+    assert(!live.Observe(live.epoch,2,10,1,1.0115)); // Too close to the signal.
+    assert(live.Observe(live.epoch,2,10,1,1.013)==2);
+    assert(!live.Observe(live.epoch,2,10,1,1.014)); // Already handled.
+    live.Submit({4,12,3,2560,true,1.022,1.023,1.003});
+    assert(!live.Observe(live.epoch,3,10,2,1.026)); // Missed locally.
+    live.Observe(live.epoch,3,12,2,1.026);
+    live.Observe(live.epoch,3,12,3,1.037);
+    assert(live.correction[2]==1 && live.unseen==0);
+    live.Submit({4,13,4,2560,true,1.044,1.043,1.038});
+    live.Hide();
+    assert(live.unseen==1);
     latch::History observer;
     observer.Submit({1,11,1,2560,true,1});
     assert(!observer.Observe(observer.epoch,1,11,1,1.001));

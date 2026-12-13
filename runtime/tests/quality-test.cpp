@@ -9,6 +9,10 @@ int main() {
     live.LiveDefault(true);
     assert(live.mode == Mode::Gaze && live.cap() == 2560);
     assert(Session(live,true).mode == Mode::Focus);
+    Session native(live,true);
+    assert(!native.Split(2175) && !native.Split(2304) && native.Split(2305));
+    for (int i=0; i<6; ++i) native.Timed(native.Begin(false,true), 5.);
+    assert(native.retrying() && native.Split(2048));
     live.side = 2048;
     assert(Session(live,true).mode == Mode::Fitted);
     auto plain = req;

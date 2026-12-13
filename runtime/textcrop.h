@@ -7,7 +7,7 @@
 
 namespace focus {
 constexpr int kTextWidth = 512, kTextHeight = 288, kTextFade = 16;
-static_assert(2*kTile + 2*kTextWidth <= 2*kBase && kTextHeight <= kTile);
+static_assert(2*kTileWidth + 2*kTextWidth <= 2*kBase && kTextHeight <= kTileHeight);
 
 struct TextCrop {
     Crop eye[2]{};

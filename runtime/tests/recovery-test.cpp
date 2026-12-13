@@ -41,6 +41,14 @@ int main() {
         assert(s.wake() == 3.25);
         assert(s.Stand(h, one, cap, s.wake()) && s.times() == 4);
     }
+    standing::Standing closed(true), temporary(true);
+    for (auto s : {&closed,&temporary}) {
+        assert(s->Stand(h, both, 2560, 0, {}, 2));
+        assert(s->Stand(h, one, 2560, 1, {}, s == &closed ? 1 : 2));
+    }
+    assert(closed.wake() == 1.09 && temporary.wake() == 1.25);
+    assert(closed.Stand(h, one, 2560, 1.10, {}, 1) && closed.recoveries() == 1);
+    assert(temporary.Stand(h, both, 2560, 1.12, {}, 2) && temporary.times() == 1);
     standing::Standing control;
     assert(control.Stand(h, both, 2048, 0) && control.Stand(h, one, 2048, 1));
     assert(!std::isfinite(control.wake()) && control.times() == 1);

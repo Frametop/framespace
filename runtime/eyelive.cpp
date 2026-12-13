@@ -67,7 +67,7 @@ void Live::Event(const vr::VREvent_t &ev) {
     }
 }
 
-void Live::Tick(const char *pause, const vr::TrackedDevicePose_t &hmd, uint64_t frame, const world::World &world) {
+void Live::Tick(const char *pause, const vr::TrackedDevicePose_t &hmd, uint64_t frame, const world::World &world, bool sampleNow) {
     if (!hmd.bDeviceIsConnected || !hmd.bPoseIsValid || hmd.eTrackingResult != vr::TrackingResult_Running_OK)
         return poll_.Interrupt(control,"inactive");
     if (version_ != world.version()) {
@@ -80,7 +80,7 @@ void Live::Tick(const char *pause, const vr::TrackedDevicePose_t &hmd, uint64_t 
     const auto &m = hmd.mDeviceToAbsoluteTracking.m;
     const auto head = Vec{-m[0][2],-m[1][2],-m[2][2]}.unit();
     const auto grant = !scenes_.empty() ? eyeconsent::Read() : eyeconsent::Grant::Off;
-    poll_.Tick(control,!pause,frame,head,grant,State,[] { return Read(*vr::VRSystem()); },Now,pause);
+    poll_.Tick(control,!pause,frame,head,grant,State,[] { return Read(*vr::VRSystem()); },Now,pause,sampleNow);
 }
 
 } // namespace gaze

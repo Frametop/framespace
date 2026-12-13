@@ -15,7 +15,7 @@ public:
 
     // One wake per settled view, including when the app and head stop moving.
     // A failed check stays asleep until the view or visible bounds change.
-    bool Due(const Plan &p, sheetplan::Pixels px, const Head &head, const Rect &rect, double now) {
+    bool Due(const Plan &p, sheetplan::Pixels px, const Head &head, const Rect &rect, double now, bool closed = false) {
         const sheetplan::Look look(head);
         const double away = (look.between - p.centre).dot(p.out);
         if (px.w * px.h <= kRoomyPx || !rect.some() || kRecoveryGain * px.w * away > head.sharp * p.width) {
@@ -25,8 +25,13 @@ public:
         if (!watching_ || (look.between - eye_).norm() > .055 || look.ahead.dot(ahead_) < .99 ||
             std::max({std::abs(rect.x0 - rect_.x0), std::abs(rect.x1 - rect_.x1),
                       std::abs(rect.y0 - rect_.y0), std::abs(rect.y1 - rect_.y1)}) > .15 * away) {
+            // A closed scene is stronger evidence than a panel leaving
+            // the field of view. Accelerate only a stationary contraction.
+            const bool stable = closed && watching_ && (look.between-eye_).norm() < .025 &&
+                look.ahead.dot(ahead_) > .999 && (rect.x1-rect.x0)*(rect.y1-rect.y0) <
+                    .5*(rect_.x1-rect_.x0)*(rect_.y1-rect_.y0);
             eye_ = look.between, ahead_ = look.ahead, rect_ = rect, watching_ = true;
-            due_ = std::max(now + .25, next_);
+            due_ = std::max(now + (stable ? .090 : .25), next_);
         }
         if (now < due_) return false;
         due_ = kNever;

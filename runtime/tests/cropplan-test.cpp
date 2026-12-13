@@ -22,7 +22,7 @@ int main() {
         for (int i : {0,5,700,w-7,w-1}) for (int j : {0,793,h-1}) {
             auto at = g.centre + g.right*((double(i+.5)/w-.5)*g.width) - g.up*((double(j+.5)/h-.5)*g.height);
             const auto tile = Project(full,w,h,at);
-            assert(tile.any() && tile.w <= kTile && tile.h <= kTile && tile.x+tile.w <= w && tile.y+tile.h <= h);
+            assert(tile.any() && tile.w <= kTileWidth && tile.h <= kTileHeight && tile.x+tile.w <= w && tile.y+tile.h <= h);
             assert(tile.x <= i && i < tile.x+tile.w && tile.y <= j && j < tile.y+tile.h);
             const auto m = Remap(full,w,h,tile);
             for (int a : {0,1,2,3}) assert(m.m[a*4+2] == full.m[a*4+2] && m.m[a*4+3] == full.m[a*4+3]);
@@ -64,6 +64,7 @@ int main() {
     // One compact secondary crop for both eyes. The forward tile already
     // protects the central label. A missing projection cannot select a pair.
     const Crop tiles[] = {Project(clip,w,h,centre), Project(clip,w,h,centre)};
+    assert(tiles[0].w == 768 && tiles[0].h == 644);
     auto label = panel(1);
     label.lo[0] = -.06f, label.hi[0] = .06f;
     label.lo[1] = -.03f, label.hi[1] = .03f;

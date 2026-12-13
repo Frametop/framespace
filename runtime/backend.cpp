@@ -175,7 +175,7 @@ public:
     bool Draw(const Picture &p, const meshgpu::Renderer &r, const vroutput::Maker &maker) override {
         if (!sheet_.changing()) {
             trial_.pending = false;
-            if (!standing_.Stand(p.head, p.draws, trial_.cap, p.seconds, screens_)) return Hide(), false;
+            if (!standing_.Stand(p.head, p.draws, trial_.cap, p.seconds, screens_, p.scenes)) return Hide(), false;
             trial_.wake = standing_.wake();
             trial_.arm = standing_.arm(), trial_.recovered = standing_.recoveries();
         }
@@ -196,7 +196,7 @@ public:
         }
         const int side = std::max(to.w,to.h);
         trial_.Begin(still || sheet_.changing(), side > 2048 || trial_.Split(side));
-        if (eyes_) eyes_->Begin();
+        if (eyes_) eyes_->Begin(p.seconds);
         incoming_ = still ? 1-sheet_.face() : sheet_.face();
         const bool detail = trial_.Detail(still != nullptr);
         passes_[incoming_] = One(to, next, p, r, detail, true);
@@ -221,7 +221,9 @@ public:
             (previous != sheet_.face() || result == vroutput::Result::Passed)) {
             observer_->Submit({sheet_.handle(sheet_.face()),sheet_.texture(),trial_.last.id,
                                trial_.cap,std::string_view(trial_.pass) == "detail",
-                               trial_.last.overlap ? 0 : trial_.deadline});
+                               trial_.last.overlap ? 0 : trial_.deadline, 0,
+                               eyes_ && trial_.incomingVisible && std::string_view(trial_.pass) == "detail"
+                                   ? eyes_->GapStart() : 0});
         }
         if (sheet_.retry() > lastRetry_) {
             lastRetry_ = sheet_.retry();
@@ -248,7 +250,7 @@ private:
         sheet_.Next(at);
         p.gpu.Begin(trial_.last);   // the second view continues the same query
         const int side = std::max(at.w,at.h);
-        if (focus_ && (side > 2048 || trial_.Split(side))) {
+        if (focus_ && (side > quality::kDirectSide || trial_.Split(side))) {
             auto forward = detail ? focus::Target(p.head, p.draws) : Vec{};
             if (detail && eyes[0].sees && eyes[1].sees) {
                 const auto original = forward;
@@ -263,6 +265,7 @@ private:
             }
             if (focus_->Draw(sheet_.composite(), r, p.draws, eyes, light, detail ? &point : nullptr)) {
                 const bool fine = focus_->pairs > trial_.pairs;
+                trial_.textPairs = focus_->textPairs;
                 trial_.pairs = focus_->pairs, trial_.baseOnly = focus_->baseOnly;
                 if (trial_.last.overlap) ++(fine ? trial_.overlapDetail : trial_.overlapBase);
                 return fine ? "detail" : "base";

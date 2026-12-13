@@ -64,7 +64,8 @@ struct View {
                 if (!(z > 0)) return false;
                 auto fits = [&](int i, int n, int start, int size) {
                     const double x = (row(i)/z+1)*n*.5;
-                    const int pad = focus::kFeather + focus::kGuard + slack + (mid && !centerOnly ? 128 : 0);
+                    const int pad = focus::kFeather + focus::kGuard + slack + (mid && !centerOnly ?
+                        128 + (i == 0 ? (focus::kTileWidth-focus::kTileHeight)/2 : 0) : 0);
                     return std::isfinite(x) && (!mid || (x >= 0 && x <= n)) &&
                            (!start || x >= start+pad) && (start+size == n || x <= start+size-pad);
                 };

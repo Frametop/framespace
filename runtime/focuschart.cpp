@@ -37,7 +37,10 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
     // One-pixel bars occlude a translucent red panel. At the far right
     // the panel reaches the stereo seam. Its opposite edge is clear.
     rect(-700,-350,2100,700,true);
-    for (int x = -40; x < 40; x += 2) rect(x,9,1,40,false);
+    // Both extra strips lie beyond the original 512-pixel core. The
+    // complete eye pair must resolve these bars without any base blend.
+    for (int start : {-300,-40,280})
+        for (int x = start; x < start + (start == -40 ? 80 : 20); x += 2) rect(x,9,1,40,false);
     meshgpu::Eye eyes[2]{};
     for (int e : {0,1}) {
         eyes[e].x = e*w, eyes[e].w = w, eyes[e].h = h;
@@ -57,7 +60,7 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
             const int mid = e*w+w/2+(e ? 37 : -37);
             for (int x = -500; x < 500; ++x) {
                 const auto *p = &line[4*(mid+x)];
-                if (x >= -40 && x < 40 && x%2 == 0) {
+                if (((x >= -40 && x < 40) || (x >= -300 && x < -280) || (x >= 280 && x < 300)) && x%2 == 0) {
                     if (p[0] > 2 || p[1] < 253 || p[3] < 253) return false;
                 } else if (std::abs(p[0]-128) > 2 || p[1] > 2 || std::abs(p[3]-128) > 2) return false;
             }

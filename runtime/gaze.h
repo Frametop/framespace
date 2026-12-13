@@ -21,6 +21,7 @@ public:
     void Reset(const char *why) {
         if (steeredNow_) ++revision_;
         if (good_) stats.Lost(why);
+        outside_ = false, gapAt_ = 0;
         gaps_ = {}; next_ = 0;
         good_ = 0;
         active_ = steeredNow_ = frozen_ = false;
@@ -50,6 +51,7 @@ public:
         // Stop steering immediately. A still picture may stay up through
         // a blink. Any subsequent draw uses forward until reacquired.
         stats.Lost("expired");
+        outside_ = false, gapAt_ = 0;
         active_ = false;
         good_ = 0;
         reason_ = "expired";
@@ -76,6 +78,7 @@ public:
             return;
         }
         ++stats.valid;
+        readAt_ = now;
         // The provider has no sample timestamp. Repeated directions
         // cannot demonstrate a fresh camera frame or reacquire tracking.
         if (pair_.Near(pair,.00001)) {
@@ -101,6 +104,12 @@ public:
         ++stats.measured;
         if (view_.Covers(pair,view_.forward)) ++stats.covered;
         if (!steer_) return;
+        // Retain the first uncovered reading through later camera updates.
+        // A small correction within the core gets no priority over the GPU budget.
+        const bool outside = !view_.Covers(pair,point_,0,true);
+        if (outside && !outside_) gapAt_ = now, ++stats.gaps;
+        if (!outside && outside_) gapAt_ = 0;
+        outside_ = outside;
         // Reconsider an uncovered point only on real motion. A fixation
         // in empty space or on an unserviceable slant cannot cause a loop.
         if (!view_.Covers(pair,point_,narrow_ ? 0 : 8,false,narrow_ ? 3 : 7) && !examined_.Near(pair,1)) ++revision_;
@@ -108,7 +117,12 @@ public:
 
     bool tracking() const { return active_; }
     bool Due() const { return revision_ != published_; }
-    void Begin() {
+    bool Urgent() const { return active_ && outside_ && Due(); }
+    double GapStart() const {
+        return active_ && planned_.center && revision_ == submitted_ ? gapAt_ : 0;
+    }
+    void Begin(double now = 0) {
+        if (active_ && now >= readAt_) stats.ReadAge(now-readAt_);
         submitted_ = revision_;
         planned_ = {};
         examined_ = {};
@@ -118,6 +132,7 @@ public:
         published_ = submitted_;
         if (!detail || !planned_.valid) return;
         if (!active_ || revision_ != submitted_) { ++stats.stale; return; }
+        if (planned_.center) outside_ = false;
         ++stats.submitted;
         stats.steered += planned_.steered;
         stats.onTarget += planned_.center;
@@ -170,6 +185,8 @@ private:
     double floor_ = 4./90;
     const bool steer_;
     bool active_ = false, narrow_ = false, frozen_ = false, steeredNow_ = false;
+    bool outside_ = false;
+    double gapAt_ = 0, readAt_ = 0;
     int good_ = 0;
     double last_ = 0, anchorAt_ = 0, interval_ = 0;
     Pair pair_{}, anchor_{}, examined_{};

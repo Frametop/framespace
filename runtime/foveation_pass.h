@@ -15,7 +15,7 @@ public:
     bool Draw(GLuint destination, const meshgpu::Renderer &renderer, const std::vector<world::Draw> &draws,
               const meshgpu::Eye eyes[2], const float light[3], const Centres *target);
     unsigned pairs = 0, baseOnly = 0, textPairs = 0;
-    static constexpr int width = 2 * kBase, height = kBase + kTile;
+    static constexpr int width = 2 * kBase, height = kBase + kTileHeight;
     static constexpr uint64_t bytes = uint64_t(width) * height * (4 + 2 * 4);
 private:
     rendertarget::Gl gl_;

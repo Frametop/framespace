@@ -248,19 +248,22 @@ int Run(const Ask &ask) {
             if (status) break;
             gpu.Tick(trial);
             display.Look(pace);
-            if (ask.latchStats) {
+            if (ask.latchStats && !show->drawing()) {
                 const auto hint = observer.TakeHint();
-                if (hint && hint == trial.last.id && !show->drawing() && !show->changing() &&
+                if (hint && hint == trial.last.id && !show->changing() &&
                     show->visible() && trial.mode == quality::Mode::Focus) pace.Behind(hint, double(MonoNs()) / 1e9);
             }
             const auto size = show->size();
-            const bool settled = valid && show->visible() && !show->changing() && !world.Scenes().empty();
+            const auto sceneCount = world.Scenes().size();
+            const bool settled = valid && show->visible() && !show->changing() && sceneCount;
             if (settled && !show->drawing()) trial.Retry(double(now) / 1e9);
             const bool split = trial.Split(std::max(size.w,size.h));
+            const double checkAt = double(MonoNs()) / 1e9;
             if (eyes) {
                 eyes->control.Refresh(display.hz());
                 const char *pause = !show->visible() ? "hidden" : !split ? "direct" : nullptr;
-                eyes->Tick(pause,hp,display.frame(),world);
+                eyes->Tick(pause,hp,display.frame(),world,
+                           !show->drawing() && pace.Due(checkAt,1));
             }
             notices.Tick(double(now) / 1e9,trial,settled,split,eyes && eyes->control.tracking(),show->face());
             if (valid && trace.on()) {
@@ -272,9 +275,14 @@ int Run(const Ask &ask) {
             const bool screensChanged = valid && !show->drawing() && !show->changing() && show->ScreensChanged(double(now) / 1e9);
             if (screensChanged) drawnVersion = ~0ull;
             const bool refit = !show->changing() && trial.Due(double(now) / 1e9);
-            const bool glance = eyes && show->visible() && !show->changing() && eyes->control.Due();
+            const bool glance = eyes && show->visible() && eyes->control.Due() &&
+                                (!eyes->control.tracking() || trial.Detail(show->changing()));
             const bool moved = refit || glance || world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
-            if (valid && !show->drawing() && moved && pace.Due(double(MonoNs()) / 1e9, gpu.usual() > 0 && gpu.usual() <= kCheapMs ? 1 : 2)) {
+            const bool regular = pace.Due(checkAt, gpu.usual() > 0 && gpu.usual() <= kCheapMs ? 1 : 2);
+            const bool priority = !regular && glance && pace.Priority(checkAt,gpu.usual(),eyes->control.Urgent());
+            if (glance && !show->drawing() && !regular && !priority && pace.Due(checkAt,1))
+                ++eyes->control.stats.deferred;
+            if (valid && !show->drawing() && moved && (regular || priority)) {
                 // for where the head will be when it's seen
                 beganAt = double(MonoNs()) / 1e9;
                 const double till = pace.Photons(beganAt);
@@ -286,7 +294,12 @@ int Run(const Ask &ask) {
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
-                if (show->Draw({head, list, double(now) / 1e9, gpu}, renderer, maker)) ++draws, trace.Drawn(beganAt, beganAt + till, head, show->stood(), show->changing(), show->plan());
+                if (show->Draw({head, list, beganAt, gpu, sceneCount}, renderer, maker)) {
+                    if (priority) pace.Prioritized(beganAt), ++eyes->control.stats.priority;
+                    if (glance && trial.last.overlap) ++eyes->control.stats.transition;
+                    ++draws;
+                    trace.Drawn(beganAt, beganAt + till, head, show->stood(), show->changing(), show->plan());
+                }
                 if (now - listedAt > 500'000'000) trace.Things(double(now) / 1e9, list), listedAt = now;
                 std::memcpy(drawnFor, pose, sizeof drawnFor);
                 drawnVersion = world.version(), drawnInput = in.version();
@@ -308,7 +321,7 @@ int Run(const Ask &ask) {
                 tracking.Late(HandsLate(hands));   // (the hands' look can be changed, and their tracker)
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
                 char text[400];
-                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands", listener.count(), world.Scenes().size(),
+                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands", listener.count(), sceneCount,
                               show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
                 line = text;
                 if (ask.backend == "sheet") line += "; " + trial.Status();
@@ -325,11 +338,13 @@ int Run(const Ask &ask) {
             }
             // with nothing to show there is nothing to keep up with; a picture goes up as soon as it's drawn
             const double rest = std::max(0.0, pace.Sleep(double(MonoNs()) / 1e9, kTickS));
-            auto until = world.Scenes().empty() && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
+            auto until = !sceneCount && !listener.count() ? tick + kIdle : std::chrono::steady_clock::now() + std::chrono::nanoseconds(int64_t(rest * 1e9));
             if (listener.uploading()) until = std::min(until, std::chrono::steady_clock::now() + std::chrono::milliseconds(1));
             const auto poll = quality::Large(trial.mode) ? kPoll / 2 : kPoll;
             while (!status && show->drawing() && std::chrono::steady_clock::now() + poll < until) std::this_thread::sleep_for(poll), put();
             if (!status) std::this_thread::sleep_until(until);
+            // Check the last fraction of the wait before doing app intake.
+            if (!status && show->drawing()) put();
         }
         if (ask.latchStats) std::printf("%s\n",observer.Status().c_str());
         observer.Stop();

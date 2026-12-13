@@ -28,7 +28,9 @@ public:
     // Where the sheet stands for this head and these things, at `seconds` (a clock's): as it
     // was, or afresh. False when there's nothing in sight to draw.
     bool Stand(const Head &h, const std::vector<world::Draw> &draws, int most, double seconds,
-               const std::vector<screenfit::Screen> &screens = {}) {
+               const std::vector<screenfit::Screen> &screens = {}, size_t scenes = 0) {
+        const bool closed = scenes > 0 && scenes < scenes_;
+        scenes_ = scenes;
         bool plane = false;   // what it stands in does still
         const double since = seconds - stoodAt_;
         const bool calm = fitted_ && grow_ > kGrow && seconds >= stoodAt_ + kCalm;
@@ -52,7 +54,7 @@ public:
                 return true;
             }
             if (plane && Within(need.rect, plan_) && !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
-                if (fitted_ && tighten_ && recovery_.Due(plan_, px_, h, need.rect, seconds)) {
+                if (fitted_ && tighten_ && recovery_.Due(plan_, px_, h, need.rect, seconds, closed)) {
                     Choice tighter;
                     if (Recover(tighter, plan_, px_, need, h, draws, screens, most)) {
                         recovery_.Taken(seconds);
@@ -136,6 +138,7 @@ private:
         return seconds >= roomySince_ + kRoomyFor;
     }
 
+    size_t scenes_ = 0;
     Recovery recovery_;
     Plan plan_;
     sheetplan::Pixels px_;

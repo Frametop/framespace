@@ -34,6 +34,7 @@ struct Picture {
     const std::vector<world::Draw> &draws;
     double seconds;   // now, by some clock
     gputime::Timer &gpu;
+    size_t scenes;
 };
 
 class Backend {

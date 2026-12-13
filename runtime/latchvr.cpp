@@ -91,6 +91,9 @@ void Observer::Hide() {
 void Observer::Submit(Frame f) {
     if (!worker_) return;
     std::lock_guard guard(worker_->lock);
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC,&ts);
+    f.submittedAt = ts.tv_sec + ts.tv_nsec * 1e-9;
     worker_->history.Submit(f);
     worker_->wake.notify_one();
 }
@@ -105,10 +108,13 @@ std::string Observer::Status() {
         h = worker_->history;
     }
     using std::to_string;
+    std::string timing = ", uncovered to selection ms <=11/22/25/50/over";
+    for (auto n : h.correction) timing += " " + to_string(n);
+    timing += ", unconfirmed " + to_string(h.unseen);
     return "latch selected/accepted " + to_string(h.selected)+"/"+to_string(h.accepted) +
         ", detail/reduced " + to_string(h.detail)+"/"+to_string(h.reduced) +
         ", repeated/behind " + to_string(h.held)+"/"+to_string(h.behind) +
         ", unknown/timeouts/errors " + to_string(h.unknown)+"/"+to_string(h.timeouts)+"/"+to_string(h.errors) +
-        ", pacing hints " + to_string(h.hints);
+        ", pacing hints " + to_string(h.hints) + timing;
 }
 } // namespace latch

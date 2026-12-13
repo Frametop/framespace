@@ -8,7 +8,10 @@
 namespace focus {
 
 constexpr int kCore = 512, kFeather = 64, kGuard = 2;
-constexpr int kTile = kCore + 2 * (kFeather + kGuard);
+constexpr int kTileHeight = kCore + 2 * (kFeather + kGuard);
+// Use the 124 spare columns per eye for horizontal eye movements.
+// The atlas height and both native text slots stay unchanged.
+constexpr int kTileWidth = kTileHeight + 124;
 constexpr int kBase = 1280;
 struct Centres {
     avatar::Vec at[2];
@@ -69,10 +72,10 @@ inline Crop Project(const viewmath::Mat4 &clip, int w, int h, const avatar::Vec 
     if (!(z > 0) || !std::isfinite(z) || w <= 0 || h <= 0) return {};
     const double x = (row(0)/z+1)*w*.5, y = (row(1)/z+1)*h*.5;
     if (!(x >= 0 && x <= w && y >= 0 && y <= h)) return {};
-    const int i = int(std::round(x/16))*16 - kTile/2;
-    const int j = int(std::round(y/16))*16 - kTile/2;
+    const int i = int(std::round(x/16))*16 - kTileWidth/2;
+    const int j = int(std::round(y/16))*16 - kTileHeight/2;
     const int left = std::max(0, i), bottom = std::max(0, j);
-    return {left, bottom, std::min(w,i+kTile)-left, std::min(h,j+kTile)-bottom};
+    return {left, bottom, std::min(w,i+kTileWidth)-left, std::min(h,j+kTileHeight)-bottom};
 }
 
 // Looking past the sheet must not remove detail from both eyes. Choose
