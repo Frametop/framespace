@@ -104,21 +104,27 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
         for (const Seen &o : seen_)
             if (o.id == p.id && o.found) was = &o;
         s.found = (Holding(p.id) || !Quiet(p, touches)) && pick::Aim(targets, scenes, p.origin, p.dir, was ? &was->hit : nullptr, s.hit);
+        // A physical grip joins a trigger only for opted-in immersive
+        // objects. It must never click a window or its chrome.
+        const auto held = holds_.find(p.id);
+        if (p.posed && p.grip && (held != holds_.end() ? held->second.posed :
+                s.found && s.hit.entity && world_.DragPoses(s.hit.app, s.hit.scene))) s.pressed = true;
         seen.push_back(s);
-        down[p.id] = p.pressed;
+        down[p.id] = s.pressed;
     }
     for (size_t i = 0; i < pointers.size(); ++i) {
         const Pointer &p = pointers[i];
         Seen &s = seen[i];
         const float len = Length(p.dir);
-        if (s.found && s.hit.part != chrome::Part::Glass && !InWindow(scenes, s.hit)) dots.push_back(DotAt(s.hit, p.pressed));
+        if (s.found && s.hit.part != chrome::Part::Glass && !InWindow(scenes, s.hit)) dots.push_back(DotAt(s.hit, s.pressed));
         auto held = holds_.find(p.id);
         if (held != holds_.end()) {
             Hold &h = held->second;
             float now[3];
             const float along = Along(h, p);
             for (int k = 0; k < 3; ++k) now[k] = p.origin[k] + (len > 1e-9f ? p.dir[k] / len : 0) * along + h.off[k];
-            if (p.pressed) {
+            if (h.posed && p.posed) h.device = p.device;
+            if (s.pressed) {
                 teller_.Follow(h, now, p.origin);
                 if (h.kind == Kind::Move) scenes = world_.Scenes();   // it moved
             } else {
@@ -126,8 +132,8 @@ void Input::Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> 
                 teller_.Release(h, s.found && s.hit.part == chrome::Part::Close && s.hit.app == h.app && s.hit.scene == h.scene);
                 holds_.erase(held);
             }
-        } else if (p.pressed && !down_[p.id]) {
-            Hold &h = holds_[p.id] = s.found ? teller_.Press(s.hit, p.source, std::max(kDragStart, kDragTurn * s.hit.t)) : Hold();
+        } else if (s.pressed && !down_[p.id]) {
+            Hold &h = holds_[p.id] = s.found ? teller_.Press(s.hit, p.source, std::max(kDragStart, kDragTurn * s.hit.t), p.posed ? &p.device : nullptr) : Hold();
             h.from = FromEye(p.origin);
             h.what = Line(p.id, s.found, s.hit);
         }

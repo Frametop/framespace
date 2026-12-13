@@ -61,6 +61,7 @@ enum ft_type {
     FT_SCENE_SIZE = 16,
     FT_TRACK = 17,
     FT_WATCH_ACTIVITY = 18,  /* no body, only with FT_CAP_ACTIVITY */
+    FT_DRAG_POSES = 19,      /* no body, opt into controller poses on immersive drags */
     /* server -> app */
     FT_EV_WELCOME = 101,
     FT_EV_PLACED = 102,
@@ -231,6 +232,7 @@ struct ft_track {
 /* Version 1 readers ignore the header padding. A capability never changes the body size. */
 #define FT_CAP_TEXT 1u
 #define FT_CAP_ACTIVITY 2u
+#define FT_CAP_DRAG_POSES 4u
 
 /* Sent once on subscription and on transitions. No identity or scene details. */
 struct ft_ev_activity {
@@ -271,6 +273,10 @@ struct ft_ev_event {
     float local[3];
     float point[3];
     float translation[3];
+    /* Optional trailing scene-space controller matrix. Omitted for old
+     * clients, ordinary points, bare hands, taps and non-immersive scenes.
+     * A zero matrix in the decoded event means there is no device pose. */
+    float device[12];
 };
 
 #define FT_HAND_JOINTS 21

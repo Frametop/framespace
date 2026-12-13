@@ -29,7 +29,8 @@ struct Hold {
     float from = 0;               // how far the ray's start was from the viewer (0: unknown, or it is the viewer)
     float slack = 0;              // how far the point may move and still be a tap, metres
     float scale = 1;              // the scene's size, kept while it's moved
-    bool dragging = false;
+    bool dragging = false, posed = false;
+    math34::M firstDevice, device;
     std::string what;             // what it was pressed on, as Input::Describe says it
 };
 
@@ -39,7 +40,7 @@ public:
     explicit Teller(world::World &w) : world_(w) {}
 
     // The press on `hit`, held, and its app told (Kind::Nothing on something that takes none).
-    Hold Press(const pick::Hit &hit, uint32_t source, float slack);
+    Hold Press(const pick::Hit &hit, uint32_t source, float slack, const math34::M *device = nullptr);
     // It's at `now` (in the room): a drag, past the slack; a scene carried there, turned about +y
     // to face `toward`.
     void Follow(Hold &h, const float now[3], const float toward[3]);

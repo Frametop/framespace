@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 namespace world {
@@ -129,8 +130,18 @@ void Draw::InScene(const M &pose) {
     for (int k = 0; k < 3; ++k) facing[k] = len > 1e-9f ? z[k] / len : 0;
 }
 
+bool World::DragPoses(uint64_t app, uint32_t scene) {
+    auto *a = Find(app);
+    if (!a || !a->dragPoses_) return false;
+    auto it = a->scenes_.find(scene);
+    return it != a->scenes_.end() && it->second.kind == FT_IMMERSIVE;
+}
+
 void World::Event(uint64_t app, const ft_ev_event &ev) {
-    if (App *a = Find(app)) a->Send(FT_EV_EVENT, &ev, sizeof ev);
+    if (App *a = Find(app)) {
+        const bool pose = ev.source == FT_SRC_CONTROLLER && ev.kind != FT_TAP && DragPoses(app, ev.scene);
+        a->Send(FT_EV_EVENT, &ev, pose ? sizeof ev : offsetof(ft_ev_event, device));
+    }
 }
 
 std::vector<World::Watcher> World::Watchers() const {

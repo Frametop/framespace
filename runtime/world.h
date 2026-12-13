@@ -210,7 +210,7 @@ private:
     World &world_;
     uint64_t id_;
     std::string name_;
-    bool greeted_ = false, watchesActivity_ = false;
+    bool greeted_ = false, watchesActivity_ = false, dragPoses_ = false;
     void Activity(bool active);
     uint32_t tracks_ = 0;
     size_t bytes_ = 0;
@@ -266,6 +266,7 @@ public:
     std::vector<Target> Targets() const;
     std::vector<Placed> Scenes() const;
     // Sends a tap or drag to an app.
+    bool DragPoses(uint64_t app, uint32_t scene);
     void Event(uint64_t app, const ft_ev_event &ev);
 
     // An app that's told where the viewer is, and the immersive scene it's told in.

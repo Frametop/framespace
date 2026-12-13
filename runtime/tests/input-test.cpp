@@ -53,7 +53,7 @@ struct Rig {
     fts_conn *c = nullptr;
     std::string why;
 
-    Rig() {
+    Rig(uint32_t kind = FT_VOLUME, bool poses = false) {
         int sv[2];
         socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
         fd = sv[1];
@@ -69,7 +69,8 @@ struct Rig {
         welcome.join();
         if (!c) std::printf("FAIL no connection: %s\n", err), std::exit(1);
         const float size[3] = {0.6f, 0.4f, 0.6f};
-        fts_scene(c, 1, FT_VOLUME, size, "Box");
+        if (poses) fts_drag_poses(c);
+        fts_scene(c, 1, kind, size, "Box");
         fts_shape box;
         fts_shape_box(&box, 0.2f, 0.2f, 0.2f);
         fts_send_shape(c, 7, &box);
@@ -139,6 +140,41 @@ static world::Target Box(float z, uint32_t entity) {
     for (int k = 0; k < 3; ++k) t.centre[k] = 0, t.half[k] = 0.1f;
     t.app = 1, t.scene = 1, t.entity = entity, t.input = true;
     return t;
+}
+
+// The controller can roll without moving its laser. A grip must leave
+// legacy clients and ordinary volume interactions alone.
+static void TestGrip() {
+    for (int mode = 0; mode < 3; ++mode) {
+        Rig r(mode == 0 ? FT_VOLUME : FT_IMMERSIVE, mode != 1);
+        const auto scene = r.w.Scenes().front().pose;
+        input::Pointer p;
+        p.id = 7;
+        p.grip = p.posed = true;
+        const float from[3] = {0, 0, .5f}, dir[3] = {0, 0, -1};
+        math34::Apply(scene, from, p.origin);
+        math34::ApplyDir(scene, dir, p.dir);
+        auto local = math34::YawAt(0, 1, 0, 0, .5f);
+        p.device = math34::Mul(scene, local);
+        r.in.Tick({p}, {}, kTick);
+        CHECK(r.Events().empty());
+        CHECK(r.presses == (mode == 2));
+        local.m[0] = local.m[5] = 0;
+        local.m[1] = -1;
+        local.m[4] = 1;
+        p.device = math34::Mul(scene, local);
+        r.in.Tick({p}, {}, kTick);
+        auto events = r.Events();
+        if (mode != 2) { CHECK(events.empty()); continue; }
+        CHECK(events.size() == 2);
+        if (events.size() != 2) continue;
+        CHECK(events[0].kind == FT_DRAG_BEGIN && Near(events[0].device[0], 1));
+        CHECK(events[1].kind == FT_DRAG_CHANGE && Near(events[1].device[4], 1));
+        CHECK(Near(events[1].device[11], .5f) && Near(events[1].translation[0], 0));
+        p.grip = false;
+        r.in.Tick({p}, {}, kTick);
+        CHECK(r.Events().size() == 1 && r.releases == 1);
+    }
 }
 
 static void TestCast() {
@@ -554,6 +590,7 @@ static void TestPanes() {
 }
 
 int main() {
+    TestGrip();
     TestCast();
     TestShapes();
     TestAim();

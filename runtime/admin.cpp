@@ -90,6 +90,15 @@ std::string Admin::Do(const std::string &line, const Looking &l, const std::stri
             p.id = 1000000 + c.id, p.source = FT_SRC_CONTROLLER, p.pressed = c.down;   // apart from the live space's own rays
             const double o[3] = {c.at.x, c.at.y, c.at.z}, d[3] = {c.dir.x, c.dir.y, c.dir.z};
             for (int k = 0; k < 3; ++k) p.origin[k] = float(o[k]), p.dir[k] = float(d[k]);
+            // A simulated controller points down its local -Z. The point
+            // command specifies no roll, so keep its right axis level.
+            const avatar::Vec back = avatar::Vec{-d[0],-d[1],-d[2]}.unit();
+            const avatar::Vec right = std::abs(back.y) > .99999 ? avatar::Vec{1,0,0} : avatar::Vec{0,1,0}.cross(back).unit();
+            const avatar::Vec up = back.cross(right);
+            p.posed = true;
+            p.device = {{float(right.x),float(up.x),float(back.x),p.origin[0],
+                         float(right.y),float(up.y),float(back.y),p.origin[1],
+                         float(right.z),float(up.z),float(back.z),p.origin[2]}};
             return "ok";
         }
         case spacecmd::Command::kTouch: {

@@ -78,8 +78,8 @@ struct Rig {
             ft_head head;
             std::memcpy(&head, packet.data(), sizeof head);
             if (head.type != FT_EV_EVENT) continue;
-            ft_ev_event e;
-            std::memcpy(&e, packet.data() + sizeof head, sizeof e);
+            ft_ev_event e{};
+            std::memcpy(&e, packet.data() + sizeof head, offsetof(ft_ev_event, device));
             const char *names[] = {"?", "tap", "begin", "change", "end", "press", "release"};
             const char *name = e.kind == FT_TAP ? names[1] : e.kind == FT_DRAG_BEGIN ? names[2] : e.kind == FT_DRAG_CHANGE ? names[3]
                              : e.kind == FT_DRAG_END ? names[4] : e.kind == FT_PRESS ? names[5] : e.kind == FT_RELEASE ? names[6] : names[0];

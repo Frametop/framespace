@@ -3,6 +3,7 @@
 #include "include/ftspace.h"
 
 #include <errno.h>
+#include <stddef.h>
 #include <fcntl.h>
 #include <fts.h>   /* not used: a function here named like one of glibc's fts(3) won't compile */
 #include <poll.h>
@@ -63,6 +64,7 @@ static int read_msg(fts_conn *c, struct fts_message *out, int timeout_ms) {
     if ((size_t)n < sizeof h) return -1;
     memcpy(&h, buf, sizeof h);
     if (h.size != (size_t)n - sizeof h || h.size > sizeof out->u) return -1;
+    if (h.type == FT_EV_EVENT && h.size != offsetof(struct ft_ev_event, device) && h.size != sizeof(struct ft_ev_event)) return -1;
     if (h.type == FT_EV_ACTIVITY && h.size != sizeof(struct ft_ev_activity)) return -1;
     if (h.type == FT_EV_WELCOME && h.size != sizeof(struct ft_ev_welcome)) return -1;
     if (h.type == FT_EV_WELCOME) c->capabilities = h.pad;
@@ -270,6 +272,10 @@ int fts_enabled(fts_conn *c, uint32_t id, int on) {
 int fts_opacity(fts_conn *c, uint32_t id, float opacity) {
     struct ft_opacity o = {id, opacity};
     return send_msg(c, FT_OPACITY, &o, sizeof o, -1);
+}
+
+int fts_drag_poses(fts_conn *c) {
+    return c->capabilities & FT_CAP_DRAG_POSES ? send_msg(c, FT_DRAG_POSES, NULL, 0, -1) : 0;
 }
 
 int fts_watch_activity(fts_conn *c) {

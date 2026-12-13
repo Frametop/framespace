@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace laser {
 
@@ -13,10 +14,10 @@ namespace {
 constexpr int64_t kGoneNs = 2'000'000'000;   // a device whose laser hasn't moved on a pane this long has left it, if SteamVR never said so...
 constexpr int64_t kHeldNs = 30'000'000'000;  // ...and one pressing, should its release never come
 
-bool IsMouse(uint32_t dev) {
-    char type[64] = "";
-    vr::VRSystem()->GetStringTrackedDeviceProperty(dev, vr::Prop_ControllerType_String, type, sizeof type);
-    return ftdev::IsPointer(type);
+bool Gripping(uint32_t device) {
+    vr::VRControllerState_t state{};
+    return vr::VRSystem()->GetControllerState(device, &state, sizeof state) &&
+           (state.ulButtonPressed & vr::ButtonMaskFromId(vr::k_EButton_Grip));
 }
 
 }  // namespace
@@ -32,7 +33,7 @@ void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevice
             if (ev.eventType == vr::VREvent_FocusLeave) {
                 // off this pane: a device pressing keeps its ray till it lets go
                 for (auto it = devices_.begin(); it != devices_.end();)
-                    it = it->second.on == pane.overlay && !it->second.pressed ? devices_.erase(it) : std::next(it);
+                    it = it->second.on == pane.overlay && !it->second.pressed && !it->second.grip ? devices_.erase(it) : std::next(it);
                 continue;
             }
             const uint32_t dev = ev.trackedDeviceIndex;
@@ -40,10 +41,19 @@ void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevice
                        up = ev.eventType == vr::VREvent_MouseButtonUp;
             if ((!move && !down && !up) || dev >= vr::k_unMaxTrackedDeviceCount || !poses[dev].bPoseIsValid) continue;
             auto found = devices_.find(dev);
-            if (found == devices_.end()) found = devices_.emplace(dev, Device()).first, found->second.mouse = IsMouse(dev);
+            if (found == devices_.end()) {
+                found = devices_.emplace(dev, Device()).first;
+                char type[128]{}, model[128]{};
+                auto *system = vr::VRSystem();
+                system->GetStringTrackedDeviceProperty(dev, vr::Prop_ControllerType_String, type, sizeof type);
+                system->GetStringTrackedDeviceProperty(dev, vr::Prop_ModelNumber_String, model, sizeof model);
+                found->second.mouse = ftdev::IsPointer(type);
+                found->second.controller = system->GetTrackedDeviceClass(dev) == vr::TrackedDeviceClass_Controller &&
+                    *type && *model && ftdev::IsHeld(type, model);
+            }
             Device &s = found->second;
             s.lastNs = nowNs;
-            if (!s.pressed) {
+            if (!s.pressed && !s.grip) {
                 // While it's pressed the ray stays as it was in the device: the laser is fixed to it,
                 // and the pane under it may be moving with the scene it's carrying.
                 const auto &m = poses[dev].mDeviceToAbsoluteTracking.m;
@@ -61,15 +71,19 @@ void Laser::Tick(const std::vector<panes::Shown> &panes, const vr::TrackedDevice
     }
     pointers_.clear();
     for (auto it = devices_.begin(); it != devices_.end();) {
-        const Device &s = it->second;
+        Device &s = it->second;
+        s.grip = s.controller && Gripping(it->first);
         const vr::TrackedDevicePose_t &p = poses[it->first];
         const bool there = std::any_of(panes.begin(), panes.end(), [&](const panes::Shown &o) { return o.overlay == s.on; });
-        if (!there || !p.bPoseIsValid || nowNs - s.lastNs > (s.pressed ? kHeldNs : kGoneNs)) {
+        if (!there || !p.bPoseIsValid || nowNs - s.lastNs > ((s.pressed || s.grip) ? kHeldNs : kGoneNs)) {
             it = devices_.erase(it);
             continue;
         }
         const auto &m = p.mDeviceToAbsoluteTracking.m;
         input::Pointer ptr;
+        ptr.posed = s.controller;
+        ptr.grip = s.grip;
+        if (ptr.posed) std::memcpy(ptr.device.m, m, sizeof ptr.device.m);
         ptr.id = it->first, ptr.source = FT_SRC_CONTROLLER, ptr.pressed = s.pressed;
         for (int k = 0; k < 3; ++k) {
             ptr.origin[k] = m[k][3];

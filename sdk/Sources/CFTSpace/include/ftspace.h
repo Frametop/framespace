@@ -47,6 +47,7 @@ int fts_model(fts_conn *c, uint32_t id, uint32_t mesh, uint32_t count, const uin
 int fts_input(fts_conn *c, uint32_t id, uint32_t flags, const float centre[3], const float half[3]);
 int fts_enabled(fts_conn *c, uint32_t id, int on);
 int fts_opacity(fts_conn *c, uint32_t id, float opacity);
+int fts_drag_poses(fts_conn *c); /* no-op with an older server */
 int fts_watch_activity(fts_conn *c);  /* no-op with an older server */
 int fts_track(fts_conn *c, uint32_t flags);
 int fts_commit(fts_conn *c);

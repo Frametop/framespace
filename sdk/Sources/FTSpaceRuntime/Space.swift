@@ -71,7 +71,7 @@ import Glibc
 
     private func start(_ c: OpaquePointer) {
         conn = c
-        guard fts_watch_activity(c) == 0 else { return hungUp() }
+        guard fts_watch_activity(c) == 0, fts_drag_poses(c) == 0 else { return hungUp() }
         let s = DispatchSource.makeReadSource(fileDescriptor: fts_fd(c), queue: .main)
         s.setEventHandler { MainActor.assumeIsolated { Space.shared.pump() } }
         s.resume()

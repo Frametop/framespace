@@ -8,6 +8,16 @@ import simd
 /// window's usual distance.
 package let pointsPerMeter: Double = 1000
 
+/// The position and orientation of a spatial input device.
+public struct Pose3D: Hashable, Sendable {
+    public var position: Point3D
+    public var rotation: Rotation3D
+    public init(position: Point3D, rotation: Rotation3D) {
+        self.position = position
+        self.rotation = rotation
+    }
+}
+
 public struct Point3D: Hashable, Sendable, CustomStringConvertible {
     public var x: Double, y: Double, z: Double
     public static let zero = Point3D()

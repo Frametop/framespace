@@ -16,6 +16,8 @@ public struct _GestureEvent {
     package var startLocation3D: Point3D
     package var time = Date()
     package var source = Source.ray
+    package var device: Pose3D?
+    package var startDevice: Pose3D?
     /// How fast a drag is going: points a second.
     package var velocity3D = Vector3D.zero
     package init(kind: Kind, entity: AnyObject?, location3D: Point3D, startLocation3D: Point3D) {
@@ -178,6 +180,8 @@ public struct DragGesture: Gesture {
         public var startLocation: CGPoint
         public var location3D: Point3D
         public var startLocation3D: Point3D
+        public private(set) var inputDevicePose3D: Pose3D?
+        public private(set) var startInputDevicePose3D: Pose3D?
         public var translation: CGSize { CGSize(width: location.x - startLocation.x, height: location.y - startLocation.y) }
         public var translation3D: Vector3D { location3D - startLocation3D }
         package var velocity3D = Vector3D.zero
@@ -210,7 +214,8 @@ public struct DragGesture: Gesture {
             if pinches && e.source == .touch { return nil }
             return Value(time: e.time, location: CGPoint(x: e.location3D.x, y: e.location3D.y),
                          startLocation: CGPoint(x: e.startLocation3D.x, y: e.startLocation3D.y), location3D: e.location3D,
-                         startLocation3D: e.startLocation3D, velocity3D: e.velocity3D)
+                         startLocation3D: e.startLocation3D, inputDevicePose3D: e.device,
+                         startInputDevicePose3D: e.startDevice, velocity3D: e.velocity3D)
         }
     }
 }

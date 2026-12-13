@@ -31,6 +31,7 @@ private:
         float dir[3] = {0, 0, -1};   // the ray, in the device's own space
         bool pressed = false;
         bool wasDown = false, letGo = false;   // pressed, and let go, since the last tick: the press is told first
+        bool controller = false, grip = false;
         bool mouse = false;          // Frametop's 3D mouse
         int64_t lastNs = 0;
     };

@@ -28,7 +28,7 @@ public struct Rotation3D: Hashable, Sendable {
     private var q: SIMD4<Double>
     public static let identity = Rotation3D()
     public init() { q = SIMD4(0, 0, 0, 1) }
-    private init(_ q: simd_quatf) { self.q = SIMD4(Double(q.imag.x), Double(q.imag.y), Double(q.imag.z), Double(q.real)) }
+    init(_ q: simd_quatf) { self.q = SIMD4(Double(q.imag.x), Double(q.imag.y), Double(q.imag.z), Double(q.real)) }
     public init(angle: Angle, axis: RotationAxis3D) {
         let v = SIMD3<Double>(axis.x, axis.y, axis.z), l = simd.length(v)
         let a = l > 0 ? v / l : SIMD3(0, 1, 0), s = sin(angle.radians / 2)
@@ -42,7 +42,7 @@ public struct Rotation3D: Hashable, Sendable {
     private var quat: simd_quatf { simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w)) }
     public var angle: Angle { .radians(2 * acos(max(-1, min(1, q.w)))) }
     /// The same turn in RealityKit's space, whose y runs up.
-    var content: simd_quatf { simd_quatf(ix: Float(-q.x), iy: Float(q.y), iz: Float(-q.z), r: Float(q.w)) }
+    package var content: simd_quatf { simd_quatf(ix: Float(-q.x), iy: Float(q.y), iz: Float(-q.z), r: Float(q.w)) }
 }
 
 /// How 3D content is turned, scaled and faded by the modifiers round it.

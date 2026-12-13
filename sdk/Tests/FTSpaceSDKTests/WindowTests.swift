@@ -242,6 +242,38 @@ final class WindowTests: XCTestCase {
         }
     }
 
+    func testControllerPoseInAnImmersiveDrag() {
+        MainActor.assumeIsolated {
+            let target = Entity()
+            target.components.set(InputTargetComponent())
+            var start: SIMD3<Float>?, latest: SIMD3<Float>?, up: SIMD3<Float>?
+            let space = ImmersiveSpace(id: "room") {
+                RealityView { content in content.add(target) }
+                    .gesture(DragGesture(minimumDistance: 0).targetedToAnyEntity().onChanged { value in
+                        guard let first = value.startInputDevicePose3D, let pose = value.inputDevicePose3D else { return }
+                        start = value.convert(first.position, from: .local, to: target)
+                        latest = value.convert(pose.position, from: .local, to: target)
+                        let turn = value.convert(rotation: pose.rotation, from: .local, to: target)
+                        up = turn.act([0, 1, 0])
+                    })
+            }
+            let (fake, sent) = open(space, capabilities: UInt16(FT_CAP_DRAG_POSES)) { !targets($0).isEmpty }
+            guard let id = targets(sent).first else { return XCTFail("missing controller target") }
+            let scene = sent.first { $0.is(FT_SCENE) }!.read(ft_scene.self).id
+            var press = event(FT_PRESS, scene: scene, entity: id, gesture: 1)
+            press.device = (1, 0, 0, 0.1, 0, 1, 0, 1.2, 0, 0, 1, -0.5)
+            fake.send(FT_EV_EVENT, press)
+            var change = event(FT_DRAG_CHANGE, scene: scene, entity: id, gesture: 1)
+            change.device = (0, -1, 0, 0.3, 1, 0, 0, 1.3, 0, 0, 1, -0.6)
+            fake.send(FT_EV_EVENT, change)
+            spin { (latest?.x ?? 0) > 0.2 }
+            guard let start, let latest, let up else { return XCTFail("missing drag poses") }
+            XCTAssertLessThan(length(start - [0.1, 1.2, -0.5]), 0.001)
+            XCTAssertLessThan(length(latest - [0.3, 1.3, -0.6]), 0.001)
+            XCTAssertLessThan(length(up - [-1, 0, 0]), 0.001)
+        }
+    }
+
     func testADragOnATurnedScaledAttachmentFollowsTheView() {
         MainActor.assumeIsolated {
             let (fake, sent) = open(WindowGroup(id: "v") { Pad() }.windowStyle(.volumetric)) { !targets($0).isEmpty }

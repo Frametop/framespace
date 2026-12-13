@@ -59,6 +59,7 @@ let glassGap = 0.002
         let point: ((ft_ev_event) -> Point3D?)?
         let local: [Float]
 
+        var startDevice: Pose3D?
         var pace = DragPace()
 
         func at(_ e: ft_ev_event) -> Point3D? {
@@ -252,6 +253,18 @@ let glassGap = 0.002
         AppRuntime.shared?.closed(self)
     }
 
+    private func controller(_ event: ft_ev_event, point: ((ft_ev_event) -> Point3D?)?) -> Pose3D? {
+        guard isImmersive, event.source == FT_SRC_CONTROLLER.rawValue, let point else { return nil }
+        var event = event
+        let m = withUnsafeBytes(of: &event.device) { Array($0.bindMemory(to: Float.self)) }
+        guard m.allSatisfy({ $0.isFinite }), m[0]*m[0] + m[4]*m[4] + m[8]*m[8] > 0 else { return nil }
+        event.point = (m[3], m[7], m[11])
+        guard let position = point(event) else { return nil }
+        // Reflect the device rotation through SwiftUI's downward Y axis.
+        let q = simd_quatf(matrix34(m)).normalized
+        return Pose3D(position: position, rotation: Rotation3D(simd_quatf(ix: -q.imag.x, iy: q.imag.y, iz: -q.imag.z, r: q.real)))
+    }
+
     package func event(_ e: ft_ev_event) {
         var e = e
         let local = withUnsafeBytes(of: &e.local) { Array($0.bindMemory(to: Float.self)) }
@@ -283,6 +296,8 @@ let glassGap = 0.002
             guard let at = d.at(e) else { drags[e.gesture] = nil; return }
             var g = _GestureEvent(kind: ended ? .ended : .changed, entity: d.entity, location3D: at, startLocation3D: d.start)
             g.source = source
+            g.device = controller(e, point: d.point)
+            g.startDevice = d.startDevice
             g.velocity3D = d.pace.at(at)
             drags[e.gesture] = ended ? nil : d
             _ = d.handler.handle(g)
@@ -322,9 +337,11 @@ let glassGap = 0.002
             guard let at = c.at(e) else { continue }
             var g = _GestureEvent(kind: tap ? .tap : .began, entity: c.entity, location3D: at, startLocation3D: at)
             g.source = source
+            g.device = controller(e, point: c.later)
+            g.startDevice = g.device
             if c.handler.handle(g) {
                 if !tap {
-                    drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later, local: local)
+                    drags[e.gesture] = Drag(handler: c.handler, start: at, entity: c.entity, point: c.later, local: local, startDevice: g.device)
                     _ = drags[e.gesture]?.pace.at(at)
                 }
                 return

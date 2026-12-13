@@ -20,6 +20,10 @@ public struct EntityTargetValue<Value> {
     @MainActor public func convert<S: CoordinateSpace3D>(_ point: SIMD3<Float>, from entity: Entity, to space: S) -> Point3D {
         host?.fromEntity(point, entity) ?? .zero
     }
+    /// A device orientation from the view's axes into the target's axes.
+    @MainActor public func convert<S: CoordinateSpace3D>(rotation: Rotation3D, from space: S, to entity: Entity) -> simd_quatf {
+        entity.orientation(relativeTo: nil).inverse * rotation.content
+    }
     /// A vector, such as a drag's translation3D.
     @MainActor public func convert<S: CoordinateSpace3D>(_ vector: Vector3D, from space: S, to entity: Entity) -> SIMD3<Float> {
         convert(Point3D(vector), from: space, to: entity) - convert(Point3D.zero, from: space, to: entity)
