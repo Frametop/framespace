@@ -41,6 +41,8 @@ public:
     // is added to `lit`.
     void Tick(const std::vector<Touch> &touches, const std::vector<Pinch> &pinches, const std::vector<world::Target> &targets,
               const std::vector<world::Placed> &scenes, const float *eye, double dt, std::vector<glow::On> &lit);
+    // Release every hold immediately, bypassing the tracking loss grace period.
+    void Cancel();
     // Whether that hand is at something: near enough to touch it.
     bool Near(uint32_t hand) const;
 

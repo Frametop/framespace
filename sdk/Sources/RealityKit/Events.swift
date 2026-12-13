@@ -219,8 +219,18 @@ public struct SceneUpdateContext {
     private var timer: DispatchSourceTimer?
     private var last: DispatchTime?
 
+    private init() {
+        Space.shared.activityChanged = { [weak self] in
+            guard let self else { return }
+            timer?.cancel()
+            timer = nil
+            last = nil
+            wake()
+        }
+    }
+
     private var wanted: Bool {
-        !RealitySync.shared.attached.isEmpty && (Events.shared.wantsFrames || !Systems.types.isEmpty || Animator.shared.running || Physics.shared.wanted)
+        Space.shared.active && !RealitySync.shared.attached.isEmpty && (Events.shared.wantsFrames || !Systems.types.isEmpty || Animator.shared.running || Physics.shared.wanted)
     }
 
     /// Starts ticking if anything wants frames.

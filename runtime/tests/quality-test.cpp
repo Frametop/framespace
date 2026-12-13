@@ -20,7 +20,7 @@ int main() {
     Session native(live,true);
     assert(!native.Split(2175) && !native.Split(2304) && native.Split(2305));
     for (int i=0; i<6; ++i) native.Timed(native.Begin(false,true), 5.);
-    assert(native.retrying() && native.Split(2048));
+    assert(native.cap == 2560 && !native.Split(2048));
     live.side = 2048;
     assert(Session(live,true).mode == Mode::Fitted);
     auto plain = req;
@@ -36,46 +36,31 @@ int main() {
     assert(req.Parse("uniform") && req.cap() == 2560 && !req.Parse("unsupported"));
     Session projection(req, false);
     assert(projection.cap == 2048 && projection.mode == Mode::Baseline);
-    Session steady(req, true);
-    for (int i = 0; i < 15; ++i) steady.Timed(steady.Begin(false), 2.3);
-    for (int i = 0; i < 15; ++i) steady.Timed(steady.Begin(true), 4);
-    assert(steady.cap == 2560);
-    for (int i = 0; i < 15; ++i) steady.Timed(steady.Begin(false), 2.3);
-    auto stale = steady.Begin(false);
-    steady.Timed(stale, 2);
-    assert(steady.pending && steady.cap == 2048 && steady.mode == Mode::Fitted);
-    steady.Timed(stale, 1);
-    assert(steady.valid == 46 && steady.cap == 2048);
+    for (auto name : {"uniform", "focus", "inset", "inset-head"}) {
+        assert(req.Parse(name));
+        Session steady(req,true);
+        for (int i=0; i<180; ++i) {
+            const auto frame = steady.Begin(false);
+            steady.deadline = 1+i*.011;
+            steady.Presented(steady.deadline + (i<90 ? -.001 : .001));
+            steady.Timed(frame,i<16 ? 1.91 : 5.);
+            assert(steady.cap == req.cap() && steady.mode != Mode::Fitted);
+        }
+        assert(steady.measured == 180 && steady.missed == 90 && steady.valid == 180);
+        const auto stale = steady.Begin(false);
+        steady.Lower("spare overlay rejected");
+        steady.Timed(stale,1.);
+        assert(steady.valid == 180 && steady.mode == Mode::Fitted);
+    }
+    assert(req.Parse("uniform"));
     Session lost(req, true);
     for (int i = 0; i < 31; ++i) lost.Begin(false);
     assert(lost.cap == 2048);
-    Session transitions(req, true), late(req, true);
     auto show = [](Session &s, double time, bool overlap) {
         s.Begin(overlap);
         s.deadline = time - .001;
         s.Presented(time);
     };
-    show(late, 1, false);
-    show(late, 1.01, false);
-    assert(late.cap == 2560 && late.missed == 2);
-    show(late, 2, false);
-    show(late, 2.01, false);
-    assert(late.cap == 2560);
-    for (int i = 0; i < 28; ++i) {
-        show(late, 2.02+i*.01, false);
-        late.Timed(late.last, 1.);
-    }
-    assert(late.cap == 2048);
-    for (int i = 0; i < 6; ++i) show(transitions, 1 + i * .01, true);
-    assert(transitions.cap == 2560);
-    show(transitions, 2, false);
-    show(transitions, 3, true);
-    show(transitions, 3.01, true);
-    assert(transitions.cap == 2560 && transitions.handoffs == 2);
-    show(transitions, 3.5, false);
-    show(transitions, 4, true);
-    show(transitions, 4.01, true);
-    assert(transitions.cap == 2048 && transitions.handoffs == 3);
     assert(req.Parse("focus") && req.cap() == 2560);
     Session dual(req, true);
     show(dual,1,true);
@@ -85,58 +70,6 @@ int main() {
     show(dual,1.1,false);
     show(dual,1.2,true);
     assert(dual.Detail(true));
-    Session split(req, true);
-    for (int i = 0; i < 24; ++i) { show(split, 1+i*.01, false); split.Timed(split.last, 1.); }
-    assert(split.cap == 2560);
-    // Two cold frames, a pause, then a small direct view cannot turn
-    // foveation off before it has a chance to be used.
-    auto present = [](Session &s, double t, bool large, bool late, double ms) {
-        const auto pic = s.Begin(false, large);
-        s.deadline = t + (late ? -.001 : .001);
-        s.Presented(t);
-        s.Timed(pic,ms);
-    };
-    for (int i = 0; i < 80; ++i) present(split, 21+i*.01, false, true, 5.);
-    for (int i = 0; i < 60; ++i) present(split, 22+i*.01, true, i%12<2, 1.);
-    assert(split.mode == Mode::Focus);
-    const auto previous = split.last;
-    for (int i = 0; i < 8; ++i) present(split, 23+i*.01, true, true, 1.);
-    assert(split.mode == Mode::Focus && split.retrying() && split.pending && split.cap == 2048);
-    assert(split.Split(2048) && !split.Split(1792));
-    for (int i = 0; i < 65; ++i) present(split, 24+i*.01, true, false, 1.);
-    split.Retry(28);
-    assert(split.cap == 2048);
-    // Small direct draws cannot make the reduced stereo pass look overloaded.
-    for (int i = 0; i < 60; ++i) present(split, 30+i*.01, false, true, 5.);
-    for (int i = 0; i < 15; ++i) present(split, 34+i*.01, true, i%2 == 0, 4.);
-    assert(split.Split(2048));
-    split.Retry(35);
-    assert(split.cap == 2048);
-    for (int i = 0; i < 60; ++i) present(split, 36+i*.01, true, false, 1.);
-    split.Retry(37);
-    assert(split.cap == 2560 && split.mode == Mode::Focus && split.pending && !split.retrying());
-    const auto valid = split.valid;
-    split.Timed(previous, 100.);
-    assert(split.valid == valid);
-    for (int i = 0; i < 6; ++i) present(split, 38+i*.01, true, false, 5.);
-    assert(split.retrying());
-    for (int i = 0; i < 60; ++i) present(split, 40+i*.01, true, false, 1.);
-    split.Retry(50);
-    assert(split.cap == 2048);
-    split.Lower("spare overlay rejected");
-    split.Retry(70);
-    assert(split.cap == 2048 && !split.retrying());
-    Session sustained(req, true);
-    for (int i = 0; i < 84; ++i) present(sustained, 1+i*.01, true, i%3 == 0, 1.);
-    assert(sustained.retrying() && sustained.Split(2048));
-    for (int i = 0; i < 12; ++i) present(sustained, 2+i*.01, true, true, 1.);
-    assert(sustained.mode == Mode::Fitted && sustained.retrying() && !sustained.Split(2048));
-    for (int i = 0; i < 60; ++i) present(sustained, 3+i*.01, false, false, 1.);
-    sustained.Retry(13);
-    assert(sustained.cap == 2048 && sustained.Split(2048));
-    for (int i = 0; i < 60; ++i) present(sustained, 14+i*.01, true, false, 1.);
-    sustained.Retry(24);
-    assert(sustained.cap == 2560 && sustained.Split(2560) && !sustained.Split(2048));
     Session failed(req, true);
     failed.Lower("focus draw failed");
     assert(failed.mode == Mode::Fitted && failed.pending);

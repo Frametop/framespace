@@ -24,12 +24,6 @@ public:
         if (!known_) return now - drawnAt_ >= 0.9 * each / v_.hz;
         return Wait(now) <= kEarlyS && Refresh(now) >= drawn_ + uint64_t(each);
     }
-    // One urgent correction can borrow a refresh at half rate. Never
-    // borrow during severe overload or twice on successive eye changes.
-    bool Priority(double now, double ms, bool urgent) const {
-        return urgent && ms > 0 && ms <= 3 && now >= allowAt_ && Due(now,1);
-    }
-    void Prioritized(double now) { allowAt_ = now + .080; }
     // Seconds from NOW to the photons of a picture begun now.
     double Photons(double now) const { return known_ ? handtiming::Photons(Then(now), Takes()) : 0; }
     double Deadline(double now) const {
@@ -77,7 +71,6 @@ private:
 
     handtiming::Vsync v_;
     handtiming::Ready ready_;
-    double allowAt_ = 0;
     double at_ = 0, drawnAt_ = -1, lead_ = 0;
     uint64_t count_ = 0, drawn_ = 0, eligible_ = 0, advances_ = 0;
     bool known_ = false;

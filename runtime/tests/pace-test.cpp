@@ -50,10 +50,7 @@ int main() {
     pace::Pace urgent;
     urgent.Now(1, {0,90,.0134}, 90, false);
     urgent.Began(1);
-    check("borrow one refresh for uncovered gaze", !urgent.Due(1.012,2) && urgent.Priority(1.012,2.5,true)
-          && !urgent.Priority(1.012,2.5,false) && !urgent.Priority(1.012,4,true));
-    urgent.Prioritized(1.012);
-    check("bound extra frames", !urgent.Priority(1.025,2.5,true) && urgent.Priority(1.1,2.5,true));
+    check("next refresh at full cadence", urgent.Due(1.012,1) && !urgent.Due(1.005,1));
     pace::Pace feedback, reference;
     for (auto *p : {&feedback,&reference}) {
         p->Now(1,{.007,90,.0134},90,true);

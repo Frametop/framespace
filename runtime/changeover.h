@@ -78,7 +78,13 @@ public:
         return true;
     }
     // Neither is seen any more.
-    void Hidden() { face_[other()] = Face(), leaving_ = false; }
+    void Hidden() {
+        // A new scene can interrupt a draw before Show. Discard its
+        // publication, keeping the last displayed buffers reserved.
+        face_[seen_].drawing = -1;
+        face_[other()] = Face();
+        leaving_ = false;
+    }
 
 private:
     Face face_[2], retired_;

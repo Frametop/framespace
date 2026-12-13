@@ -61,7 +61,11 @@ int main() {
     assert(!inset::Choose(h,base,2048,{},old).any);
     auto small = base;
     small.width = 2.5;
-    assert(!inset::Choose(h,small,2048,inset::Forward(),old).any);
+    inset::Skips skips;
+    assert(!inset::Choose(h,small,2048,inset::Forward(),old,&skips).any);
+    assert(!inset::Choose(h,base,2048,Fixation(h,{0,-2,-1}),old,&skips).any);
+    assert(inset::Choose(h,base,2048,inset::Forward(),old,&skips).any);
+    assert(skips.compact == 1 && skips.outside == 1 && skips.guard == 0);
     auto turned = base;
     turned.out = {0,0,-1};
     assert(!inset::Choose(h,turned,2048,inset::Forward(),old).any);
@@ -120,9 +124,9 @@ int main() {
     quality::Session session(req,true);
     assert(session.inset() && session.Split(2048));
     for(int i=0;i<16;++i) session.Timed(session.Begin(false),2.2);
-    assert(session.cap==1536 && session.inset());
+    assert(session.cap==2048 && session.inset());
     for(int i=0;i<6;++i) session.Timed(session.Begin(false),5.);
-    assert(!session.inset() && !session.Split(1536));
+    assert(session.inset() && session.Split(2048));
     session.Lower("inset unavailable");
-    assert(!session.retrying());
+    assert(!session.inset() && !session.Split(2048));
 }

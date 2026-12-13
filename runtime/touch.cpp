@@ -209,6 +209,15 @@ void Touching::Tip(const Touch &t, const std::vector<Goal> &goals, std::vector<g
     lit.push_back(Lit(h.h, h.body, t.tip, true));
 }
 
+void Touching::Cancel() {
+    for (auto *held : {&tips_, &pinched_}) {
+        for (auto &item : *held) teller_.Drop(item.second.h);
+        held->clear();
+    }
+    down_.clear();
+    near_.clear();
+}
+
 void Touching::Tick(const std::vector<Touch> &touches, const std::vector<Pinch> &pinches, const std::vector<world::Target> &targets,
                     const std::vector<world::Placed> &scenes, const float *eye, double dt, std::vector<glow::On> &lit) {
     if (touches.empty() && pinches.empty() && tips_.empty() && pinched_.empty()) {

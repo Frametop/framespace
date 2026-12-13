@@ -57,10 +57,6 @@ public:
             const double ms = ns / 1e6;
             receive(slot.picture, ms);
             total_ += ms, ++count_;
-            // A transition draws two faces in one query. Charge its full
-            // cost to telemetry, but keep it out of single-face cadence.
-            if (slot.picture.overlap) continue;
-            usual_ = usual_ > 0 ? usual_ + (ms - usual_) * 0.05 : ms;
         }
     }
     double Take() {
@@ -68,13 +64,12 @@ public:
         total_ = 0, count_ = 0;
         return ms;
     }
-    double usual() const { return usual_; }
 
 private:
     void CheckEpoch() {
         GLint disjoint = 0;
         glGetIntegerv(GL_GPU_DISJOINT_EXT, &disjoint);
-        if (disjoint) ++epoch_, usual_ = 0;
+        if (disjoint) ++epoch_;
     }
     static constexpr int kSize = 4;
     struct Slot { quality::Picture picture; unsigned epoch; };
@@ -83,7 +78,7 @@ private:
     int used_ = 0, first_ = 0, count_ = 0;
     unsigned epoch_ = 0;
     bool active_ = false;
-    double total_ = 0, usual_ = 0;
+    double total_ = 0;
     PFNGLBEGINQUERYEXTPROC begin_ = nullptr;
     PFNGLENDQUERYEXTPROC end_ = nullptr;
     PFNGLGETQUERYOBJECTUIVEXTPROC ready_ = nullptr;

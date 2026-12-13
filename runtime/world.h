@@ -210,7 +210,8 @@ private:
     World &world_;
     uint64_t id_;
     std::string name_;
-    bool greeted_ = false;
+    bool greeted_ = false, watchesActivity_ = false;
+    void Activity(bool active);
     uint32_t tracks_ = 0;
     size_t bytes_ = 0;
     std::map<uint32_t, Mesh> meshes_;
@@ -240,6 +241,7 @@ public:
     ~World();
 
     App &Join();
+    void SetActive(bool active);
     // Every app's content freed, the apps kept: before the GPU goes.
     void Clear();
     void Leave(App &app);
@@ -288,6 +290,7 @@ private:
               std::vector<Target> *targets) const;
 
     Gpu &gpu_;
+    bool active_ = true;
     uint64_t next_ = 1, version_ = 0;
     std::vector<std::unique_ptr<App>> apps_;
     Placer placer_ = nullptr;

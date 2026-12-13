@@ -26,6 +26,36 @@ final class SyncTests: XCTestCase {
         }
     }
 
+    func testExclusiveSceneStopsSimulationAndResetsDeltaTime() {
+        MainActor.assumeIsolated {
+            let fake = FakeSpace(capabilities: UInt16(FT_CAP_ACTIVITY))
+            XCTAssertTrue(fake.take().last?.is(FT_WATCH_ACTIVITY) == true)
+            let (root, _) = scene()
+            RealitySync.shared.attach(root)
+            var steps: [Double] = []
+            let watch = Events.shared.subscribe(SceneEvents.Update.self, root: root, source: nil) {
+                steps.append($0.deltaTime)
+            }
+            defer { watch.cancel() }
+            Ticker.shared.tick()
+            var pose = ft_ev_tracked()
+            pose.flags = FT_TRACK_HEAD.rawValue
+            fake.send(FT_EV_TRACKED, pose)
+            Space.shared.pump()
+            XCTAssertNotNil(Tracking.shared.head)
+            fake.send(FT_EV_ACTIVITY, ft_ev_activity(active: 0))
+            Space.shared.pump()
+            Ticker.shared.tick()
+            XCTAssertEqual(steps.count, 1)
+            XCTAssertNil(Tracking.shared.head)
+            fake.send(FT_EV_ACTIVITY, ft_ev_activity(active: 1))
+            Space.shared.pump()
+            Ticker.shared.tick()
+            XCTAssertEqual(steps.count, 2)
+            XCTAssertEqual(steps.last, 1.0 / 90)
+        }
+    }
+
     func testATreeGoesInOneCommit() {
         MainActor.assumeIsolated {
             let fake = FakeSpace()

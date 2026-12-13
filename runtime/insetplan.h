@@ -91,8 +91,15 @@ inline bool Useful(const Head &h, const Plan &p, int baseWidth) {
            std::clamp(h.sharp,900.,1203.)*p.width > 1.1*baseWidth*away;
 }
 
-inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::Pair &rays, const Plan &old) {
-    if (!rays.Valid() || !Useful(h,base,baseWidth)) return {};
+// Aggregate rejection counts only. Never retain a rejected gaze ray.
+struct Skips {
+    unsigned compact = 0, outside = 0, guard = 0, busy = 0, unseen = 0, lost = 0, overlap = 0;
+};
+
+inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::Pair &rays, const Plan &old,
+                   Skips *skips = nullptr) {
+    if (!rays.Valid()) { if (skips) ++skips->lost; return {}; }
+    if (!Useful(h,base,baseWidth)) { if (skips) ++skips->compact; return {}; }
     Plan p = base;
     p.centre = p.centre + p.out*offset;
     const double away = (sheetplan::Look(h).between-p.centre).dot(p.out);
@@ -100,7 +107,10 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
     // A moving eye can leave the original aperture completely.
     sheetplan::Rect centre;
     if (!Bounds(h,p,rays,0,centre) || centre.x0 < -base.width/2 || centre.x1 > base.width/2 ||
-        centre.y0 < -base.height/2 || centre.y1 > base.height/2) return {};
+        centre.y0 < -base.height/2 || centre.y1 > base.height/2) {
+        if (skips) ++skips->outside;
+        return {};
+    }
     const bool stable = old.any && (old.out-p.out).norm() < 1e-7 && (old.right-p.right).norm() < 1e-7 && std::abs((old.centre-p.centre).dot(p.out)) < 1e-5 &&
         away*width/old.width >= .85*target && base.width*width > 1.1*old.width*baseWidth && away*width/old.width <= 1.2*target &&
         Covers(h,old,rays,3);
@@ -124,6 +134,7 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
             Mask(h,old,rays).radius >= .80*Mask(h,p,rays).radius) return old;
         return p;
     }
+    if (skips) ++skips->guard;
     return {};
 }
 } // namespace inset

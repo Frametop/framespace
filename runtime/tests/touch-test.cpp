@@ -277,6 +277,13 @@ static void TestPinch() {
     p.down = false;
     r.Tick({}, {p});
     CHECK(r.Heard() == "press 3, release 3, tap 3");
+    p.down = true;
+    r.Tick({}, {p});
+    r.on.Cancel();
+    r.on.Cancel();
+    p.down = false;
+    r.Tick({}, {p});
+    CHECK(r.Heard() == "press 3, release 3");
 }
 
 // Input with a real scene: the bar carries it, and the laser of a hand that's there is off.

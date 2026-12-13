@@ -78,6 +78,8 @@ int main() {
     check("the outgoing overlay keeps both buffers through the overlap",
           c.TakesOver(3.06) && c.face(c.other()).has(previous) && c.face(c.other()).has(pending));
     check("the next draw leaves both alone", !c.face(c.other()).has(c.Next(c.seen())));
+    c.Hidden();
+    check("exclusive VR discards both pending draws", !c.drawing() && !c.changing() && c.Reserve(false,4));
     changeover::Changeover trial;
     trial.Reserve(false, 0);
     trial.Up(0, 0);

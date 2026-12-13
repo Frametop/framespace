@@ -47,13 +47,25 @@ void Layer::Hide() {
     steered_ = false;
 }
 
+std::string Layer::Status() const {
+    using std::to_string;
+    return ", inset skips compact/outside/guard/busy/unseen/lost/overlap " +
+           to_string(skips_.compact)+"/"+to_string(skips_.outside)+"/"+to_string(skips_.guard)+"/"+
+           to_string(skips_.busy)+"/"+to_string(skips_.unseen)+"/"+to_string(skips_.lost)+"/"+to_string(skips_.overlap);
+}
+
 bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, const Plan &base,
                  int baseWidth, gaze::Control *eyes, quality::Session &trial) {
     pending_ = -1;
+    if (trial.last.overlap) {
+        ++skips_.overlap;
+        trial.pending = true;
+        return true;
+    }
     const bool steering = eyes && eyes->tracking();
     const auto rays = eyes ? eyes->InsetRays() : Forward();
     const Plan previous = steered_ == steering ? shown_ : Plan{};
-    next_ = Choose(p.head,base,baseWidth,rays,previous);
+    next_ = Choose(p.head,base,baseWidth,rays,previous,&skips_);
     // A second large glance can arrive before the spare is reusable.
     // Keep steering inside the current window if it still has room.
     if (active_ >= 0 && previous.any && next_.any && slots_[1-active_].available > p.seconds &&
@@ -72,13 +84,17 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
         // Never move a visible overlay. After a fast reversal keep the
         // complete base until the hidden handle has retired.
         if (s.available > p.seconds) {
+            ++skips_.busy;
             trial.wake = std::min(trial.wake,s.available);
             return true;
         }
         if (!s.overlay.Stand({next_.centre,next_.right,next_.up,next_.out,next_.width,next_.height})) return false;
     }
     meshgpu::Eye views[2];
-    if (!backend::Through(p.head,next_,{width,height},views) || !views[0].sees || !views[1].sees) return true;
+    if (!backend::Through(p.head,next_,{width,height},views) || !views[0].sees || !views[1].sees) {
+        ++skips_.unseen;
+        return true;
+    }
     pick_ = 0;
     while (pick_ == s.current || pick_ == s.prior) ++pick_;
     float light[3];
@@ -91,7 +107,11 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
 
 bool Layer::Publish(quality::Session &trial, const gaze::Control *eyes) {
     trial.insetDensity = 0;
-    if (pending_ < 0 || !trial.inset() || (steered_ && (!eyes || !eyes->tracking()))) return Hide(), true;
+    if (pending_ < 0 || !trial.inset()) return Hide(), true;
+    if (steered_ && (!eyes || !eyes->tracking())) {
+        ++skips_.lost;
+        return Hide(), true;
+    }
     auto &s = slots_[pending_];
     if (!s.overlay.Tell(s.buffer[pick_],{}) || !s.overlay.Show(true)) return false;
     s.prior = s.current;

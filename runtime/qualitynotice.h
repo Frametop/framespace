@@ -4,13 +4,14 @@
 #include <string_view>
 
 namespace quality {
-enum class Notice { Quiet, Direct, Budget, Disabled, Head, Base, Active };
+enum class Notice { Quiet, Disabled, Head, Active };
 
 inline Notice State(const Session &s, bool large, bool tracking) {
     if (!Steer(s.requested) && s.requested != Mode::Focus) return Notice::Quiet;
-    if (s.mode != Mode::Focus) return s.retrying() ? Notice::Budget : Notice::Disabled;
-    if (!large) return Notice::Direct;
-    if (std::string_view(s.pass) != "detail") return Notice::Base;
+    if (s.mode != Mode::Focus) return Notice::Disabled;
+    // A direct picture is normal on compact views, during handoffs
+    // and whenever either gaze ray leaves the room sheet.
+    if (!large || std::string_view(s.pass) != "detail") return Notice::Quiet;
     if (Steer(s.requested) && !tracking) return Notice::Head;
     return Notice::Active;
 }
@@ -24,10 +25,8 @@ public:
         current_ = next;
         last_ = now;
         if (next == Notice::Quiet || next == announced_ || now < allowAt_) return Notice::Quiet;
-        const double dwell = next == Notice::Direct ? 8 : next == Notice::Head ? 4 : 2;
+        const double dwell = next == Notice::Head ? 4 : 2;
         if (now - since_ < dwell) return Notice::Quiet;
-        if (next == Notice::Direct && toldDirect_) return Notice::Quiet;
-        if (next == Notice::Direct) toldDirect_ = true;
         announced_ = next;
         allowAt_ = now + 10;
         return next;
@@ -35,7 +34,6 @@ public:
 private:
     Notice current_ = Notice::Quiet, announced_ = Notice::Active;
     double last_ = -1, since_ = 0, allowAt_ = 0;
-    bool toldDirect_ = false;
 };
 
 class SteamNotices {

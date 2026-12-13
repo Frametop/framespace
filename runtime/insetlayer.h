@@ -14,6 +14,7 @@ public:
               int baseWidth, gaze::Control *eyes, quality::Session &trial);
     bool Publish(quality::Session &trial, const gaze::Control *eyes);
     void Hide();
+    std::string Status() const;
     // Six imported RGBA buffers, one scratch colour and its 4x depth.
     static constexpr uint64_t bytes = uint64_t(2*width)*height*4*(6+1+4);
 private:
@@ -24,6 +25,7 @@ private:
         double available = 0;
     } slots_[2];
     Pass pass_;
+    Skips skips_;
     Plan shown_, next_;
     int active_ = -1, pending_ = -1, pick_ = -1;
     int density_ = 0;

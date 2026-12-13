@@ -40,6 +40,12 @@ public:
     // longer given ends what it was doing (a drag ends; nothing is tapped). A hand at something
     // to touch presses with its fingers alone: a ray that starts at it does nothing new.
     void Tick(const std::vector<Pointer> &pointers, const std::vector<Touch> &touches, double dt, const std::vector<Pinch> &pinches = {});
+    // Stop pinches, touches and rays before an exclusive scene takes over.
+    void Suspend() {
+        touching_.Cancel();
+        Tick({}, {}, 0);
+        hasEye_ = false;
+    }
     // Where the viewer's eyes are, in the room.
     void SetEye(const float eye[3]);
     // The scenes' bars and close buttons, to draw with the apps' content (`out`), and what's

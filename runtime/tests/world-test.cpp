@@ -787,7 +787,35 @@ static void TestUpload() {
     }
 }
 
+static void TestActivity() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256]{};
+    auto *c = fts_adopt(sv[0], "Activity", err, sizeof err);
+    CHECK(c);
+    if (!c) return;
+    fts_message msg{};
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        s.w.SetActive(false);
+        CHECK(s.app->Out().empty());  // unsubscribed clients see the old protocol
+    }
+    CHECK(fts_watch_activity(c) == 0);
+    CHECK(fts_next(c,&msg,1000) == 1 && msg.type == FT_EV_ACTIVITY && !msg.u.activity.active);
+    {
+        std::lock_guard<std::mutex> g(s.lock);
+        s.w.SetActive(false);
+        s.w.SetActive(true);
+        s.w.SetActive(true);
+        CHECK(s.app->Out().size() == 1);
+    }
+    CHECK(fts_next(c,&msg,1000) == 1 && msg.type == FT_EV_ACTIVITY && msg.u.activity.active);
+    fts_disconnect(c);
+}
+
 int main() {
+    TestActivity();
     TestUpload();
     TestMath();
     TestShapes();

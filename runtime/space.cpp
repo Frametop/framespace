@@ -9,6 +9,7 @@
 #include "admin.h"
 #include "gputime.h"
 #include "eyelive.h"
+#include "exclusive.h"
 #include "latch.h"
 #include "qualitynotice.h"
 #include "handsin.h"
@@ -43,7 +44,6 @@ using avatar::Vec;
 namespace {
 
 constexpr double kSharper = 2;            // pixels drawn for each SteamVR would have an app draw: it goes easy on the displays, and the sheet is resampled
-constexpr double kCheapMs = 2;            // of the GPU's, a picture: a picture for every one the displays show while they're this cheap, or else every other (the headset has games to run)
 constexpr double kTickS = 0.005555;
 constexpr auto kPoll = std::chrono::microseconds(1000), kIdle = std::chrono::microseconds(100000);
 
@@ -179,6 +179,7 @@ int Run(const Ask &ask) {
         int draws = 0;
         double cpu0 = CpuSeconds();
         std::string line = "starting";
+        Exclusive exclusive;
         bool demoDue = ask.demo;   // put up once the head is known
 
         while (status == 0 && !g_stop && (ask.seconds <= 0 || double(MonoNs() - start) / 1e9 < ask.seconds)) {
@@ -186,9 +187,51 @@ int Run(const Ask &ask) {
             const int64_t now = MonoNs();
             vr::VREvent_t ev;
             while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev)) {
-                if (eyes) eyes->Event(ev);
+                if (ev.eventType == vr::VREvent_SceneApplicationStateChanged) exclusive.Changed();
+                if (eyes && !exclusive.paused()) eyes->Event(ev);
                 if (ev.eventType == vr::VREvent_Notification_Shown) notices.Shown(ev.data.notification.notificationId);
                 if (ev.eventType == vr::VREvent_Quit) vr::VRSystem()->AcknowledgeQuit_Exiting(), g_stop = 1;
+            }
+
+            if (exclusive.due(now)) {
+                const bool was = exclusive.paused();
+                const auto scene = ftscene::Classify();
+                exclusive.Observe(now,scene,scene == ftscene::Kind::Link && ftscene::PcGame());
+                if (exclusive.paused() != was) {
+                    if (exclusive.paused()) {
+                        show->Hide();
+                        panes.Free();
+                        laser = {};
+                        hands.Tick(nullptr,now);
+                        in.Suspend();
+                        if (eyes) eyes->Suspend();
+                        if (shapes.publishing()) teller.Tell(shapes.session(),{},nullptr,now);
+                        trial.deadline = 0;
+                        trial.pass = "hidden";
+                        trial.insetDensity = 0;
+                        line = "paused for exclusive VR";
+                    } else {
+                        pace = {};
+                        tickedAt = lastStatus = now;
+                        cpu0 = CpuSeconds();
+                        draws = 0;
+                        gpu.Take();
+                        drawnVersion = ~0ull;
+                        line = "resuming after exclusive VR";
+                    }
+                    world.SetActive(!exclusive.paused());
+                    listener.Flush();
+                    std::printf("space: %s\n",line.c_str());
+                }
+            }
+            if (exclusive.paused()) {
+                // Preserve clients and accept launch handshakes. No pose,
+                // eye, hand, controller, rendering or overlay updates.
+                own.Tick(looking,line);
+                listener.Tick();
+                if (own.quit() || listener.Idle(now,ask.idle)) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                continue;
             }
 
             vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, poses, vr::k_unMaxTrackedDeviceCount);
@@ -256,7 +299,6 @@ int Run(const Ask &ask) {
             const auto size = show->size();
             const auto sceneCount = world.Scenes().size();
             const bool settled = valid && show->visible() && !show->changing() && sceneCount;
-            if (settled && !show->drawing()) trial.Retry(double(now) / 1e9);
             const bool split = trial.Split(std::max(size.w,size.h));
             const double checkAt = double(MonoNs()) / 1e9;
             if (eyes) {
@@ -278,11 +320,9 @@ int Run(const Ask &ask) {
             const bool glance = eyes && show->visible() && eyes->control.Due() &&
                                 (!eyes->control.tracking() || trial.Detail(show->changing()));
             const bool moved = refit || glance || world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
-            const bool regular = pace.Due(checkAt, gpu.usual() > 0 && gpu.usual() <= kCheapMs ? 1 : 2);
-            const bool priority = !regular && glance && pace.Priority(checkAt,gpu.usual(),eyes->control.Urgent());
-            if (glance && !show->drawing() && !regular && !priority && pace.Due(checkAt,1))
-                ++eyes->control.stats.deferred;
-            if (valid && !show->drawing() && moved && (regular || priority)) {
+            const bool due = pace.Due(checkAt,1);
+            if (glance && due && show->drawing()) ++eyes->control.stats.deferred;
+            if (valid && !show->drawing() && moved && due) {
                 // for where the head will be when it's seen
                 beganAt = double(MonoNs()) / 1e9;
                 const double till = pace.Photons(beganAt);
@@ -295,7 +335,6 @@ int Run(const Ask &ask) {
                 std::vector<world::Draw> list = world.Draws();
                 in.AddDraws(list);
                 if (show->Draw({head, list, beganAt, gpu, sceneCount}, renderer, maker)) {
-                    if (priority) pace.Prioritized(beganAt), ++eyes->control.stats.priority;
                     if (glance && trial.last.overlap) ++eyes->control.stats.transition;
                     ++draws;
                     trace.Drawn(beganAt, beganAt + till, head, show->stood(), show->changing(), show->plan());
@@ -327,6 +366,7 @@ int Run(const Ask &ask) {
                 if (ask.backend == "sheet") line += "; " + trial.Status();
                 const bool report = now-lastEyes >= 30'000'000'000;
                 if (report) {
+                    line += show->DetailStatus();
                     if (ask.latchStats) line += "; " + observer.Status() + ", applied " + std::to_string(pace.advances());
                     lastEyes = now;
                 }

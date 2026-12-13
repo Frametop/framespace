@@ -15,7 +15,7 @@ struct Stats {
     enum Event { Universe, Seated, Standing, Ipd, Scene, Dashboard, Doff, Count };
     std::array<uint64_t,Count> events{};
     uint64_t clearScene = 0;
-    uint64_t gaps = 0, priority = 0, transition = 0, deferred = 0;
+    uint64_t gaps = 0, transition = 0, deferred = 0;
     std::array<uint64_t,4> readAge{};
     void ReadAge(double s) { ++readAge[s <= .001 ? 0 : s <= .005 ? 1 : s <= .011 ? 2 : 3]; }
     double eligible = 0, tracked = 0;
@@ -47,7 +47,7 @@ struct Stats {
             ", submitted stereo/steered/center/guard " + to_string(submitted)+"/"+to_string(steered)+"/"+to_string(onTarget)+"/"+to_string(guarded) +
             ", superseded " + to_string(stale) + ", age ms <=11/22/25/50/over";
         for (auto n : delays) out += " " + to_string(n);
-        out += ", gaps/priority/transition/deferred " + to_string(gaps)+"/"+to_string(priority)+"/"+to_string(transition)+"/"+to_string(deferred);
+        out += ", gaps/transition/deferred " + to_string(gaps)+"/"+to_string(transition)+"/"+to_string(deferred);
         out += ", read to draw ms <=1/5/11/over";
         for (auto n : readAge) out += " " + to_string(n);
         out += ", events universe/seated/standing/ipd/scene/dashboard/doff";

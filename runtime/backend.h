@@ -53,6 +53,7 @@ public:
     virtual void Hide() = 0;
     virtual sheetplan::Pixels size() const = 0;   // each eye's picture now
     virtual bool drawing() const = 0;             // Draw waits for Show
+    virtual std::string DetailStatus() const { return {}; }
     virtual int stood() const { return 0; }       // times it has been stood somewhere
     virtual int face() const { return 0; }        // which of its overlays is seen...
     virtual bool changing() const { return false; }   // ...and whether another's taking over

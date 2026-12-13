@@ -6,15 +6,13 @@ int main() {
     Request live;
     live.LiveDefault(true);
     Session s(live,true);
-    assert(State(s,false,false) == Notice::Direct);
-    assert(State(s,true,true) == Notice::Base);
+    assert(State(s,false,false) == Notice::Quiet);
+    assert(State(s,true,true) == Notice::Quiet);
     s.pass = "detail";
     assert(State(s,true,false) == Notice::Head);
     assert(State(s,true,true) == Notice::Active);
-    for (int i = 0; i < 6; ++i) s.Timed(s.Begin(false),5.);
+    for (int i = 0; i < 60; ++i) s.Timed(s.Begin(false),5.);
     assert(State(s,s.Split(2048),true) == Notice::Active);
-    for (int i = 0; i < 6; ++i) s.Timed(s.Begin(false),5.);
-    assert(State(s,s.Split(2048),false) == Notice::Budget);
     s.Lower("spare overlay rejected");
     assert(State(s,false,false) == Notice::Disabled);
     for (auto name : {"fitted","uniform","baseline","shadow"}) {
@@ -46,11 +44,17 @@ int main() {
     assert(!hold(Notice::Head,12));
     assert(!hold(Notice::Active,20)); // minimum time between toasts
     assert(hold(Notice::Active,100) == 1);
-    assert(!hold(Notice::Budget,7));
+    assert(!hold(Notice::Disabled,7));
     t += 30; // a suspended process cannot count that time as visible
-    assert(!hold(Notice::Budget,7));
-    assert(hold(Notice::Budget,100) == 1);
-    assert(hold(Notice::Direct,100) == 1);
-    assert(hold(Notice::Active,100) == 1);
-    assert(!hold(Notice::Direct,100));
+    assert(!hold(Notice::Disabled,7));
+    assert(hold(Notice::Disabled,100) == 1);
+    // A miss at every notification poll used to announce a pause even
+    // when the great majority of intermediate frames had detail.
+    Notices sampled;
+    assert(live.Parse("inset"));
+    Session room(live,true);
+    for (int i=0; i<1800; ++i) {
+        room.pass = i%23 ? "detail" : "direct";
+        if (i%23 == 0) assert(sampled.Update(i/90.,State(room,true,true)) == Notice::Quiet);
+    }
 }

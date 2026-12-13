@@ -24,6 +24,8 @@ import Glibc
     package private(set) var conn: OpaquePointer?
     package private(set) var appName = "App"
 
+    package private(set) var active = true
+    package var activityChanged: (@MainActor () -> Void)?
     private var source: DispatchSourceRead?
     private var nextId: UInt32 = 1
     private var freeIds: [UInt32] = []
@@ -69,6 +71,7 @@ import Glibc
 
     private func start(_ c: OpaquePointer) {
         conn = c
+        guard fts_watch_activity(c) == 0 else { return hungUp() }
         let s = DispatchSource.makeReadSource(fileDescriptor: fts_fd(c), queue: .main)
         s.setEventHandler { MainActor.assumeIsolated { Space.shared.pump() } }
         s.resume()
@@ -86,6 +89,7 @@ import Glibc
         flushers = []
         scheduled = false
         sent = false
+        active = true
         Tracking.shared.reset()
     }
 
@@ -185,6 +189,13 @@ import Glibc
 
     private func handle(_ msg: fts_message) {
         switch Int(msg.type) {
+        case Int(FT_EV_ACTIVITY.rawValue):
+            let next = msg.u.activity.active != 0
+            if next != active {
+                active = next
+                activityChanged?()
+                if !active { Tracking.shared.lost() }
+            }
         case Int(FT_EV_PLACED.rawValue): hosts[msg.u.placed.scene]?.placed(msg.u.placed)
         case Int(FT_EV_CLOSED.rawValue):
             if let h = hosts.removeValue(forKey: msg.u.closed.id) { h.closed() }

@@ -6,12 +6,9 @@ namespace quality {
 namespace {
 const char *Message(Notice n, bool gaze) {
     switch (n) {
-        case Notice::Budget: return "FrameSpace: Foveation paused\nUsing lower resolution for smoother motion. Will retry.";
         case Notice::Disabled: return "FrameSpace: Foveation off\nUsing standard rendering for this session.";
-        case Notice::Direct: return "FrameSpace: Foveation idle\nThis view already fits at full detail.";
         case Notice::Head: return "FrameSpace: Eye tracking unavailable\nThe sharp area follows your head.";
-        case Notice::Base: return "FrameSpace: Foveation paused\nThe detail region is temporarily unavailable.";
-        case Notice::Active: return gaze ? "FrameSpace: Eye-tracked foveation active" : "FrameSpace: Foveation active";
+        case Notice::Active: return gaze ? "FrameSpace: Eye tracking restored" : "FrameSpace: Foveation active";
         default: return "";
     }
 }

@@ -221,8 +221,7 @@ public:
         if (still) passes_[sheet_.face()] = One(*still, old, p, r, detail, false);
         if (still && std::string_view(passes_[incoming_]) == "base") trial_.pending = true;
         if (inset_ && trial_.inset()) {
-            if (trial_.last.overlap) trial_.pending = true;
-            else if (!inset_->Draw(p,r,plan,to.w,eyes_,trial_)) trial_.Lower("inset draw failed");
+            if (!inset_->Draw(p,r,plan,to.w,eyes_,trial_)) trial_.Lower("inset draw failed");
         }
         // Leave the multisample target before fencing its resolved image.
         // End the timer in this same batch, before the fence flushes it.
@@ -267,6 +266,7 @@ public:
     sheetplan::Pixels size() const override { return standing_.px(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
+    std::string DetailStatus() const override { return inset_ ? inset_->Status() : ""; }
     int stood() const override { return standing_.times(); }
     int face() const override { return sheet_.face(); }
     bool changing() const override { return sheet_.changing(); }
@@ -404,6 +404,7 @@ public:
         if (visible_)
             for (auto o : overlay_) vr::VROverlay()->HideOverlay(o);
         visible_ = false;
+        drawing_ = -1;
     }
     sheetplan::Pixels size() const override { return {side_, side_}; }
     bool drawing() const override { return drawing_ >= 0; }

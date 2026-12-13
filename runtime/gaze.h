@@ -123,7 +123,7 @@ public:
         if (view_.Covers(pair,view_.forward)) ++stats.covered;
         if (!steer_) return;
         // Retain the first uncovered reading through later camera updates.
-        // A small correction within the core gets no priority over the GPU budget.
+        // A correction within the core does not begin a coverage gap.
         const bool outside = !view_.Covers(pair,point_,0,true);
         if (outside && !outside_) gapAt_ = now, ++stats.gaps;
         if (!outside && outside_) gapAt_ = 0;

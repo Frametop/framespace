@@ -143,6 +143,18 @@ std::vector<World::Watcher> World::Watchers() const {
     return out;
 }
 
+void App::Activity(bool active) {
+    if (!watchesActivity_) return;
+    const ft_ev_activity event{active ? 1u : 0u};
+    Send(FT_EV_ACTIVITY, &event, sizeof event);
+}
+
+void World::SetActive(bool active) {
+    if (active_ == active) return;
+    active_ = active;
+    for (auto &app : apps_) app->Activity(active);
+}
+
 void World::Tracked(uint64_t app, const ft_ev_tracked &ev) {
     App *a = Find(app);
     if (a && a->out_.empty()) a->Send(FT_EV_TRACKED, &ev, sizeof ev);

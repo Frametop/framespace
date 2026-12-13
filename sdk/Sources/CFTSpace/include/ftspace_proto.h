@@ -60,6 +60,7 @@ enum ft_type {
     FT_COMMIT = 15,
     FT_SCENE_SIZE = 16,
     FT_TRACK = 17,
+    FT_WATCH_ACTIVITY = 18,  /* no body, only with FT_CAP_ACTIVITY */
     /* server -> app */
     FT_EV_WELCOME = 101,
     FT_EV_PLACED = 102,
@@ -67,6 +68,7 @@ enum ft_type {
     FT_EV_CLOSED = 104,
     FT_EV_ERROR = 105,
     FT_EV_TRACKED = 106,
+    FT_EV_ACTIVITY = 107,
 };
 
 struct ft_head {
@@ -228,6 +230,12 @@ struct ft_track {
 
 /* Version 1 readers ignore the header padding. A capability never changes the body size. */
 #define FT_CAP_TEXT 1u
+#define FT_CAP_ACTIVITY 2u
+
+/* Sent once on subscription and on transitions. No identity or scene details. */
+struct ft_ev_activity {
+    uint32_t active;
+};
 
 struct ft_ev_welcome {
     uint32_t version;
