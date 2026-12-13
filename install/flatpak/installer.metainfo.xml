@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.frametop.FrameSpaceInstaller</id>
+  <name>FrameSpace Installer</name>
+  <summary>Install the FrameSpace runtime on Steam Frame</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.frametop"><name>Frametop</name></developer>
+  <description>
+    <p>Install a native server and launcher for apps ported from Apple Vision Pro to Steam Frame.
+    The server starts on demand and uses SteamVR eye tracking when permitted. Apps, the SDK and
+    Frametop are distributed separately. Remove the runtime here before uninstalling the installer.</p>
+  </description>
+  <launchable type="desktop-id">io.github.frametop.FrameSpaceInstaller.desktop</launchable>
+  <url type="homepage">https://github.com/Frametop/framespace</url>
+  <content_rating type="oars-1.1"/>
+</component>

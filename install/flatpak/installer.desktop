@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=FrameSpace Installer
+Comment=Install or update the FrameSpace runtime for Steam Frame
+Exec=framespace-installer
+Icon=io.github.frametop.FrameSpaceInstaller
+Type=Application
+Categories=System;Settings;
+Terminal=false
+StartupNotify=true

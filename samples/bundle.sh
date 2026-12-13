@@ -28,12 +28,18 @@ if [ -z "${FRAMESPACE_IN_SDK:-}" ]; then
 fi
 
 cd "$pkg"
-swift build -c release -j "${FT_BUILD_JOBS:-4}"
+# The ARM64 linker can put Swift code and writable data in one RWE load segment.
+swift build -c release -j "${FT_BUILD_JOBS:-4}" -Xlinker -z -Xlinker separate-code
 bin=$(swift build -c release --show-bin-path)
 # the one program in it
 progs=$(find "$bin" -maxdepth 1 -type f -perm -u+x ! -name '*.*' -printf '%f\n')
 [ "$(printf '%s\n' "$progs" | grep -c .)" = 1 ] || { echo "bundle.sh: want one program in $bin, found: $progs" >&2; exit 1; }
 name=$progs
+segments=$(readelf -lW "$bin/$name")
+if grep -Eq '^[[:space:]]*LOAD .* RWE ' <<< "$segments"; then
+    echo "bundle.sh: $name has a writable executable segment" >&2
+    exit 1
+fi
 
 rm -rf "$out"
 mkdir -p "$out/lib"

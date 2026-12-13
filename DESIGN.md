@@ -222,7 +222,7 @@ What's Frametop's still, as copies here:
 | 8. Sample apps | Shapes, Viewer and Orbits (`samples/`), and Apple's Hello World, visionOS sources unchanged; `samples/run.sh` opens one in the headset and `samples/bundle.sh` makes a folder that runs there | Each run on `framespace --headless` and pressed on with `point`, live captures |
 | 9. Hands and physics | Depth between hands and scenes, hands for apps (`ARKit`, `AnchorEntity`), collisions and physics | `tracking-test`, `test_space_hands.py`, `test_space_blocks.py` (an app played with by fake hands), `swift test` |
 
-What comes next is by count: `tools/port.py` builds real apps' Xcode projects against the SDK and lists what each lacks, and [tools/COUNT.md](tools/COUNT.md) adds that up over 126 open-source projects (20 build as they are; toolbars, window placement, ornaments and text fields are what the most apps stop at now).
+What comes next is by count: `tools/port.py` builds real apps' Xcode projects against the SDK and lists what each lacks, and [tools/COUNT.md](tools/COUNT.md) adds that up over 126 open-source projects (20 passed a sources-only debug build, with no run checks; toolbars, window placement, ornaments and text fields are what the most apps stop at now).
 
 **Tier A** (this work): windows and volumes, `RealityView`, `Model3D`, generated meshes, USDZ, the four material types, transforms, tap and drag gestures, simple SwiftUI controls and stacks.
 **Tier B** (partly here): transform animations, custom systems, `RealityView` attachments, hands and physics are in; particles, spatial audio, a model file's animations, ornaments and text meshes are later.

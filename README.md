@@ -1,56 +1,67 @@
 # FrameSpace
 
-FrameSpace runs apps written for Apple Vision Pro's Shared Space on the Steam Frame. An app that puts windows and 3D volumes in the room with SwiftUI and RealityKit is rebuilt from its source on Linux, and opens in SteamVR's home with real depth, beside other apps and whatever else is there.
+FrameSpace rebuilds Apple Vision Pro Shared Space apps from Swift source into native Linux apps for **Steam Frame (ARM64 SteamOS VR)**. Windows and volumes share depth and input in SteamVR Home. You need the app's source to port it. An App Store download or an IPA won't run.
 
-It's two things:
+**0.1 developer preview.** Start with a small SwiftUI window or a RealityKit volume. Only part of SwiftUI, RealityKit and ARKit is implemented. Expect to adapt some apps and retest them when the SDK or protocol changes.
 
-- **A runtime** (`runtime/`): `framespace`, one server that draws every app's content together, as visionOS's render server does, and turns lasers, fingertips and pinches into the taps and drags apps hear.
-- **An SDK** (`sdk/`): Swift modules with the part of SwiftUI, RealityKit and ARKit that Shared Space apps use, written from Apple's public documentation, over small C libraries. An app's sources build against them unchanged.
+## Install the runtime on Steam Frame
 
-It works on a Steam Frame as it comes. It works with [Frametop](https://github.com/Frametop/frametop), the VR desktop it began in, and takes hands from any tracker that publishes the open feed ([hands/README.md](hands/README.md)), as Frametop's hand tracking does. How your hands look, and how well they're tracked, is the hand tracker's.
+1. Get `FrameSpaceInstaller.flatpak` from a [FrameSpace release](https://github.com/Frametop/framespace/releases) that includes it. Open it in Discover and install **FrameSpace Installer**. The first install may download GNOME Platform 51.
+2. Open **FrameSpace Installer** and select **Install runtime**. It puts the native server and launcher in `~/.local/share/framespace/bin`. No password, SDK, development container or [Frametop](https://github.com/Frametop/frametop) is required for the runtime.
+3. With SteamVR running, open a separately installed FrameSpace app. The launcher starts one server for all your apps. It exits after ten idle seconds. The installer includes no apps.
 
-> **Early and experimental.** It's private while it's split out of Frametop. Nothing about its API or its protocol is promised yet: that starts when it's public.
+The Frametop installer also offers **FrameSpace runtime…** as an optional shortcut to this same installer. It downloads from the latest stable FrameSpace release on request. Until the first public release, use a [local build](RELEASE.md). Either project works independently.
+
+To update, close FrameSpace apps, wait for the server to exit, install the new Flatpak and choose **Replace runtime**. To remove, use **Remove runtime** first, then uninstall the installer in Discover. Removing the Flatpak alone leaves the native runtime in place. If you have a demo pack, use its own [uninstaller](install/README.md) instead.
+
+SteamVR [eye tracking](runtime/README.md#steamvr-eye-tracking) sharpens the view when available and permitted. Apps receive no gaze coordinates. Screenshots and mirrors can show the sharp region. Controllers work without a hand tracker. Trackers such as Frametop can provide hands through the [open feed](hands/README.md).
 
 ## What works
 
 - Windows, volumes and mixed immersive spaces, several apps at once, each hiding what's behind it.
-- Apple's own Hello World sample, built from its unchanged sources ([samples/HelloWorld](samples/HelloWorld/README.md)), and five samples of ours ([samples/README.md](samples/README.md)).
+- [Dicer](samples/README.md#dicer), Apple's [Hello World](samples/HelloWorld/README.md) and [five examples](samples/README.md) from this project.
 - Pointing with SteamVR's laser from a controller or a hand; touching, pressing and pinching with tracked hands.
 - Physics and collisions (Jolt), hand anchors, models from USD, USDZ and glTF files.
 - Hands that push things, hold them up and pick them up, for any app to use ([kit/README.md](kit/README.md)).
 
-What the SDK has of Apple's API, and what it leaves out, is in [DESIGN.md](DESIGN.md#the-swift-sdk). Full immersive apps and apps that draw with Metal are out of scope for now: on the Frame those are SteamVR games.
+The [SDK coverage notes](DESIGN.md#the-swift-sdk) list partial implementations. Some calls compile with no visible effect, including toolbars and sheets. Text entry, UIKit views, media playback, external Swift packages and room sensing are common porting obstacles. Full immersion and Metal renderers are outside this preview.
 
-## Trying it
+In a [survey of 126 Xcode projects](tools/COUNT.md), 20 passed a debug build with resources omitted. The survey did not run the apps. Use the importer on your own project and test its behavior before planning a release.
 
-On a Steam Frame, with podman (SteamOS has it):
+## Port your app
 
-```
-podman build -t localhost/framespace-sdk -f sdk/Containerfile sdk   # once: the SDK container, about 9 GB
-runtime/build.sh                    # the server
-sdk/build.sh                        # the apps' libraries (the first time: a few minutes)
-samples/bundle.sh samples/Shapes    # an app
-samples/run.sh Shapes               # opens it in the headset, with SteamVR on
-```
+Work in a FrameSpace source checkout on Steam Frame. The SDK comes with the source. The build scripts use Podman and need network access to fetch dependencies on the first build. Start by inspecting the Xcode target. Use only projects and dependencies you trust.
 
-For an upstream visionOS app, run `samples/Dicer/build.sh` followed by `samples/run.sh Dicer`. The [Dicer guide](samples/README.md#dicer) includes its headless interaction test. Open Shapes beside Dicer to try two independent apps.
-
-With no headset on, `runtime/build/framespace --headless OUT.png` is a shared space that draws to a picture ([runtime/README.md](runtime/README.md)).
-
-## Installing it
-
-```
-./pack.sh                      # build/FrameSpace/ and a .tar.gz of it: the server, the launcher and the bundled samples
-build/FrameSpace/install.sh    # into ~/.local/share/framespace, with a menu entry for each app
+```sh
+tools/port.py look /path/to/MyApp.xcodeproj
+podman build -t localhost/framespace-sdk -f sdk/Containerfile sdk
+sdk/build.sh
+tools/port.py check /path/to/MyApp.xcodeproj build/port/MyApp
 ```
 
-FrameSpace automatically uses [SteamVR eye tracking](runtime/README.md#steamvr-eye-tracking) for foveated rendering when available and permitted. Apps need no extra software and receive no gaze coordinates.
+Review `build/port/MyApp/report.json` for missing files, stand-ins and compiler diagnostics. [The importer](tools/README.md) works on generated copies, strips previews and rewrites visionOS conditionals. Keep edits in your own sources because regenerating the package can replace those copies. Check that the expected target, code paths and assets made it through.
 
-The pack is all a headset needs: unpacked there, its `install.sh` asks for no password and changes nothing of SteamVR's or SteamOS's, and `~/.local/share/framespace/uninstall.sh` takes it away again ([install/README.md](install/README.md)). An installed app opens from the menu, or with `~/.local/share/framespace/bin/framespace-open APP`.
+Once the debug build passes, make a release bundle. Use the executable name printed by the bundler in the second command. This example assumes the runtime above is installed.
 
-## Your own app
+```sh
+samples/bundle.sh build/port/MyApp
+"$HOME/.local/share/framespace/bin/framespace-open" "$PWD/build/port/MyApp/.build/bundle/MyApp"
+```
 
-From an Xcode project, `tools/port.py check PROJECT` makes the Swift package, builds it, and lists what the app uses that the SDK doesn't have yet ([tools/README.md](tools/README.md)). By hand: copy a sample's `Package.swift`, change the names, and put your visionOS app's Swift files in `Sources/` ([samples/README.md](samples/README.md#your-own-app)). A call the SDK doesn't have fails to build, and says which.
+Ship the whole bundle, including its libraries and resources. Provide a launcher or menu entry that passes the absolute executable path to `framespace-open`. Test from outside the checkout, with a second app open, after closing and reopening, and on the headset. See the [release checklist](RELEASE.md) for what to verify.
+
+## Try a known port from source
+
+With the SDK built as above, use the checkout's server to try [Dicer](samples/README.md#dicer). Its script verifies a pinned upstream archive and seven models. This path works without installing the runtime.
+
+```sh
+runtime/build.sh
+samples/Dicer/build.sh
+python3 -B tests/test_space_dicer.py -v
+samples/run.sh Dicer
+```
+
+To try a second app, run `samples/bundle.sh samples/Shapes` and `samples/run.sh Shapes`. With no headset on, `runtime/build/framespace --headless OUT.png` draws to a picture ([runtime guide](runtime/README.md)). The optional [demo pack](install/README.md) built by `./pack.sh` includes apps and menu entries.
 
 ## Where things are
 
@@ -59,8 +70,8 @@ From an Xcode project, `tools/port.py check PROJECT` makes the Swift package, bu
 | `runtime/` | The server, and its tests ([runtime/README.md](runtime/README.md)) |
 | `sdk/` | The Swift package apps depend on, its C libraries, and the SDK container |
 | `kit/` | What apps that play with hands would each write again: hands that push things and pick them up ([kit/README.md](kit/README.md)). It builds for Vision Pro too |
-| `samples/` | Six apps, and the scripts that bundle one and open it |
-| `install/` | What a pack installs with (`pack.sh` makes the pack) |
+| `samples/` | Seven apps, and the scripts that bundle one and open it |
+| `install/` | Standalone runtime installer and demo pack scripts |
 | `demo/` | Three small apps in C, on the C libraries alone |
 | `lib/` | What the server draws and shows with: sheets, GPU buffers, SteamVR |
 | `hands/` | Hands in from a tracker: the open feed (`hands/frametop/`) and SteamVR's skeletons (`hands/steamvr/`); what a tracker is told is round them (`hands/solids/`). [hands/README.md](hands/README.md) |
