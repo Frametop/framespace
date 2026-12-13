@@ -56,7 +56,7 @@ flatpak uninstall --user --delete-data io.github.frametop.FrameSpaceInstaller
 | Shared space | Multiple windows, volumes and mixed immersive spaces with shared depth |
 | Input | Controller pointing, tracked touches, presses and pinches |
 | 3D | USD, USDZ and glTF models, Jolt physics, collisions and hand anchors |
-| Examples | [Dicer](samples/README.md#dicer), [Hello World](samples/HelloWorld/README.md) and [five more samples](samples/README.md) |
+| Examples | [Dicer](samples/README.md#dicer), [Hello World](samples/HelloWorld/README.md), [FishSlop AR](samples/FishSlopAR/) and [five more samples](samples/README.md) |
 
 Controllers work without a hand tracker. Compatible trackers can provide hands through the [open feed](hands/README.md). The optional [hands kit](kit/README.md) lets apps push, hold and pick up objects.
 

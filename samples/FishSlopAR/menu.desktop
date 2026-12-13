@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FishSlop AR
+GenericName=Garden pond fishing
+Comment=Cast, reel and land fish with your hands or controllers
+Exec=@RUN@ FishSlopAR
+Icon=applications-games
+Categories=Game;SportsGame;
+Keywords=fishing;pond;fish;hands;frametop;

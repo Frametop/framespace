@@ -1,0 +1,20 @@
+// swift-tools-version:6.0
+import PackageDescription
+
+let package = Package(
+    name: "FishSlopAR",
+    dependencies: [.package(path: "../../sdk")],
+    targets: [
+        .target(name: "Fishery", path: "Core"),
+        .executableTarget(
+            name: "FishSlopAR",
+            dependencies: [
+                "Fishery", .product(name: "SwiftUI", package: "sdk"),
+                .product(name: "RealityKit", package: "sdk"),
+            ],
+            path: "Sources",
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "$ORIGIN/lib"])]),
+        .testTarget(name: "FisheryTests", dependencies: ["Fishery"], path: "Tests"),
+    ],
+    swiftLanguageModes: [.v5]
+)
