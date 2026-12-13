@@ -14,6 +14,7 @@ import test_space_apps as apps
 
 
 FLAT_DEPTHS = {'near': .4, 'far': 2.}
+OFF_AXIS = {'left': (165, 10), 'right': (195, -10)}
 
 
 def status(name):
@@ -38,12 +39,12 @@ def check_mode(mode, line):
         raise RuntimeError(f'Cannot credit {mode} for this capture. {line}')
 
 
-def capture(verify, label, mode, turn=None):
+def capture(verify, label, mode, turn=None, order=90, tilted=False):
     name = 'card-' + uuid.uuid4().hex[:12]
     env = dict(os.environ, FRAMESPACE_INSTANCE='.' + name)
     verify('guard')
     with subprocess.Popen([apps.SPACE, '--socket', name, '--apps', name+'-apps', '--quality', mode,
-                           '--order', '90', '--seconds', '40', '--hands-from', 'feed', '--status', '.25'],
+                           '--order', str(order), '--seconds', '40', '--hands-from', 'feed', '--status', '.25'],
                           stdout=subprocess.DEVNULL, env=env) as server:
         try:
             until = time.monotonic() + 8
@@ -57,10 +58,11 @@ def capture(verify, label, mode, turn=None):
                     time.sleep(.05)
             verify('guard')
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
-                optical_card.show(client, name+'-apps', text=label == 'text', flat_depth=FLAT_DEPTHS.get(label))
+                optical_card.show(client, name+'-apps', text=label == 'text', flat_depth=FLAT_DEPTHS.get(label.partition('-')[0]),
+                                  full_field=tilted)
                 time.sleep(.8)
                 if turn:
-                    turn(name)
+                    turn(name, label)
                 before = status(name)
                 check_mode(mode, before)
                 result = json.loads(verify('snapshot', label, '--capture'))
@@ -79,8 +81,10 @@ def capture(verify, label, mode, turn=None):
                     server.kill()
 
 
-def compare(shots, flat=False):
+def compare(shots, flat=False, tilted=False):
     measure = optical_card.flat_range if flat else optical_card.measure
+    if tilted:
+        measure = optical_card.pond_range
     results = {}
     for mode, path in shots.items():
         image = apps.read_png(path)
@@ -94,6 +98,14 @@ def compare(shots, flat=False):
     return results
 
 
+def relocations(shot):
+    lines = (shot.parents[1]/'sheet.txt').read_text().splitlines()
+    counts = [re.search(r'relocations (\d+)', line) for line in lines]
+    if len(counts) != 2 or not all(counts):
+        raise RuntimeError('Missing relocation counts')
+    return min(int(count.group(1)) for count in counts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -104,13 +116,17 @@ def main():
     experiment.add_argument('--tint', action='store_true', help='check inset colour on flat fields at 40 cm and 2 m')
     experiment.add_argument('--focus', action='store_true', help='compare fitted and head-forward foveation')
     experiment.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
-    parser.add_argument('--turn', action='store_true', help='also test head-directed inset relocation and return')
+    parser.add_argument('--turn', action='store_true', help='capture off-axis colour with --tint, or return after turns with --inset')
+    parser.add_argument('--order', type=int, default=90, help='base overlay order (launcher 23, default server 4)')
     args = parser.parse_args()
-    if args.turn and not args.inset:
-        parser.error('--turn requires --inset')
+    if args.turn and not (args.inset or args.tint):
+        parser.error('--turn requires --inset or --tint')
+    tilted = args.tint and args.turn
     modes = {'plain': 'fitted', 'text': 'fitted'} if args.text else {'fitted': 'fitted', 'uniform': 'uniform'}
     if args.tint:
         modes = dict.fromkeys(FLAT_DEPTHS, "inset-head")
+    if tilted:
+        modes = {f'{depth}-{side}': 'inset-head' for depth in FLAT_DEPTHS for side in OFF_AXIS}
     if args.inset:
         modes = {'fitted': 'fitted', 'inset': 'inset-head'}
     if args.focus:
@@ -130,23 +146,35 @@ def main():
         def verify(*command):
             return subprocess.check_output([tool, *command], cwd=root, text=True, timeout=80)
 
-        def turn(name):
-            for yaw in (160, 200, 180):
-                verify('guard')
-                subprocess.run([root/'testbench/frame-testbench', 'pose', 'set', '--position', '0', '1.6', '0',
-                                '--rotation', str(yaw), '0', '0'], check=True, cwd=root, stdout=subprocess.DEVNULL)
-                time.sleep(.5)
+        def pose(yaw, pitch):
+            verify('guard')
+            subprocess.run([root/'testbench/frame-testbench', 'pose', 'set', '--position', '0', '1.6', '0',
+                            '--rotation', str(yaw), str(pitch), '0'], check=True, cwd=root, stdout=subprocess.DEVNULL)
+            time.sleep(.5)
+
+        def turn(name, label):
+            angles = [OFF_AXIS[label.partition('-')[2]]] if tilted else [(160, 0), (200, 0), (180, 0)]
+            for yaw, pitch in angles:
+                pose(yaw, pitch)
                 check_mode('inset-head', status(name))
 
         apps.built()
-        shots = {label: capture(verify, label, mode, turn if args.turn and label == 'inset' else None)
-                 for label, mode in modes.items()}
+        shots = {}
+        for label, mode in modes.items():
+            if tilted:
+                pose(180, 0)
+            move = args.turn and (tilted or label == 'inset')
+            shots[label] = capture(verify, label, mode, turn if move else None, args.order, tilted)
     if args.turn:
-        for line in (shots['inset'].parents[1]/'sheet.txt').read_text().splitlines():
-            count = re.search(r'relocations (\d+)', line)
-            if not count or int(count.group(1)) < 2:
-                raise RuntimeError('Inset did not relocate and return')
-    results = compare(shots, args.tint)
+        # A turn can refit the entire sheet. Require at least one actual
+        # inset move at each depth, in addition to checking all four fields.
+        if tilted:
+            for depth in FLAT_DEPTHS:
+                if not any(relocations(shots[f'{depth}-{side}']) for side in OFF_AXIS):
+                    raise RuntimeError(f'No off-centre inset at {depth} depth')
+        elif relocations(shots['inset']) < 2:
+            raise RuntimeError('Inset did not relocate and return')
+    results = compare(shots, args.tint, tilted)
     print(json.dumps(results, indent=2))
     if args.tint and any(max(eye['rgb_range']) > 4 for pair in results.values() for eye in pair):
         raise ValueError('Flat field changed colour across the inset')

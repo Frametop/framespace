@@ -13,6 +13,7 @@ from bench_upload import packet
 CYCLES = (20, 54, 90, 54, 20)
 SIDE = 1024
 RIM = 64
+TEAL = (42, 132, 152)
 
 
 def texture(flat=False):
@@ -44,7 +45,7 @@ def resource(client, kind, header, data):
         os.close(fd)
 
 
-def show(client, name, text=False, flat_depth=None):
+def show(client, name, text=False, flat_depth=None, full_field=False):
     client.settimeout(4)
     client.connect('\0' + name)
     client.send(packet(1, struct.pack('I64s', 1, b'OpticalCard')))
@@ -64,7 +65,10 @@ def show(client, name, text=False, flat_depth=None):
     mesh = struct.pack('64f15I', *vertices, *([0, 0, 1] * 8), *uv,
                        0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 0, 12, 0)
     resource(client, 4, (1, 8, 12, 1), mesh)
-    resource(client, 5, (1, SIDE, SIDE, 1), texture(flat_depth is not None))
+    # A turn takes the magenta reference rim out of the screenshot. Give
+    # both the card and its wide surround the same opaque pond colour.
+    pixels = bytes((*TEAL, 255)) * SIDE**2 if full_field else texture(flat_depth is not None)
+    resource(client, 5, (1, SIDE, SIDE, 1), pixels)
     flags = 3 | (16 if text else 0)  # FT_MAT_UNLIT | FT_MAT_DOUBLE_SIDED, optionally FT_MAT_TEXT
     client.send(packet(6, struct.pack('II11f4I', 1, flags, *([1]*4), *([0]*7), 1, 0, 0, 0)))
     client.send(packet(8, struct.pack('3I64s', 1, 1, 0, b'Card')))
@@ -113,15 +117,27 @@ def interior(picture, eye):
 def flat_range(picture, eye):
     """Measure the channel excursion inside the rim, leaving the border filter out."""
     spans, size = interior(picture, eye)
+    return field_range(picture, eye, spans[12:-12:4], size, (224, 168, 112))
+
+
+def pond_range(picture, eye):
+    """Sample the central 80% of each eye, including both sides of the fade."""
+    width, height, _, _ = picture
+    half = width // 2
+    spans = ((y, half//10, half*9//10) for y in range(height//10, height*9//10, 4))
+    return field_range(picture, eye, spans, half*8//10, TEAL)
+
+
+def field_range(picture, eye, spans, size, reference):
     width, _, channels, rows = picture
     offset = eye * (width // 2)
     values = [[], [], []]
-    for y, a, b in spans[12:-12:4]:
+    for y, a, b in spans:
         for c in range(3):
             values[c].extend(rows[y][(offset+a+12)*channels+c:(offset+b-12)*channels:4*channels])
     for v in values:
         v.sort()
-    if any(abs(v[len(v)//2]-ref) > 50 for v, ref in zip(values, (224, 168, 112))):
+    if any(abs(v[len(v)//2]-ref) > 50 for v, ref in zip(values, reference)):
         raise ValueError(f'eye {eye}: missing flat field')
     return {'width': size, 'rgb_range': [v[-1-len(v)//100]-v[len(v)//100] for v in values]}
 

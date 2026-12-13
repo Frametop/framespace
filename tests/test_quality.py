@@ -115,6 +115,18 @@ class QualityTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'obstructed'):
             flat_range(picture, 0)
 
+    def test_off_axis_field_detects_a_dark_rim_in_one_eye(self):
+        from optical_card import pond_range
+        water, rim = bytes((42, 132, 152)), bytes((45, 45, 109))
+        row = water * 320
+        # Sample across the same colour step seen at the edge of the pond.
+        shaded = water * 140 + rim * 40 + water * 140
+        picture = (640, 320, 3, [row + shaded] * 320)
+        self.assertEqual(pond_range(picture, 0)['rgb_range'], [0, 0, 0])
+        self.assertEqual(pond_range(picture, 1)['rgb_range'], [3, 87, 43])
+        with self.assertRaisesRegex(ValueError, 'missing flat field'):
+            pond_range((640, 320, 3, [bytes(640 * 3)] * 320), 1)
+
     def test_optical_capture_rejects_a_blank_eye(self):
         from optical_card import measure
         with self.assertRaisesRegex(ValueError, 'missing'):

@@ -15,6 +15,12 @@ Use `--tint` with the guarded capture or offline command. Both shots require an 
 
 In guarded SteamVR captures on 2026-12-13, the warm card on 8f3593d varied by 33 red, 27 green and 20 blue levels in each eye at both distances. With straight colour on 7968ff8 the ranges were 1, 0 and 0 respectively. The inner widths were 605–606 pixels. The reader ignores isolated scanlines from the filtered border before testing continuity. Both sets of saved images used this same check.
 
+### Off-centre colour
+
+Use `--tint --turn --order 23` for the launcher and repeat with `--order 4` for the server default. Start at yaw 180° as above. Each new card fills the field with a uniform teal surface. At both 40 cm and 2 m the probe captures yaw 165° with pitch 10° and yaw 195° with pitch −10° while the head is still turned. An individual turn may move the whole sheet. At each depth at least one turn must relocate the inset. Each eye must stay within four levels per channel between the 1st and 99th percentiles. Use `--read RUN_DIRECTORY --tint --turn` to repeat the measurement without moving the headset.
+
+On 2026-12-13 at launcher order 23, equal overlay priorities reproduced the ring on the right turn. At 40 cm the RGB ranges were 118/115/151 in the left eye and 104/105/121 in the right. At 2 m they were 119/116/152 and 104/105/122. Giving the inset order 24 reduced all ranges to zero with detail active. The default pair (4 and 5) also gave zero in both eyes at both distances. The left turn moved the sheet and passed even with equal priorities. A centred test alone cannot exclude this failure.
+
 ## First guarded run on Steam Frame
 
 On 2026-12-12 an obstruction covered the lower right of both eyes facing forward. The reader rejected the pair. Facing 180° away from the desktop, both eyes showed the complete chart. The server held 2048 × 1664 and 2560 × 2080 respectively before and after the captures, with 435 and 544 pixels per tangent. The screenshots were cropped 1920 × 1080 stereo pairs.

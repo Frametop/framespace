@@ -18,7 +18,9 @@ bool Layer::Make(const vroutput::Maker &maker, const std::string &key, int order
         const auto name = key + ".inset" + std::to_string(i);
         if (!s.overlay.Make(maker,name.c_str(),"FrameSpace detail",order)) return false;
         const auto id = s.overlay.handle();
-        if (api->SetOverlayFlag(id,vr::VROverlayFlags_SideBySide_Parallel,true) ||
+        uint32_t actual = 0;
+        if (api->GetOverlaySortOrder(id,&actual) || actual != uint32_t(order) ||
+            api->SetOverlayFlag(id,vr::VROverlayFlags_SideBySide_Parallel,true) ||
             api->SetOverlayFlag(id,vr::VROverlayFlags_IsPremultiplied,false) ||
             api->SetOverlayMouseScale(id,&flat)) return false;
         for (auto &b : s.buffer) if (!vroutput::Make(maker,2*width,height,b)) return false;

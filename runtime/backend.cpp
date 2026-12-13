@@ -129,6 +129,9 @@ class SheetBackend : public Backend {
 public:
     SheetBackend(quality::Session &trial, gaze::Control *eyes, latch::Observer *observer) : observer_(observer), eyes_(eyes), trial_(trial), standing_(trial.mode != quality::Mode::Baseline) {}
     bool Make(const vroutput::Maker &maker, int side, int order) override {
+        // Keep the pair below Frametop's hands (100). Equal sort keys let
+        // a displaced inset draw before the base and occlude it at the rim.
+        if (trial_.inset()) order = std::min(order, 98);
         auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
         if (side > 2048) {
             const auto extra = trial_.mode == quality::Mode::Focus ? focus::Pass::bytes : 0;
@@ -151,7 +154,7 @@ public:
             inset_ = std::make_unique<inset::Layer>();
             if (!sheet_.Admit(side,kSamples,inset::Layer::bytes) ||
                 !sheet_.Verified(side,kSamples,inset::Layer::bytes) ||
-                !inset_->Make(maker,session::OverlayKey(),order)) {
+                !inset_->Make(maker,session::OverlayKey(),order + 1)) {
                 inset_->Free(maker);
                 inset_.reset();
                 trial_.Lower("inset unavailable");
