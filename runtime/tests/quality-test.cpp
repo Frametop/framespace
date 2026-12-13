@@ -6,7 +6,7 @@ int main() {
     Request req;
     assert(req.cap() == 1024 && req.cap(true) == 2048);
     assert(req.Parse("baseline") && req.cap() == 2048);
-    assert(req.Parse("uniform") && req.cap() == 2560 && !req.Parse("gaze"));
+    assert(req.Parse("uniform") && req.cap() == 2560 && !req.Parse("unsupported"));
     Session projection(req, false);
     assert(projection.cap == 2048 && projection.mode == Mode::Baseline);
     Session steady(req, true);
@@ -50,6 +50,13 @@ int main() {
     failed.Lower("focus draw failed");
     assert(failed.mode == Mode::Fitted && failed.pending);
     assert(Session(req, false).mode == Mode::Baseline);
+    for (auto name : {"shadow","gaze"}) {
+        assert(req.Parse(name) && Eyes(req.mode) && req.cap() == 2560);
+        Session eyes(req, true);
+        assert(eyes.mode == Mode::Focus && eyes.requested == req.mode);
+        eyes.Lower("late frames");
+        assert(eyes.mode == Mode::Fitted && eyes.cap == 2048);
+    }
     req.side = 1792;
     Session small(req, true);
     assert(small.cap == 1792);

@@ -1,4 +1,4 @@
-// Sheet quality and the one-way live cost limit. Focus follows the head, never gaze.
+// Sheet quality and the one-way live cost limit. Keep eye policy separate from GPU quality.
 #pragma once
 
 #include <algorithm>
@@ -11,19 +11,21 @@
 
 namespace quality {
 
-enum class Mode { Baseline, Fitted, Uniform, Focus };
+enum class Mode { Baseline, Fitted, Uniform, Focus, Shadow, Gaze };
+inline bool Eyes(Mode m) { return m == Mode::Shadow || m == Mode::Gaze; }
 inline const char *Name(Mode m) {
+    if (Eyes(m)) return m == Mode::Gaze ? "gaze" : "shadow";
     return m == Mode::Baseline ? "baseline" : m == Mode::Fitted ? "fitted" : m == Mode::Focus ? "focus" : "uniform";
 }
 
-inline bool Large(Mode m) { return m == Mode::Uniform || m == Mode::Focus; }
+inline bool Large(Mode m) { return m == Mode::Uniform || m == Mode::Focus || Eyes(m); }
 
 struct Request {
     Mode mode = Mode::Baseline;
     bool specified = false;
     int side = 0;
     bool Parse(const std::string &value) {
-        for (Mode m : {Mode::Baseline, Mode::Fitted, Mode::Uniform, Mode::Focus})
+        for (Mode m : {Mode::Baseline, Mode::Fitted, Mode::Uniform, Mode::Focus, Mode::Shadow, Mode::Gaze})
             if (value == Name(m)) return mode = m, specified = true;
         return false;
     }
@@ -46,6 +48,7 @@ struct Picture {
 class Session {
 public:
     Session(Request request, bool sheet) : requested(request.mode), mode(request.mode), cap(request.cap()) {
+        if (Eyes(mode)) mode = Mode::Focus;
         if (mode == Mode::Focus) reason = "head forward";
         if (!sheet && mode != Mode::Baseline) mode = Mode::Baseline, reason = "projection";
         if (!Large(mode)) cap = std::min(cap, 2048);
@@ -107,7 +110,7 @@ public:
         std::snprintf(out, sizeof out, "quality %s/%s cap %d (%s), %.0f px/tan, fit %d, %u handoffs, %d recoveries, GPU p50/95/99 %.2f/%.2f/%.2f ms (%zu recent, %llu/%llu timed), late %u/%u",
                       Name(requested), Name(mode), cap, reason, density, arm, handoffs, recovered, pct(50), pct(95), pct(99), n,
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
-        if (requested == Mode::Focus)
+        if (requested == Mode::Focus || Eyes(requested))
             return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) + ", last " + pass;
         return out;
     }

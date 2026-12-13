@@ -1,6 +1,6 @@
 # Sharper text and foveated rendering on Steam Frame
 
-**Implementation status, 2026-12-12.** [The launcher](README.md#trying-sharper-text) supports the three direct modes and an opt-in `focus` experiment. Baseline stays the default. Focus follows the headset. It makes no eye tracking calls and never changes app input, placement or physics. Shadow and gaze remain design proposals. The command line rejects both.
+**Implementation status, 2026-12-12.** [The launcher](README.md#trying-sharper-text) supports three direct modes, head-directed `focus`, and experimental [shadow and gaze modes](README.md#eye-tracking-trial). Baseline stays the default. Focus follows the headset. It makes no eye tracking calls and never changes app input, placement or physics. Eye tracking requires separate permission and remains off by default.
 
 ## Head-directed rendering
 
@@ -25,6 +25,16 @@ Each [focus benchmark](../tests/bench_quality.py) times fitted, uniform and focu
 Both motion runs saved 13–15% at p95 versus uniform. Fitted remained cheaper at p95 in motion. Focus cost 0.23–0.26 ms median CPU per moving picture versus 0.08–0.09 ms for uniform. All modes made three refits with twelve overlap pictures. Focus drew 888 detail pairs and 24 peripheral-only faces across the twelve handoff pictures. All 300 still pictures used detail. The replay excludes app intake, compositor timing and tracking.
 
 [The optical test](../tests/OPTICS.md) measures the center after SteamVR composition. The [offscreen regression](focuschart.cpp) checks one-pixel bars through both detail tiles, transparency across the blend, depth, the stereo seam and clearing after an eye disappears. Neither test establishes comfort, sustained deadlines or readability in the periphery during a walk. Keep focus opt-in while these remain open.
+
+## Eye tracking implementation
+
+[OpenVR sampling](eyelive.cpp) uses IVRSystem::GetEyeTrackedFoveationCenter without action sets or camera access. It leaves SteamVR settings unchanged. [The poll gate](eyepoll.h) requires a visible large sheet with app scenes, valid tracking, a known refresh, a full second of positive headset activity, no dashboard or scene app, SteamVR eye permission and a [local grant](eyeconsent.cpp). It reads at most once per refresh. SteamVR activity is a proxy for wear. It cannot establish physical presence with certainty.
+
+[Geometry](eyemath.h) inverts the two perspective equations for each eye at unit depth and rotates the results into head space. The planner uses the predicted head pose once. The midpoint ray checks for a plausible scene box and consistent vergence. Each eye's own ray determines its exact tile through the sheet. Crossing an object edge cannot change that projection through a depth estimate. A 7° cone and a 128-pixel center limit keep small changes inside the current core. A point in empty space or with an unserviceable margin keeps head focus.
+
+[The controller](gaze.h) requires three changing valid pairs and rejects stale samples after 33 ms. The provider gives no exposure timestamp. The changed count is a proxy, and repeated or filtered readings can hide the actual sensor rate. A 15 Hz stream with repeated values may never acquire. Loss clears the steering state. The next eligible draw uses head focus. Each fence acknowledges only the revision it rendered.
+
+The offline GPU chart holds the head still, directs a synthetic glance at off-center single-pixel stripes, checks both eyes for full contrast and revokes permission to restore the original image. No wearer data enters this test. The live provider remains unverified. First check access, cadence and repeat counts on this Frame in shadow. For a controlled wearer trial confirm left, right, up and down, blink recovery, comfort when turning, return from standby and game transitions. Compare shadow coverage with steered draws. If head coverage is already at least 95%, leave steering off for ordinary use. The experimental steer permission is a manual decision. The server never promotes a shadow trial.
 
 ## Earlier direct trials on one Frame
 
@@ -74,7 +84,7 @@ With the approximate replay method above, placements rose from 69 to 72 in this 
 
 ## Original design and remaining experiments
 
-The following is the design record. The implemented choices above supersede the candidate sizes, target selection, budgets and rollout below. The gaze and wearer checks remain open.
+The following is the design record. The implemented choices above supersede the candidate sizes, target selection, budgets and rollout below. Live gaze and wearer checks remain open.
 
 ### What to improve
 
@@ -155,8 +165,8 @@ In [headless mode](headless.cpp) keep the PNG canvas default of 512 and its 1024
 | fitted | 2048 | Stage 1 fit and filtering experiment |
 | uniform | 2560 | Direct full-resolution control |
 | focus | 2560 | Stage 2 stable focus |
-| shadow (proposed) | 2560 | Draw stable focus and measure gaze coverage only with consent |
-| gaze (proposed) | 2560 | Steer only after a successful shadow trial, fall back to focus |
+| shadow | 2560 | Draw stable focus and measure gaze coverage only with consent |
+| gaze | 2560 | Steer only after a successful shadow trial, fall back to focus |
 
 Proposed modules under runtime are cropplan.h for pure geometry and clip remapping, quality.h for policy, qualitystats.h for metrics, foveation_pass.cpp for scratch and GL composition, gaze.cpp for validity and scheduling, and vractions.cpp only if needed for the shared manifest. Inject both a provider boundary (foveation center or eye action) and a revocable consent reader into gaze.cpp. A pure fit chooser evaluates coverage and the 15% threshold, passing explicit candidate parameters to Place and Along. Keep the policy outside Standing. Inject mode settings and a sheet-only quality::Session at the sheet factory without expanding the generic [backend](backend.h) contract. [The live loop](space.cpp) owns the session and freezes one focus snapshot and revision per draw. The sheet returns the next calm or roomy deadline, pending cap, accepted revision, effective tier and aggregate counters through that session. Fold deadlines into the loop's next wake and treat any pending revision or refit as dirty until acknowledged. Never retire a newer revision on an older fence. The projection backend needs no session. Reuse these collaborators for headless tests. [The benchmark](bench.cpp) uses a different fit and blocking finish. Extend it to replay the real standing plan, both eyes, handoff and composite. Measure live behavior passively during ordinary use.
 

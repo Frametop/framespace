@@ -67,7 +67,7 @@ bool Pass::Make() {
 Pass::~Pass() { if (program_) glDeleteProgram(program_); }
 
 bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std::vector<world::Draw> &draws,
-                const meshgpu::Eye eyes[2], const float light[3], const avatar::Vec *target) {
+                const meshgpu::Eye eyes[2], const float light[3], const Centres *target) {
     const int w = eyes[0].w, h = eyes[0].h;
     if (w <= 0 || h <= 0 || eyes[1].w != w || eyes[1].h != h || !program_ || !destination) return false;
     const double scale = std::min(1., double(kBase) / std::max(w,h));
@@ -80,7 +80,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
         b = eyes[e];
         b.x = e*bw, b.y = 0, b.w = bw, b.h = bh;
         if (detail) {
-            tiles[e] = Project(b.clip, w, h, *target);
+            tiles[e] = Project(b.clip, w, h, target->at[e]);
             detail = tiles[e].any();
         }
     }

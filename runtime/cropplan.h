@@ -1,5 +1,4 @@
-// One head-forward focus point, projected independently into both final eye
-// images. Coordinates here are local to an eye, in its existing GL row order.
+// Focus points projected independently into both final eye images. Coordinates here are local to an eye, in its existing GL row order.
 #pragma once
 
 #include <array>
@@ -11,6 +10,12 @@ namespace focus {
 constexpr int kCore = 512, kFeather = 64, kGuard = 2;
 constexpr int kTile = kCore + 2 * (kFeather + kGuard);
 constexpr int kBase = 1280;
+struct Centres {
+    avatar::Vec at[2];
+    Centres() = default;
+    Centres(avatar::Vec common) : at{common, common} {}
+};
+
 struct Crop {
     int x = 0, y = 0, w = 0, h = 0;
     bool any() const { return w > 0 && h > 0; }
@@ -18,9 +23,7 @@ struct Crop {
 
 // Pressing, picking and focus must not affect each other. Use the nearest
 // forward intersection with the app bounds, including non-interactive glass.
-inline avatar::Vec Target(const sheetplan::Head &h, const std::vector<world::Draw> &draws) {
-    const sheetplan::Look look(h);
-    const auto &a = look.between, &b = look.ahead;
+inline double Distance(avatar::Vec a, avatar::Vec b, const std::vector<world::Draw> &draws, bool clipped = false) {
     const float origin[] = {float(a.x),float(a.y),float(a.z)};
     const float ray[] = {float(b.x),float(b.y),float(b.z)};
     float best = sheetplan::kFar;
@@ -39,9 +42,22 @@ inline avatar::Vec Target(const sheetplan::Head &h, const std::vector<world::Dra
                 lo = std::max(lo, std::min(u, v)), hi = std::min(hi, std::max(u, v));
             }
         }
+        if (clipped && lo <= hi) {
+            float near[3], local[3];
+            for (int i = 0; i < 3; ++i) near[i] = origin[i] + ray[i]*lo;
+            math34::Apply(d.sceneInverse,near,local);
+            for (int i = 0; i < 3; ++i)
+                if (local[i] < d.clipLo[i] || local[i] > d.clipHi[i]) hi = -1;
+        }
         if (lo <= hi && lo > sheetplan::kClip) best = lo;
     }
-    return a + b * (best < sheetplan::kFar ? best : 1.);
+    return best;
+}
+
+inline avatar::Vec Target(const sheetplan::Head &h, const std::vector<world::Draw> &draws) {
+    const sheetplan::Look look(h);
+    const auto best = Distance(look.between,look.ahead,draws);
+    return look.between + look.ahead * (best < sheetplan::kFar ? best : 1.);
 }
 
 inline Crop Project(const viewmath::Mat4 &clip, int w, int h, const avatar::Vec &point) {

@@ -31,6 +31,7 @@ class QualityTest(unittest.TestCase):
         apps.built()
         log = subprocess.check_output([apps.SPACE, '--quality-test'], text=True, timeout=20)
         self.assertIn('edge: 2 samples', log)
+        self.assertIn('eyes: synthetic stereo glance and withdrawal passed', log)
         self.assertIn('focus: stereo bars, alpha, occlusion, seam and reuse passed', log)
         cards = {}
         for line in log.splitlines():

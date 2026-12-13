@@ -73,7 +73,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     sheetplan::Pixels oldPx;
     int overlap = 0, pairs = 0;
     unsigned detail = 0, baseOnly = 0;
-    auto draw = [&](const meshgpu::Eye *views, const avatar::Vec *point) {
+    auto draw = [&](const meshgpu::Eye *views, const focus::Centres *point) {
         if (split && std::max(views[0].w, views[0].h) > 2048)
             return pass.Draw(output.fbo, renderer, draws, views, light, point);
         glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
@@ -110,7 +110,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         }
         const auto before = pass.pairs, reduced = pass.baseOnly;
         timer.Begin({gpu.size(), request.mode, pair});
-        const auto point = split && !pair ? focus::Target(head, draws) : avatar::Vec{};
+        const focus::Centres point = split && !pair ? focus::Target(head, draws) : avatar::Vec{};
         if (!draw(eyes, pair ? nullptr : &point) || (pair && !draw(old, nullptr))) {
             timer.End();
             return std::fprintf(stderr, "space: stereo draw failed\n"), false;

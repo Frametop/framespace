@@ -20,6 +20,8 @@
 #include <memory>
 #include <string>
 
+namespace gaze { class Control; }
+
 namespace backend {
 
 using sheetplan::Head;
@@ -68,6 +70,6 @@ bool SheetView(const Head &head, const std::vector<world::Draw> &draws, int side
 void Light(float out[3]);
 
 // "sheet" or "projection"; null for a name it doesn't know.
-std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial);
+std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial, gaze::Control *eyes);
 
 }  // namespace backend

@@ -3,6 +3,7 @@
 // picture of a model standing as a volume (picture.h).
 #include "../sdk/Sources/CFTSpace/include/ftspace.h"
 #include "commands.h"
+#include "eyeconsent.h"
 #include "bench.h"
 #include "headless.h"
 #include "picture.h"
@@ -16,8 +17,9 @@ namespace {
 
 int Usage() {
     std::fprintf(stderr,
-                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
+                 "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus|shadow|gaze] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
                  "       framespace --headless OUT.png [--quality baseline|fitted|uniform|focus] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
+                 "       framespace --eye-consent status|shadow|steer|off\n"
                  "       framespace --quality-test\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
@@ -26,6 +28,7 @@ int Usage() {
 }  // namespace
 
 int main(int argc, char **argv) {
+    if (argc == 3 && !std::strcmp(argv[1], "--eye-consent")) return eyeconsent::Command(argv[2]);
     if (argc == 2 && !std::strcmp(argv[1], "--quality-test")) return bench::Chart();
     if (argc == 3 && !std::strcmp(argv[1], "--ready")) {
         char why[256]{};
@@ -79,6 +82,7 @@ int main(int argc, char **argv) {
         else if (snapshot && opt == "--size") picture.size = int(n);
         else return Usage();
     }
+    if (quality::Eyes(live.quality.mode) && (!headlessOut.empty() || live.backend != "sheet")) return Usage();
     if (!headlessOut.empty()) return headless::Run(live, headlessOut);
     return snapshot ? spacepicture::Snapshot(picture) : space::Run(live);
 }

@@ -8,6 +8,7 @@
 #include "../hands/frametop/handtiming.h"
 #include "admin.h"
 #include "gputime.h"
+#include "eyelive.h"
 #include "handsin.h"
 #include "input.h"
 #include "laser.h"
@@ -87,10 +88,11 @@ public:
         uint64_t frame = 0;
         const bool known = vr::VRSystem()->GetTimeSinceLastVsync(&since, &frame) && since >= 0 && since <= 0.1;
         const double at = double(MonoNs()) / 1e9;
-        vsync_.sinceS = known ? since : 0, count_ = frame, vsyncAt_ = at - vsync_.sinceS;
+        vsync_.sinceS = known ? since : 0, count_ = known ? frame : 0, vsyncAt_ = at - vsync_.sinceS;
         pace.Now(at, vsync_, count_, known);
     }
 
+    uint64_t frame() const { return count_; }
     void Write(trace::Trace &trace) const { trace.Vsync(vsyncAt_, count_, vsync_.toPhotonsS, vsync_.hz); }
 
 private:
@@ -107,7 +109,9 @@ int Run(const Ask &ask) {
     signal(SIGTERM, Stop);
     setvbuf(stdout, nullptr, _IOLBF, 0);
     quality::Session trial(ask.quality, ask.backend == "sheet");
-    auto show = backend::Make(ask.backend, trial);
+    std::unique_ptr<gaze::Live> eyes;
+    if (quality::Eyes(trial.requested)) eyes = std::make_unique<gaze::Live>(trial.requested == quality::Mode::Gaze);
+    auto show = backend::Make(ask.backend, trial, eyes ? &eyes->control : nullptr);
     if (!show) return std::fprintf(stderr, "space: no backend called %s (sheet or projection)\n", ask.backend.c_str()), 2;
     handsin::From handsFrom = handsin::From::Auto;
     if (!handsin::ParseFrom(ask.handsFrom, handsFrom)) return std::fprintf(stderr, "space: hands from auto, feed or steamvr, not %s\n", ask.handsFrom.c_str()), 2;
@@ -162,7 +166,7 @@ int Run(const Ask &ask) {
         panes::Panes panes;
         solids::Teller teller;
         trace::Trace trace;
-        if (status == 0 && !trace.Open(ask.trace)) std::fprintf(stderr, "space: can't write %s\n", ask.trace.c_str());
+        if (!eyes && status == 0 && !trace.Open(ask.trace)) std::fprintf(stderr, "space: can't write %s\n", ask.trace.c_str());
         int64_t listedAt = 0;   // what's drawn, in the trace
         std::string pressed;   // the last rays pressing, as logged
         double drawnFor[3][4] = {};
@@ -175,8 +179,10 @@ int Run(const Ask &ask) {
             const auto tick = std::chrono::steady_clock::now();
             const int64_t now = MonoNs();
             vr::VREvent_t ev;
-            while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev))
+            while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev)) {
+                if (eyes) eyes->Event(ev);
                 if (ev.eventType == vr::VREvent_Quit) vr::VRSystem()->AcknowledgeQuit_Exiting(), g_stop = 1;
+            }
 
             vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, poses, vr::k_unMaxTrackedDeviceCount);
             const vr::TrackedDevicePose_t &hp = poses[vr::k_unTrackedDeviceIndex_Hmd];
@@ -226,12 +232,18 @@ int Run(const Ask &ask) {
                 if (result != vroutput::Result::Passed) return;
                 const double at = double(MonoNs()) / 1e9;
                 trial.Presented(at);
+                if (eyes) eyes->control.Presented();
                 pace.Up(at - beganAt), trace.Up(at, show->face(), show->changing());
             };
             put();
             if (status) break;
             gpu.Tick(trial);
             display.Look(pace);
+            if (eyes) {
+                const auto size = show->size();
+                eyes->Tick(trial.mode == quality::Mode::Focus && show->visible() && !show->changing() &&
+                           std::max(size.w,size.h) > 2048, hp, display.frame(), world);
+            }
             if (valid && trace.on()) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
@@ -241,7 +253,8 @@ int Run(const Ask &ask) {
             const bool screensChanged = valid && !show->drawing() && !show->changing() && show->ScreensChanged(double(now) / 1e9);
             if (screensChanged) drawnVersion = ~0ull;
             const bool refit = !show->changing() && trial.Due(double(now) / 1e9);
-            const bool moved = refit || world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
+            const bool glance = eyes && show->visible() && !show->changing() && eyes->control.Due();
+            const bool moved = refit || glance || world.version() != drawnVersion || in.version() != drawnInput || volume::Moved(drawnFor, pose);
             if (valid && !show->drawing() && moved && pace.Due(double(MonoNs()) / 1e9, gpu.usual() > 0 && gpu.usual() <= kCheapMs ? 1 : 2)) {
                 // for where the head will be when it's seen
                 beganAt = double(MonoNs()) / 1e9;
@@ -280,6 +293,7 @@ int Run(const Ask &ask) {
                               show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
                 line = text;
                 if (ask.backend == "sheet") line += "; " + trial.Status();
+                if (eyes) line += "; " + eyes->control.Status();
                 if (ask.status > 0) std::printf("%s\n", line.c_str());
                 draws = 0, lastStatus = now, cpu0 = cpu1;
             }

@@ -1,5 +1,6 @@
 // How framespace shows its one shared pass (backend.h).
 #include "session.h"
+#include "gaze.h"
 #include "backend.h"
 
 #include "../lib/draw/billboard.h"
@@ -124,7 +125,7 @@ std::vector<screenfit::Screen> Screens() {
 
 class SheetBackend : public Backend {
 public:
-    explicit SheetBackend(quality::Session &trial) : trial_(trial), standing_(trial.mode != quality::Mode::Baseline) {}
+    SheetBackend(quality::Session &trial, gaze::Control *eyes) : eyes_(eyes), trial_(trial), standing_(trial.mode != quality::Mode::Baseline) {}
     bool Make(const vroutput::Maker &maker, int side, int order) override {
         auto make = [&] { return sheet_.Make(maker, session::OverlayKey().c_str(), "Frametop space", order, trial_.cap, kSamples); };
         if (side > 2048) {
@@ -193,6 +194,7 @@ public:
             return false;
         }
         trial_.Begin(still || sheet_.changing());
+        if (eyes_) eyes_->Begin();
         // A static view still needs a detail draw after the outgoing
         // overlay retires. Never change the plane for focus movement.
         if (focus_ && trial_.last.overlap) trial_.pending = true;
@@ -234,7 +236,12 @@ private:
         p.gpu.Begin(trial_.last);   // the second view continues the same query
         if (focus_ && std::max(at.w, at.h) > 2048) {
             const bool detail = !trial_.last.overlap && trial_.mode == quality::Mode::Focus;
-            const auto point = detail ? focus::Target(p.head, p.draws) : Vec{};
+            const auto forward = detail ? focus::Target(p.head, p.draws) : Vec{};
+            focus::Centres point(forward);
+            if (detail && eyes_ && eyes[0].sees && eyes[1].sees) {
+                const gaze::View view{p.head,{eyes[0].clip,eyes[1].clip},at.w,at.h,forward};
+                point = eyes_->Choose(view,p.draws);
+            }
             if (focus_->Draw(sheet_.composite(), r, p.draws, eyes, light, detail ? &point : nullptr)) {
                 trial_.pass = focus_->pairs > trial_.pairs ? "detail" : "base";
                 trial_.pairs = focus_->pairs, trial_.baseOnly = focus_->baseOnly;
@@ -256,6 +263,7 @@ private:
     std::unique_ptr<focus::Pass> focus_;
     bool failed_ = false;
     double lastRetry_ = 0;
+    gaze::Control *eyes_;
     quality::Session &trial_;
     twosheets::Sheet sheet_;
     standing::Standing standing_;
@@ -354,8 +362,8 @@ private:
 
 }  // namespace
 
-std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial) {
-    if (name == "sheet") return std::make_unique<SheetBackend>(trial);
+std::unique_ptr<Backend> Make(const std::string &name, quality::Session &trial, gaze::Control *eyes) {
+    if (name == "sheet") return std::make_unique<SheetBackend>(trial, eyes);
     if (name == "projection") return std::make_unique<ProjectionBackend>();
     return nullptr;
 }

@@ -1,6 +1,7 @@
 // GPU regression for the live focus pass. Synthetic pixels only.
 #include "bench.h"
 #include "foveation_pass.h"
+#include "gaze.h"
 
 #include <cstdio>
 
@@ -43,7 +44,7 @@ bool FocusChart(meshgpu::Renderer &renderer) {
         eyes[e].clip.m[12] = (e ? 74.f : -74.f)/w;
     }
     const float light[] = {0,0,1};
-    const avatar::Vec centre{};
+    const focus::Centres centre{};
     auto check = [&] {
         if (!pass.Draw(out.fbo, renderer, draws, eyes, light, &centre) || pass.pairs != 1) return false;
         std::vector<uint8_t> line(8*w);
@@ -64,14 +65,55 @@ bool FocusChart(meshgpu::Renderer &renderer) {
         if (line[4*w-1] < 126 || line[4*w+3] != 0) return false;
         // Move to the clipped edge, then drop one eye. Reuse must clear
         // the old crop and the whole unseen eye, even on a base-only draw.
-        const avatar::Vec edge{.96,0,0};
+        const focus::Centres edge(avatar::Vec{.96,0,0});
         if (!pass.Draw(out.fbo, renderer, draws, eyes, light, &edge) || pass.pairs != 2) return false;
         read(0);
         if (line[4*w-1] < 126 || line[4*w+3] != 0) return false;
         eyes[1].sees = false;
         if (!pass.Draw(out.fbo, renderer, draws, eyes, light, &centre) || pass.baseOnly != 1) return false;
         read(32);
-        return line[4*w-1] >= 126 && std::all_of(line.begin()+4*w, line.end(), [](uint8_t b){ return !b; });
+        if (line[4*w-1] < 126 || !std::all_of(line.begin()+4*w, line.end(), [](uint8_t b){ return !b; })) return false;
+
+        // The head stays still. A simulated eye-only glance should restore
+        // one-pixel stripes outside the original tile in both rendered eyes.
+        draws.clear();
+        for (int x = 400; x < 480; x += 2) rect(x,9,1,40,false);
+        for (auto &d : draws) d.world.m[5] = d.world.m[0]*40, d.world.m[7] = 18.f/w;
+        gaze::View view{};
+        view.head = sheetplan::HeadAt({0,0,.5},{0,0,-1});
+        view.w = w, view.h = h, view.forward = {0,0,-.5};
+        mirror::Glass glass;
+        glass.centre = view.forward, glass.out = {0,0,1}, glass.up = {0,1,0}, glass.right = {1,0,0};
+        glass.width = 2, glass.height = 2.*h/w;
+        for (int e : {0,1}) {
+            if (!mirror::Window(glass,sheetplan::Look(view.head).eye[e],.03,60,eyes[e].clip)) return false;
+            eyes[e].sees = true;
+            view.clip[e] = eyes[e].clip;
+        }
+        gaze::Control tracker(true);
+        auto stripes = [&] {
+            tracker.Begin();
+            const auto aim = tracker.Choose(view,draws);
+            if (!pass.Draw(out.fbo,renderer,draws,eyes,light,&aim)) return -1;
+            tracker.Presented();
+            read(-32);
+            int sharp = 0;
+            for (int e : {0,1}) for (int x = 400; x < 480; ++x) {
+                const int green = line[4*(e*w+w/2+x)+1];
+                sharp += x%2 ? green <= 2 : green >= 253;
+            }
+            return sharp;
+        };
+        const int before = stripes();
+        for (int i = 0; i < 3; ++i) {
+            const double x = (440.5+i*.1)*2/w;
+            tracker.Sample(.01*i,{0,0,-1},{{avatar::Vec{x+.032,.03,-1}.unit(),avatar::Vec{x-.032,.03,-1}.unit()}});
+        }
+        if (before < 0 || before >= 160 || !tracker.Due() || stripes() != 160) return false;
+        tracker.Reset("revoked");
+        if (!tracker.Due() || stripes() != before) return false;
+        std::puts("eyes: synthetic stereo glance and withdrawal passed");
+        return true;
     };
     const bool ok = check() && glGetError() == GL_NO_ERROR;
     renderer.FreeMesh(mesh);

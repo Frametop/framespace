@@ -20,9 +20,10 @@ The trick that makes a flat overlay hold a 3D model came from Frametop: ft-avata
 ## Running it
 
 ```
-runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform|focus] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
+runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform|focus|shadow|gaze] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
 runtime/build/framespace --headless OUT.png [--demo] [--quality baseline|fitted|uniform|focus] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N|--bench-motion N]
 runtime/build/framespace --quality-test
+runtime/build/framespace --eye-consent status|shadow|steer|off
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
@@ -55,6 +56,23 @@ In focus mode look for `quality focus/focus` and `last detail`. The detail count
 `--quality-test` draws only synthetic letters, bars, translucent layers and sloped edges offscreen. It checks stereo registration, the blend, occlusion and reuse after an eye disappears. The chart compares five mip settings. In fitted, uniform and focus modes, an SDK layer with text and no images requests a slightly finer mip (−0.125). The server advertises support in the welcome header. Older servers receive the original material and older clients retain the original filtering. [The supervised optical test](../tests/OPTICS.md) compares the two filters through SteamVR. `--bench-motion N` replays a head turn and lean with the final app snapshot at 90 simulated samples per second. Both benchmarks use the standing sheet, a 1203 pixels-per-tangent reference and a separate target from the PNG preview. A focus benchmark above 2048 runs fitted and uniform first on the same frozen scene. It reports detail pairs and reduced-resolution faces separately after warmup. The direct preview remains square, 512 per eye by default and at most 1024. In headless runs `--size` and `--side` both limit the preview and benchmark.
 
 Run `python3 -B tests/bench_quality.py` and repeat with `--motion` for the two release apps on private sockets. See [the measurements and remaining optical checks](FOVEATION.md).
+
+### Eye tracking trial
+
+Eye reads are off by default. Start with `shadow` on a fresh server. It measures whether head-directed focus already covers each fixation. It keeps rendering the same picture as focus. Use the binary that will run the server to manage the one-hour permission.
+
+```sh
+runtime/build/framespace --eye-consent shadow
+FRAMESPACE_ARGS='--quality shadow --status 5' runtime/framespace-open samples/Blocks/.build/bundle/Blocks
+FRAMESPACE_ARGS='--quality shadow --status 5' runtime/framespace-open samples/Dicer/.build/bundle/Dicer
+runtime/build/framespace --eye-consent status
+```
+
+Check the server log with `journalctl --user -t framespace-app -f`. Look for `eyes shadow` and growing valid and changed counts. Head coverage counts samples inside both head-directed detail regions with a margin. A zero denominator means insufficient data. Check [the experiment notes](FOVEATION.md) before enabling steering. For the steering trial close both apps, allow ten idle seconds, then use `--eye-consent steer` and launch with `--quality gaze`. A steer grant also allows shadow. A shadow grant cannot steer, and shadow never promotes itself.
+
+Revoke at any time with `runtime/build/framespace --eye-consent off`. Revocation stops further reads on the next check. A submitted picture can finish before head-directed detail returns. The private preference under XDG_RUNTIME_DIR is scoped to the canonical executable path. Processes running as your own user are trusted. Neither the installer nor a quality flag grants access.
+
+The server reports `gaze/focus` or `shadow/focus` while using the focus renderer. `eyes tracking` means the source has acquired a valid pair. Look for `steered draws` to increase when you move your eyes beyond the central area. A game, Steam Link, the dashboard, tracking loss, an unseen or small sheet, or unavailable permission stops sampling. The existing GPU fallback to fitted also stops it. Eye modes disable per-frame traces for the session. They keep no eye histories on disk and send no coordinates to apps. Screenshots or mirrors may reveal where the sharp patch was.
 
 ### Server commands and previews
 
