@@ -31,6 +31,7 @@ class QualityTest(unittest.TestCase):
         apps.built()
         log = subprocess.check_output([apps.SPACE, '--quality-test'], text=True, timeout=20)
         self.assertIn('edge: 2 samples', log)
+        self.assertRegex(log, r'inset: [24]x stereo bars, alpha and feather passed')
         self.assertEqual(log.count('eyes: synthetic stereo glance and withdrawal passed'), 2)
         self.assertIn('focus: stereo bars, alpha, occlusion, seam and reuse passed', log)
         self.assertEqual(log.count('focus: off-axis text, occlusion and removal passed'), 2)

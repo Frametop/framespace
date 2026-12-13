@@ -80,7 +80,7 @@ class EyePermissionTest(unittest.TestCase):
 
     def test_quality_cannot_grant_access(self):
         self.command('--eye-consent', 'off')
-        for mode in ['shadow', 'gaze']:
+        for mode in ['shadow', 'gaze', 'inset', 'inset-head']:
             self.command('--headless', self.root / 'preview.png', '--quality', mode, code=2)
             self.command('--backend', 'projection', '--quality', mode, code=2)
             self.command('--quality', mode, '--eye-consent', 'steer', code=2)

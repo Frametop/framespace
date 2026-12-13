@@ -113,7 +113,7 @@ int Run(const Ask &ask) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     quality::Session trial(ask.quality, ask.backend == "sheet");
     std::unique_ptr<gaze::Live> eyes;
-    if (quality::Eyes(trial.requested)) eyes = std::make_unique<gaze::Live>(trial.requested == quality::Mode::Gaze);
+    if (quality::Eyes(trial.requested)) eyes = std::make_unique<gaze::Live>(quality::Steer(trial.requested));
     latch::Observer observer;
     auto show = backend::Make(ask.backend, trial, eyes ? &eyes->control : nullptr, ask.latchStats ? &observer : nullptr);
     if (!show) return std::fprintf(stderr, "space: no backend called %s (sheet or projection)\n", ask.backend.c_str()), 2;

@@ -2,7 +2,7 @@
 // A newer sample or loss of consent can still request a following picture.
 #pragma once
 
-#include "eyemath.h"
+#include "insetplan.h"
 #include "eyestats.h"
 #include <cstdint>
 #include <string>
@@ -27,6 +27,7 @@ public:
         active_ = steeredNow_ = frozen_ = false;
         pair_ = anchor_ = examined_ = {};
         anchorHead_ = {};
+        inset_ = {};
         point_ = view_.forward;
         reason_ = why;
         last_ = anchorAt_ = interval_ = 0;
@@ -100,6 +101,15 @@ public:
         if (good_ < 3) { reason_ = "acquiring"; return; }
         active_ = true;
         reason_ = steer_ ? "tracking" : "shadow";
+        if (insetMode_) {
+            if (!steer_) return;
+            const bool outside = !inset::Covers(insetHead_,inset_,pair,0);
+            if (outside && !outside_) gapAt_ = now, ++stats.gaps;
+            if (!outside) gapAt_ = 0;
+            outside_ = outside;
+            if (!examined_.Near(pair,1) && !inset::Covers(insetHead_,inset_,pair,7)) ++revision_;
+            return;
+        }
         if (!view_.w) return;
         ++stats.measured;
         if (view_.Covers(pair,view_.forward)) ++stats.covered;
@@ -138,6 +148,20 @@ public:
         stats.onTarget += planned_.center;
         stats.guarded += planned_.guard;
         if (now >= planned_.at) stats.Delay(now-planned_.at);
+    }
+
+    Pair InsetRays() const { return active_ && steer_ ? pair_ : inset::Forward(); }
+
+    // Use the actual independent overlay for scheduling. The base grid
+    // can be far coarser and would mask a missed fixation.
+    void InsetPlan(const sheetplan::Head &h, const sheetplan::Plan &p) {
+        insetMode_ = true;
+        insetHead_ = h;
+        inset_ = p;
+        if (!active_ || !steer_) return;
+        examined_ = pair_;
+        steeredNow_ = p.any;
+        planned_ = {true,p.any,inset::Covers(h,p,pair_,0),inset::Covers(h,p,pair_,7),last_};
     }
 
     focus::Centres Choose(const View &v, const std::vector<world::Draw> &draws) {
@@ -193,6 +217,9 @@ private:
     Vec anchorHead_{}, lastHead_{};
     focus::Centres point_{};
     View view_{};
+    bool insetMode_ = false;
+    sheetplan::Head insetHead_{};
+    sheetplan::Plan inset_{};
     const char *reason_ = "waiting";
     uint64_t revision_ = 0, published_ = 0, submitted_ = 0;
 };

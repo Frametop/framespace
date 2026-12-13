@@ -22,13 +22,16 @@ def status(name):
 
 
 def check_mode(mode, line):
-    cap = 2048 if mode == 'fitted' else 2560
+    cap = 2048 if mode in ('fitted', 'inset-head') else 2560
     found = re.search(r'shown, (\d+)x(\d+) an eye;', line)
-    reason = 'head forward' if mode == 'focus' else 'direct'
+    reason = 'head forward' if mode in ('focus', 'inset-head') else 'direct'
+    effective = 'focus' if mode == 'inset-head' else mode
+    if mode == 'inset-head' and not re.search(r'inset pairs [1-9]\d*, last detail, local px/rad [1-9]\d+', line):
+        raise RuntimeError(f'No active independent inset. {line}')
     if mode == 'focus' and (not re.search(r'focus pairs [1-9]\d*,', line) or 'last detail' not in line):
         raise RuntimeError(f'No active stereo crop. {line}')
     if (not found or max(map(int, found.groups())) != cap or
-            f'quality {mode}/{mode} cap {cap} ({reason})' not in line):
+            f'quality {mode}/{effective} cap {cap} ({reason})' not in line):
         raise RuntimeError(f'Cannot credit {mode} for this capture. {line}')
 
 
@@ -89,10 +92,13 @@ def main():
     source.add_argument('--frametop', type=Path, help='existing verification run, fixed 1.6 m pose, headset off')
     source.add_argument('--read', type=Path, help='measure a previous verification run offline')
     experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument('--inset', action='store_true', help='compare fitted and independent head-directed inset')
     experiment.add_argument('--focus', action='store_true', help='compare fitted and head-forward foveation')
     experiment.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
     args = parser.parse_args()
     modes = {'plain': 'fitted', 'text': 'fitted'} if args.text else {'fitted': 'fitted', 'uniform': 'uniform'}
+    if args.inset:
+        modes = {'fitted': 'fitted', 'inset': 'inset-head'}
     if args.focus:
         modes = {'fitted': 'fitted', 'focus': 'focus'}
     if args.read:

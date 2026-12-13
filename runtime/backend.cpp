@@ -8,6 +8,7 @@
 #include "../lib/draw/mirror.h"
 #include "standing.h"
 #include "foveation_pass.h"
+#include "insetlayer.h"
 #include "twosheets.h"
 
 #include <GLES2/gl2ext.h>
@@ -146,6 +147,17 @@ public:
                 if (!make()) return false;
             }
         } else if (!make()) return false;
+        if (trial_.inset()) {
+            inset_ = std::make_unique<inset::Layer>();
+            if (!sheet_.Admit(side,kSamples,inset::Layer::bytes) ||
+                !sheet_.Verified(side,kSamples,inset::Layer::bytes) ||
+                !inset_->Make(maker,session::OverlayKey(),order)) {
+                inset_->Free(maker);
+                inset_.reset();
+                trial_.Lower("inset unavailable");
+                while (glGetError() != GL_NO_ERROR) {}
+            }
+        }
         std::printf("edges %s\n", sheet_.smooth() ? "smoothed" : "not smoothed");
         for (const vr::VROverlayHandle_t o : {sheet_.handle(0), sheet_.handle(1)}) {
             // an edge's pixels, part covered, come out darkened by how much: as they're meant to be laid over the room
@@ -157,7 +169,12 @@ public:
         }
         return true;
     }
-    void Free(const vroutput::Maker &maker) override { focus_.reset(); sheet_.Free(maker); }
+    void Free(const vroutput::Maker &maker) override {
+        if (inset_) inset_->Free(maker);
+        inset_.reset();
+        focus_.reset();
+        sheet_.Free(maker);
+    }
 
     bool ScreensChanged(double now) override {
         if (now < checkAt_) return false;
@@ -202,6 +219,10 @@ public:
         passes_[incoming_] = One(to, next, p, r, detail, true);
         if (still) passes_[sheet_.face()] = One(*still, old, p, r, detail, false);
         if (still && std::string_view(passes_[incoming_]) == "base") trial_.pending = true;
+        if (inset_ && trial_.inset()) {
+            if (trial_.last.overlap) trial_.pending = true;
+            else if (!inset_->Draw(p,r,plan,to.w,eyes_,trial_)) trial_.Lower("inset draw failed");
+        }
         // Leave the multisample target before fencing its resolved image.
         // End the timer in this same batch, before the fence flushes it.
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -217,12 +238,16 @@ public:
             trial_.pass = passes_[sheet_.face()];
             trial_.incomingVisible = sheet_.face() == incoming_;
         }
+        if (inset_ && result == vroutput::Result::Passed && !inset_->Publish(trial_,eyes_)) {
+            inset_->Hide();
+            trial_.Lower("inset submission failed");
+        }
         if (observer_ && result != vroutput::Result::Failed && sheet_.visible() &&
             (previous != sheet_.face() || result == vroutput::Result::Passed)) {
             observer_->Submit({sheet_.handle(sheet_.face()),sheet_.texture(),trial_.last.id,
-                               trial_.cap,std::string_view(trial_.pass) == "detail",
+                               trial_.cap,!inset_ && std::string_view(trial_.pass) == "detail",
                                trial_.last.overlap ? 0 : trial_.deadline, 0,
-                               eyes_ && trial_.incomingVisible && std::string_view(trial_.pass) == "detail"
+                               !inset_ && eyes_ && trial_.incomingVisible && std::string_view(trial_.pass) == "detail"
                                    ? eyes_->GapStart() : 0});
         }
         if (sheet_.retry() > lastRetry_) {
@@ -232,7 +257,12 @@ public:
         }
         return result;
     }
-    void Hide() override { if (observer_) observer_->Hide(); trial_.wake = std::numeric_limits<double>::infinity(); sheet_.Hide(); }
+    void Hide() override {
+        if (observer_) observer_->Hide();
+        if (inset_) inset_->Hide();
+        trial_.wake = std::numeric_limits<double>::infinity();
+        sheet_.Hide();
+    }
     sheetplan::Pixels size() const override { return standing_.px(); }
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
@@ -287,6 +317,7 @@ private:
     int incoming_ = 0;
     const char *passes_[2] = {"direct","direct"};
     std::unique_ptr<focus::Pass> focus_;
+    std::unique_ptr<inset::Layer> inset_;
     bool failed_ = false;
     double lastRetry_ = 0;
     latch::Observer *observer_;

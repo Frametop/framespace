@@ -2,6 +2,7 @@
 #include "bench.h"
 #include "foveation_pass.h"
 #include "gaze.h"
+#include "insetpass.h"
 
 #include <cstdio>
 
@@ -34,6 +35,41 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         m.base[3] = glass ? .5f : 1.f;
         draws.push_back(d);
     };
+    if (w == 2048) {
+        // Reuse the quad builder. Here a unit in x or y spans one fine
+        // output sample, even when the underlying room sheet is coarse.
+        inset::Pass fine;
+        rendertarget::Target layer;
+        if (!fine.Make() || !layer.Make(gl,2*inset::width,inset::height,1)) return false;
+        meshgpu::Eye pair[2]{};
+        for (int e : {0,1}) {
+            auto &v = pair[e];
+            v.x = e*inset::width;
+            v.w = inset::width;
+            v.h = inset::height;
+            v.clip.m[0] = float(w)/v.w;
+            v.clip.m[5] = float(w)/v.h;
+            v.clip.m[12] = (e ? 32.f : -32.f)/v.w;
+        }
+        rect(-600,-50,1200,100,true);
+        for (int x=-40;x<40;x+=2) rect(x,-10,1,20,false);
+        rect(-600,-10,200,20,false);
+        rect(400,-10,200,20,false);
+        const float sun[] = {0,0,1};
+        if (!fine.Draw(layer.fbo,renderer,draws,pair,sun)) return false;
+        std::vector<uint8_t> line(8*inset::width);
+        glReadPixels(0,inset::height/2,2*inset::width,1,GL_RGBA,GL_UNSIGNED_BYTE,line.data());
+        for (int e : {0,1}) {
+            auto *p = line.data()+4*e*inset::width;
+            if (p[3] || p[4*inset::width-1] || p[4*32+3] < 105 || p[4*32+3] > 150) return false;
+            for (int x=-40;x<40;++x) {
+                auto bar = p+4*(inset::width/2+(e ? 16 : -16)+x);
+                if (bar[0] || bar[2] || bar[1] != (x%2 ? 0 : 255) || bar[3] != bar[1]) return false;
+            }
+        }
+        draws.clear();
+        std::printf("inset: %dx stereo bars, alpha and feather passed\n",fine.samples);
+    }
     // One-pixel bars occlude a translucent red panel. At the far right
     // the panel reaches the stereo seam. Its opposite edge is clear.
     rect(-700,-350,2100,700,true);

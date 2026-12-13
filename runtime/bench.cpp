@@ -2,6 +2,7 @@
 #include "bench.h"
 #include "rendertarget.h"
 #include "standing.h"
+#include "insetpass.h"
 #include "foveation_pass.h"
 #include "textcrop.h"
 
@@ -65,6 +66,11 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
     Target output;
     if (split && (!pass.Make() || !output.Make(gl, 2*side, side, 1)))
         return std::fprintf(stderr, "space: focus targets unavailable\n"), false;
+    const bool window = request.mode == quality::Mode::InsetHead;
+    inset::Pass fine;
+    sheetplan::Plan insetPlan;
+    if (window && (!fine.Make() || !output.Make(gl,2*inset::width,inset::height,1)))
+        return std::fprintf(stderr,"space: inset targets unavailable\n"), false;
     const auto need = standing::Needed(p, head, draws);
     const auto look = sheetplan::Look(head);
     std::printf("bench: visible %.3f x %.3f m, eyes %.3f/%.3f m from plane\n", need.rect.x1 - need.rect.x0,
@@ -141,6 +147,14 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             timer.End();
             return std::fprintf(stderr, "space: stereo draw failed\n"), false;
         }
+        if (window && !pair) {
+            insetPlan = inset::Choose(head,standing.plan(),standing.px().w,inset::Forward(),insetPlan);
+            if (insetPlan.any) {
+                meshgpu::Eye high[2];
+                if (!backend::Through(head,insetPlan,{inset::width,inset::height},high) ||
+                    !fine.Draw(output.fbo,renderer,draws,high,light)) return timer.End(), false;
+            }
+        }
         timer.End();
         const double ms = Since(t) * 1e3;
         glFinish();
@@ -149,6 +163,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             if (overlap) --overlap;
             pairs += sample.overlap;
             detail += pass.pairs - before;
+            if (window && !pair && insetPlan.any) ++detail;
             baseOnly += pass.baseOnly - reduced;
             textPairs += pass.textPairs - textBefore;
             const auto &plane = standing.plan();
@@ -159,6 +174,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             gpu.push_back(result), cpu.push_back(ms);
         });
     }
+    if (window) std::printf("bench: inset %u stereo pairs, %dx MSAA\n",detail,fine.samples);
     if (split) std::printf("bench: focus %u stereo pairs, %u base only (measured faces)\n", detail, baseOnly);
     if (split) std::printf("bench: %u extra stereo text crops\n",textPairs);
     if (motion) std::printf("bench: motion, %d refits, %d overlap pictures, %d recoveries, median %.1f px/tan\n",

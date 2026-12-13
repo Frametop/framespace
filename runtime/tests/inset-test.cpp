@@ -1,0 +1,87 @@
+#include "../gaze.h"
+#include "../quality.h"
+#include "../standing.h"
+#include "../../lib/draw/mirror.h"
+#include <cassert>
+
+using avatar::Vec;
+
+static gaze::Pair Fixation(const sheetplan::Head &h, Vec target) {
+    sheetplan::Look v(h);
+    gaze::Pair rays;
+    for (int i : {0,1}) {
+        auto ray = (target-v.eye[i]).unit();
+        rays.dir[i] = {ray.dot(v.right),ray.dot(v.up),-ray.dot(v.ahead)};
+    }
+    return rays;
+}
+
+static Vec Pixel(const sheetplan::Plan &p, Vec eye, Vec target) {
+    viewmath::Mat4 clip;
+    assert(mirror::Window({p.centre,p.right,p.up,p.out,p.width,p.height},eye,.03,60,clip));
+    auto row = [&](int i) {
+        auto m = clip.m+i;
+        return target.x*m[0]+target.y*m[4]+target.z*m[8]+m[12];
+    };
+    return p.centre+p.right*(p.width*.5*row(0)/row(3))-p.up*(p.height*.5*row(1)/row(3));
+}
+
+int main() {
+    auto h = sheetplan::HeadAt({0,1.6,0},{0,0,-1});
+    h.sharp = 1203;
+    sheetplan::Plan base{{0,1.6,-1.5},{1,0,0},{0,1,0},{0,0,1},6.9,5,1.5,true};
+    auto old = inset::Choose(h,base,2048,inset::Forward(),{});
+    assert(old.any && old.width < base.width/4);
+    assert(std::abs(inset::Density(h,old,inset::Forward())-1203) < .01);
+    for (Vec target : {Vec{.05,1.47,-.36},Vec{-.31,1.48,-.85},Vec{.03,.16,-1.78}}) {
+        const auto rays = Fixation(h,target);
+        auto p = inset::Choose(h,base,2048,rays,old);
+        assert(p.any && inset::Covers(h,p,rays,7));
+        assert(inset::Density(h,p,rays) >= 900);
+        for (auto eye : sheetplan::Look(h).eye) {
+            // Near and far geometry stays on exactly the same ray in
+            // the two independently sampled windows.
+            auto a = (Pixel(base,eye,target)-eye).unit();
+            auto b = (Pixel(p,eye,target)-eye).unit();
+            assert((a-b).norm()*1203 < .01);
+        }
+        auto held = inset::Choose(h,base,2048,rays,p);
+        assert(held.any && (held.centre-p.centre).norm() == 0);
+    }
+    assert(!inset::Choose(h,base,2048,{},old).any);
+    auto small = base;
+    small.width = 2.5;
+    assert(!inset::Choose(h,small,2048,inset::Forward(),old).any);
+    auto turned = base;
+    turned.out = {0,0,-1};
+    assert(!inset::Choose(h,turned,2048,inset::Forward(),old).any);
+
+    gaze::Control g(true);
+    g.Begin();
+    g.InsetPlan(h,old);
+    g.Presented();
+    for (int i=0;i<3;++i) g.Sample(i*.01,{0,0,-1},Fixation(h,{.50+.001*i,1.6,-1}));
+    assert(g.tracking() && g.Due() && g.Urgent());
+    g.Begin();
+    auto moved = inset::Choose(h,base,2048,g.InsetRays(),old);
+    assert(moved.any && (moved.centre-old.centre).norm() > .3);
+    g.InsetPlan(h,moved);
+    g.Presented(.03);
+    assert(!g.Due() && g.stats.guarded == 1);
+    g.Sample(.04,{0,0,-1},Fixation(h,{.51,1.6,-1}));
+    assert(!g.Due());
+    g.Reset("no consent");
+    assert(g.Due() && g.InsetRays().Near(inset::Forward(),.01));
+
+    quality::Request req;
+    assert(req.Parse("inset-head") && !quality::Eyes(req.mode));
+    assert(req.Parse("inset") && quality::Steer(req.mode) && req.cap()==2048);
+    quality::Session session(req,true);
+    assert(session.inset() && session.Split(2048));
+    for(int i=0;i<16;++i) session.Timed(session.Begin(false),2.2);
+    assert(session.cap==1536 && session.inset());
+    for(int i=0;i<6;++i) session.Timed(session.Begin(false),5.);
+    assert(!session.inset() && !session.Split(1536));
+    session.Lower("inset unavailable");
+    assert(!session.retrying());
+}

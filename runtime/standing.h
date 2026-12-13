@@ -43,7 +43,7 @@ public:
             plane = need.fits && Faces(h);
             const int side = std::max(px_.w, px_.h);
             const double target = std::min(double(most), h.sharp * plan_.width / plan_.away * side / px_.w);
-            const bool restore = most > 2048 && side == 2048 && target > side + .5;
+            const bool restore = (side == 2048 || (side == 1536 && most <= 2048)) && target > side + .5;
             if (plane && (side > most || restore) && Within(need.rect, plan_) &&
                 !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
                 // Change only the sampling grid on downgrade or recovery. Preserve the physical aperture.
