@@ -103,7 +103,7 @@ public:
         if (!steer_) return;
         // Reconsider an uncovered point only on real motion. A fixation
         // in empty space or on an unserviceable slant cannot cause a loop.
-        if (!view_.Covers(pair,point_,8) && !examined_.Near(pair,1)) ++revision_;
+        if (!view_.Covers(pair,point_,narrow_ ? 0 : 8,false,narrow_ ? 3 : 7) && !examined_.Near(pair,1)) ++revision_;
     }
 
     bool tracking() const { return active_; }
@@ -128,14 +128,21 @@ public:
     focus::Centres Choose(const View &v, const std::vector<world::Draw> &draws) {
         view_ = v;
         point_ = v.forward;
+        narrow_ = false;
         steeredNow_ = false;
         if (active_ && steer_) {
             examined_ = pair_;
             if (!v.Covers(pair_,v.forward,8)) {
                 ++stats.attempts;
-                point_ = v.Aim(pair_,draws);
-                if ((point_.at[0]-v.forward).norm() > 1e-6 || (point_.at[1]-v.forward).norm() > 1e-6) steeredNow_ = true;
-                else ++stats.rejected;
+                const auto aim = v.Aim(pair_,draws);
+                point_ = aim.point;
+                steeredNow_ = aim.accepted;
+                narrow_ = aim.accepted && aim.narrow;
+                stats.noHit += aim.noHit;
+                stats.mismatch += aim.mismatch;
+                stats.narrow += narrow_;
+                stats.rejected += !aim.accepted;
+                stats.tooTight += !aim.accepted && aim.narrow;
             }
         }
         if (active_) planned_ = {true,steeredNow_,v.Covers(pair_,point_,0,true),v.Covers(pair_,point_),last_};
@@ -152,7 +159,7 @@ private:
     uint64_t next_ = 0;
     double floor_ = 4./90;
     const bool steer_;
-    bool active_ = false, frozen_ = false, steeredNow_ = false;
+    bool active_ = false, narrow_ = false, frozen_ = false, steeredNow_ = false;
     int good_ = 0;
     double last_ = 0, anchorAt_ = 0, interval_ = 0;
     Pair pair_{}, anchor_{}, examined_{};

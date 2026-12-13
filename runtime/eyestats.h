@@ -10,6 +10,7 @@ namespace gaze {
 struct Stats {
     uint64_t reads = 0, slow = 0, empty = 0, zero = 0, invalid = 0, valid = 0, changed = 0;
     uint64_t measured = 0, covered = 0, attempts = 0, rejected = 0, steered = 0;
+    uint64_t noHit = 0, mismatch = 0, narrow = 0, tooTight = 0;
     uint64_t submitted = 0, onTarget = 0, guarded = 0, stale = 0;
     enum Event { Universe, Seated, Standing, Ipd, Scene, Dashboard, Doff, Count };
     std::array<uint64_t,Count> events{};
@@ -38,6 +39,8 @@ struct Stats {
             ", changed " + to_string(changed) + ", head coverage " + to_string(covered) + "/" + to_string(measured) +
             ", eligible/tracked ms " + to_string(int64_t(eligible*1000))+"/"+to_string(int64_t(tracked*1000)) +
             ", aimed/rejected " + to_string(attempts)+"/"+to_string(rejected) +
+            ", accepted gap/depth/narrow " + to_string(noHit)+"/"+to_string(mismatch)+"/"+to_string(narrow) +
+            ", margin rejected " + to_string(tooTight) +
             ", submitted stereo/steered/center/guard " + to_string(submitted)+"/"+to_string(steered)+"/"+to_string(onTarget)+"/"+to_string(guarded) +
             ", superseded " + to_string(stale) + ", age ms <=11/22/25/50/over";
         for (auto n : delays) out += " " + to_string(n);

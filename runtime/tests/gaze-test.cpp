@@ -49,7 +49,7 @@ int main() {
     pane.world = math34::YawAt(0,1,0,0,-1);
     pane.lo[0] = pane.lo[1] = -1, pane.hi[0] = pane.hi[1] = 1;
     const std::vector<world::Draw> scene{pane};
-    const auto hit = view.Aim(right,scene);
+    const auto hit = view.Aim(right,scene).point;
     for (int e : {0,1}) {
         const Vec eye = sheetplan::Look(view.head).eye[e];
         const Vec dir = hit.at[e]-eye;
@@ -58,11 +58,34 @@ int main() {
     }
     assert(!view.Covers(right,view.forward) && view.Covers(right,hit));
     assert(focus::Project(view.clip[0],view.w,view.h,hit.at[0]).y < view.h/2-focus::kTile/2);
-    assert(view.Aim(right,{}).at[0].x == 0);
+    assert(!view.Aim(right,{}).accepted && !view.Aim(bad,scene).accepted);
     pane.clipHi[0] = .2;
-    assert(view.Aim(right,{pane}).at[0].x == 0);
+    const auto gap = view.Aim(right,{pane});
+    assert(gap.accepted && gap.noHit && view.Covers(right,gap.point));
+    pane = scene.front();
+    pane.world = math34::YawAt(0,1,0,0,-.15);
+    const auto near = view.Aim(right,{pane});
+    assert(near.accepted && near.mismatch);
+    auto missing = view;
+    missing.clip[1].m[8] += 4;
+    assert(!missing.Aim(right,scene).accepted);
 
     const Vec head{0,0,-1};
+    auto dense = view;
+    dense.w = 9600;
+    const auto tight = dense.Aim(right,scene);
+    assert(tight.accepted && tight.narrow && !dense.Covers(right,tight.point));
+    Control edge(true);
+    edge.Choose(dense,scene);
+    for (int i=1;i<=3;++i) edge.Sample(i*.01,head,look(.497+i*.001,.23));
+    edge.Begin();
+    edge.Choose(dense,scene);
+    edge.Presented();
+    assert(edge.stats.narrow == 1 && edge.stats.onTarget == 1 && !edge.stats.guarded);
+    edge.Sample(.04,head,look(.50,.20)); // Over one degree, still inside the smaller guard.
+    assert(!edge.Due());
+    dense.w = 24000;
+    assert(!dense.Aim(right,scene).accepted);
     Control live(true), shadow(false);
     for (auto *c : {&live,&shadow}) {
         assert(c->Choose(view,scene).at[0].x == 0);

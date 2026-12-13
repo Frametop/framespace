@@ -47,7 +47,7 @@ struct View {
     int w = 0, h = 0;
     Vec forward;
 
-    bool Covers(const Pair &pair, const focus::Centres &centre, int slack = 0, bool centerOnly = false) const {
+    bool Covers(const Pair &pair, const focus::Centres &centre, int slack = 0, bool centerOnly = false, int degrees = 7) const {
         const sheetplan::Look look(head);
         for (int e : {0,1}) {
             const auto c = focus::Project(clip[e],w,h,centre.at[e]);
@@ -73,31 +73,40 @@ struct View {
             if (!inside(ray,true)) return false;
             if (centerOnly) continue;
             for (int x : {-1,1}) for (int y : {-1,1})
-                if (!inside(ray + (right*x+up*y)*std::tan(7*kDegree),false)) return false;
+                if (!inside(ray + (right*x+up*y)*std::tan(degrees*kDegree),false)) return false;
         }
         return true;
     }
 
-    focus::Centres Aim(const Pair &pair, const std::vector<world::Draw> &draws) const {
+    struct AimResult {
+        focus::Centres point;
+        bool accepted = false, narrow = false, noHit = false, mismatch = false;
+    };
+
+    AimResult Aim(const Pair &pair, const std::vector<world::Draw> &draws) const {
+        AimResult result{forward};
+        if (!pair.Valid() || draws.empty()) return result;
         const sheetplan::Look look(head);
-        if (!pair.Valid()) return forward;
-        // Average at a common head-space depth. Averaging unit directions
-        // instead biases the midpoint towards the nearer eye off axis.
+        focus::Centres centres;
+        for (int e : {0,1}) centres.at[e] = look.eye[e] + Rotate(head.pose,pair.dir[e]);
+        // A crop selects samples only. Depth, scene clipping and interaction
+        // stay with the original draws even over a gap between app boxes.
+        if (!Covers(pair,centres,0,true)) return result;
+        result.narrow = !Covers(pair,centres);
+        if (result.narrow && !Covers(pair,centres,0,false,3)) return result;
+        result.point = centres;
+        result.accepted = true;
+
+        // Count the old midpoint vetoes separately to quantify recovered detail.
         auto tangent = [&](int e) { return pair.dir[e]*(-1/pair.dir[e].z); };
         const Vec ray = Rotate(head.pose,tangent(0)+tangent(1)).unit();
         const double depth = focus::Distance(look.between,ray,draws,true);
-        if (!(depth < sheetplan::kFar)) return forward;
-        // Use depth only to reject implausible pairs. Every point on
-        // an eye ray projects to the same pixel through its sheet window.
-        const Vec hit = look.between + ray*depth;
-        focus::Centres centres;
-        for (int e : {0,1}) {
-            const Vec d = (hit - look.eye[e]).unit();
-            const Vec direction = Rotate(head.pose,pair.dir[e]);
-            if (d.dot(direction) < std::cos(5*kDegree)) return forward;
-            centres.at[e] = look.eye[e] + direction;
+        result.noHit = !(depth < sheetplan::kFar);
+        if (!result.noHit) for (int e : {0,1}) {
+            const Vec d = (look.between + ray*depth - look.eye[e]).unit();
+            if (d.dot(centres.at[e]-look.eye[e]) < std::cos(5*kDegree)) result.mismatch = true;
         }
-        return Covers(pair,centres) ? centres : focus::Centres(forward);
+        return result;
     }
 };
 } // namespace gaze
