@@ -42,6 +42,37 @@ inline bool Covers(const Head &h, const Plan &p, const gaze::Pair &rays, double 
     return r.x0 >= -w && r.x1 <= w && r.y0 >= -t && r.y1 <= t;
 }
 
+// The rectangular texture is just a backing store. Express both rays and
+// the eye positions in its pixel axes (rows go down). The shader can then
+// move the circular region inside a stationary window on every draw.
+struct Mask {
+    float eye[6]{}, direction[6]{};
+    double radius = 19*gaze::kDegree;
+
+    Mask(const Head &h, const Plan &p, const gaze::Pair &rays) {
+        if (!p.any || !(p.width > 0) || !rays.Valid()) { radius = 0; return; }
+        const sheetplan::Look look(h);
+        const double scale = width/p.width;
+        for (int e : {0,1}) {
+            const Vec offset = (look.eye[e]-p.centre)*scale;
+            const double x = width*.5+offset.dot(p.right);
+            const double y = height*.5-offset.dot(p.up);
+            const double z = offset.dot(p.out);
+            const Vec g = gaze::Rotate(h.pose,rays.dir[e]).unit();
+            const Vec ray{g.dot(p.right),-g.dot(p.up),-g.dot(p.out)};
+            if (!(z > 0 && ray.z > .1)) { radius = 0; return; }
+            eye[3*e] = float(x); eye[3*e+1] = float(y); eye[3*e+2] = float(z);
+            direction[3*e] = float(ray.x); direction[3*e+1] = float(ray.y); direction[3*e+2] = float(ray.z);
+
+            // Angular distance to each side plane through this eye. Use
+            // the smaller radius in both eyes and leave a filtering apron.
+            for (Vec n : {Vec{z,0,x-2},Vec{-z,0,width-2-x},Vec{0,z,y-2},Vec{0,-z,height-2-y}})
+                radius = std::min(radius,std::asin(std::clamp(n.unit().dot(ray),0.,1.)));
+        }
+    }
+    double core() const { return std::min(7*gaze::kDegree,radius*.52); }
+};
+
 inline double Density(const Head &h, const Plan &p, const gaze::Pair &rays) {
     // Shorter axis of the local angular footprint, worse eye.
     const sheetplan::Look look(h);
@@ -70,9 +101,10 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
     sheetplan::Rect centre;
     if (!Bounds(h,p,rays,0,centre) || centre.x0 < -base.width/2 || centre.x1 > base.width/2 ||
         centre.y0 < -base.height/2 || centre.y1 > base.height/2) return {};
-    if (old.any && (old.out-p.out).norm() < 1e-7 && (old.right-p.right).norm() < 1e-7 && std::abs((old.centre-p.centre).dot(p.out)) < 1e-5 &&
+    const bool stable = old.any && (old.out-p.out).norm() < 1e-7 && (old.right-p.right).norm() < 1e-7 && std::abs((old.centre-p.centre).dot(p.out)) < 1e-5 &&
         away*width/old.width >= .85*target && base.width*width > 1.1*old.width*baseWidth && away*width/old.width <= 1.2*target &&
-        Covers(h,old,rays,7)) return old;
+        Covers(h,old,rays,3);
+    if (stable && Mask(h,old,rays).radius >= 14*gaze::kDegree) return old;
 
     // Keep a fixed aspect ratio for the compositor. Allow the full guard
     // to trade some density for binocular coverage on slanted sheets.
@@ -86,6 +118,10 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
         p.height = height*pitch;
         p.centre = p.centre + p.right*((r.x0+r.x1)/2) + p.up*((r.y0+r.y1)/2);
         p.away = away;
+        // On a steeply slanted plane a fresh window may be just as
+        // narrow. Avoid chasing small sample changes with the overlay.
+        if (stable && Covers(h,old,rays,guard) &&
+            Mask(h,old,rays).radius >= .80*Mask(h,p,rays).radius) return old;
         return p;
     }
     return {};

@@ -152,7 +152,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             if (insetPlan.any) {
                 meshgpu::Eye high[2];
                 if (!backend::Through(head,insetPlan,{inset::width,inset::height},high) ||
-                    !fine.Draw(output.fbo,renderer,draws,high,light)) return timer.End(), false;
+                    !fine.Draw(output.fbo,renderer,draws,high,light,{head,insetPlan,inset::Forward()})) return timer.End(), false;
             }
         }
         timer.End();

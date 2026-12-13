@@ -108,11 +108,14 @@ public:
         reason_ = steer_ ? "tracking" : "shadow";
         if (insetMode_) {
             if (!steer_) return;
-            const bool outside = !inset::Covers(insetHead_,inset_,pair,0);
+            // A stationary head still needs a new mask after an eye-only
+            // glance, even when the old texture covers both new rays.
+            const bool moved = !examined_.Near(pair,.6);
+            const bool outside = !examined_.Near(pair,5) || !inset::Covers(insetHead_,inset_,pair,0);
             if (outside && !outside_) gapAt_ = now, ++stats.gaps;
             if (!outside) gapAt_ = 0;
             outside_ = outside;
-            if (!examined_.Near(pair,1) && !inset::Covers(insetHead_,inset_,pair,narrow_ ? 3 : 7)) ++revision_;
+            if (moved) ++revision_;
             return;
         }
         if (!view_.w) return;
@@ -166,8 +169,7 @@ public:
         if (!active_ || !steer_) return;
         examined_ = pair_;
         steeredNow_ = p.any;
-        const bool guarded = inset::Covers(h,p,pair_,7);
-        narrow_ = p.any && !guarded;
+        const bool guarded = inset::Mask(h,p,pair_).core() >= 7*kDegree;
         planned_ = {true,p.any,inset::Covers(h,p,pair_,0),guarded,last_};
     }
 

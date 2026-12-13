@@ -14,14 +14,17 @@ void main() {
 const char *fragment = R"(#version 300 es
 precision highp float;
 uniform highp sampler2D fine;
-uniform float border;
+uniform vec3 eye[2];
+uniform vec3 direction[2];
+uniform vec2 fade;
 out vec4 colour;
 void main() {
-    vec2 size = vec2(textureSize(fine,0)) * vec2(.5,1.);
-    vec2 p = mod(gl_FragCoord.xy,size);
-    vec2 d = min(p,size-p);
+    float w = float(textureSize(fine,0).x)*.5;
+    int i = gl_FragCoord.x >= w ? 1 : 0;
+    vec2 p = gl_FragCoord.xy - vec2(float(i)*w,0.);
+    vec3 ray = normalize(vec3(p-eye[i].xy,eye[i].z));
     vec4 fg = texelFetch(fine,ivec2(gl_FragCoord.xy),0);
-    float weight = smoothstep(2.,border,min(d.x,d.y));
+    float weight = smoothstep(fade.x,fade.y,dot(ray,direction[i]));
     colour = fg.a < .999 ? vec4(0.) : fg * weight;
 }
 )";
@@ -36,14 +39,18 @@ bool Pass::Make() {
     if (samples < 2 || samples > 4 || !(program_ = program::Link(vertex,fragment,"space: inset"))) return false;
     glUseProgram(program_);
     glUniform1i(glGetUniformLocation(program_,"fine"),0);
-    glUniform1f(glGetUniformLocation(program_,"border"),float(feather));
+    eye_ = glGetUniformLocation(program_,"eye[0]");
+    direction_ = glGetUniformLocation(program_,"direction[0]");
+    fade_ = glGetUniformLocation(program_,"fade");
+    if (eye_ < 0 || direction_ < 0 || fade_ < 0) return false;
     return glGetError() == GL_NO_ERROR;
 }
 
 Pass::~Pass() { if (program_) glDeleteProgram(program_); }
 
 bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std::vector<world::Draw> &draws,
-                const meshgpu::Eye eyes[2], const float light[3]) {
+                const meshgpu::Eye eyes[2], const float light[3], const Mask &mask) {
+    if (mask.radius < gaze::kDegree) return false;
     glBindFramebuffer(GL_FRAMEBUFFER,scratch_.fbo);
     renderer.Draw(draws,eyes,2,light);
     const GLenum depth = GL_DEPTH_ATTACHMENT;
@@ -53,6 +60,9 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     glDisable(GL_BLEND);
     glViewport(0,0,2*width,height);
     glUseProgram(program_);
+    glUniform3fv(eye_,2,mask.eye);
+    glUniform3fv(direction_,2,mask.direction);
+    glUniform2f(fade_,float(std::cos(mask.radius)),float(std::cos(mask.core())));
     glBindTexture(GL_TEXTURE_2D,scratch_.colour);
     glDrawArrays(GL_TRIANGLES,0,3);
     glBindTexture(GL_TEXTURE_2D,0);

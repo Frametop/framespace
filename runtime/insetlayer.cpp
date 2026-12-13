@@ -52,7 +52,15 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
     pending_ = -1;
     const bool steering = eyes && eyes->tracking();
     const auto rays = eyes ? eyes->InsetRays() : Forward();
-    next_ = Choose(p.head,base,baseWidth,rays,steered_ == steering ? shown_ : Plan{});
+    const Plan previous = steered_ == steering ? shown_ : Plan{};
+    next_ = Choose(p.head,base,baseWidth,rays,previous);
+    // A second large glance can arrive before the spare is reusable.
+    // Keep steering inside the current window if it still has room.
+    if (active_ >= 0 && previous.any && next_.any && slots_[1-active_].available > p.seconds &&
+        (next_.centre-previous.centre).norm() > 1e-7 && Covers(p.head,previous,rays,3)) {
+        trial.wake = std::min(trial.wake,slots_[1-active_].available);
+        next_ = previous;
+    }
     steered_ = steering;
     if (eyes) eyes->InsetPlan(p.head,next_);
     if (!next_.any) return true;
@@ -75,7 +83,7 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
     while (pick_ == s.current || pick_ == s.prior) ++pick_;
     float light[3];
     backend::Light(light);
-    if (!pass_.Draw(s.buffer[pick_].fbo,renderer,p.draws,views,light)) return false;
+    if (!pass_.Draw(s.buffer[pick_].fbo,renderer,p.draws,views,light,{p.head,next_,rays})) return false;
     pending_ = index;
     density_ = int(std::round(Density(p.head,next_,rays)));
     return true;

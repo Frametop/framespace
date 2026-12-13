@@ -56,15 +56,47 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         rect(-600,-10,200,20,false);
         rect(400,-10,200,20,false);
         const float sun[] = {0,0,1};
-        if (!fine.Draw(layer.fbo,renderer,draws,pair,sun)) return false;
+        const auto head = sheetplan::HeadAt({},{0,0,-1},0);
+        const sheetplan::Plan window{{0,0,-1},{1,0,0},{0,1,0},{0,0,1},1.024,.896,1,true};
+        auto render = [&](gaze::Pair rays) {
+            return fine.Draw(layer.fbo,renderer,draws,pair,sun,{head,window,rays});
+        };
+        if (!render(inset::Forward())) return false;
         std::vector<uint8_t> line(8*inset::width);
         glReadPixels(0,inset::height/2,2*inset::width,1,GL_RGBA,GL_UNSIGNED_BYTE,line.data());
         for (int e : {0,1}) {
             auto *p = line.data()+4*e*inset::width;
-            if (p[3] || p[4*inset::width-1] || p[4*32+3] < 105 || p[4*32+3] > 150) return false;
+            if (p[3] || p[4*inset::width-1] || p[4*32+3]) return false;
             for (int x=-40;x<40;++x) {
                 auto bar = p+4*(inset::width/2+(e ? 16 : -16)+x);
                 if (bar[0] || bar[2] || bar[1] != (x%2 ? 0 : 255) || bar[3] != bar[1]) return false;
+            }
+        }
+        draws.clear();
+        // Drive the mask across an opaque area without moving the backing
+        // texture. Check both axes, independent convergence and clear corners.
+        rect(-600,-500,1200,1000,false);
+        auto alpha = [&](int e, int x, int y) {
+            uint8_t pixel[4];
+            glReadPixels(e*inset::width+inset::width/2+x,inset::height/2+y,
+                         1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+            return int(pixel[3]);
+        };
+        if (!render(inset::Forward())) return false;
+        for (int e : {0,1}) {
+            const int mid = alpha(e,250,0);
+            if (mid <= 0 || mid >= 255 || std::abs(mid-alpha(e,0,250)) > 2 ||
+                alpha(e,250,250) || alpha(e,0,400) || alpha(e,-400,0)) return false;
+        }
+        for (int sign : {-1,1}) {
+            gaze::Pair rays;
+            for (int e : {0,1})
+                rays.dir[e] = avatar::Vec{e ? -.09 : .09,sign*.16,-1}.unit();
+            if (!render(rays)) return false;
+            for (int e : {0,1}) {
+                int x = e ? -90 : 90, y = -sign*160;
+                if (alpha(e,x,y) != 255 || alpha(e,x,-y) || alpha(e,-x,y) >= 250 ||
+                    alpha(e,0,sign*447) || alpha(e,0,-sign*447)) return false;
             }
         }
         draws.clear();

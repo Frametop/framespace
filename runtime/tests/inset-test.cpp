@@ -38,7 +38,17 @@ int main() {
         auto p = inset::Choose(h,base,2048,rays,old);
         assert(p.any && inset::Covers(h,p,rays,7));
         assert(inset::Density(h,p,rays) >= 900);
+        const inset::Mask mask(h,p,rays);
+        int i = 0;
         for (auto eye : sheetplan::Look(h).eye) {
+            // The center of the shader mask must project onto this
+            // specific object in both eyes, including below the viewer.
+            const auto screen = Pixel(p,eye,target)-p.centre;
+            const double x = mask.eye[i]+mask.eye[i+2]*mask.direction[i]/mask.direction[i+2];
+            const double y = mask.eye[i+1]+mask.eye[i+2]*mask.direction[i+1]/mask.direction[i+2];
+            assert(std::abs(x-inset::width*(.5+screen.dot(p.right)/p.width)) < .01);
+            assert(std::abs(y-inset::height*(.5-screen.dot(p.up)/p.height)) < .01);
+            i += 3;
             // Near and far geometry stays on exactly the same ray in
             // the two independently sampled windows.
             auto a = (Pixel(base,eye,target)-eye).unit();
@@ -70,6 +80,34 @@ int main() {
     assert(!g.Due() && g.stats.guarded == 1);
     g.Sample(.04,{0,0,-1},Fixation(h,{.51,1.6,-1}));
     assert(!g.Due());
+    // A glance within the same window must refresh its mask even with
+    // the head still and no new frames from the application.
+    auto glance = g;
+    const auto smallMove = Fixation(h,{.56,1.6,-1});
+    assert(inset::Covers(h,moved,smallMove,7));
+    glance.Sample(.05,{0,0,-1},smallMove);
+    assert(glance.Due() && !glance.Urgent());
+    glance.Begin();
+    glance.InsetPlan(h,moved);
+    glance.Presented(.051);
+    assert(!glance.Due());
+    const auto largerMove = Fixation(h,{.40,1.6,-1});
+    assert(inset::Covers(h,moved,largerMove,0));
+    glance.Sample(.06,{0,0,-1},largerMove);
+    assert(glance.Due() && glance.Urgent());
+    // Track a smooth eye-only sweep on a static scene at headset cadence.
+    for (int i = 0; i < 18; ++i) {
+        const auto rays = Fixation(h,{.4-.016*i,1.6,-1});
+        const double now = .07+i/90.;
+        if (i) glance.Sample(now,{0,0,-1},rays);
+        assert(glance.Due());
+        glance.Begin(now);
+        moved = inset::Choose(h,base,2048,glance.InsetRays(),moved);
+        assert(moved.any && glance.InsetRays().Near(rays,.01));
+        glance.InsetPlan(h,moved);
+        glance.Presented(now+.003);
+        assert(!glance.Due());
+    }
     auto expired = g;
     expired.Expire(.2);
     assert(expired.Due() && !expired.tracking() && expired.InsetRays().Near(inset::Forward(),.01));
