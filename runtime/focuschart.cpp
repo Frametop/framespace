@@ -74,6 +74,30 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         read(32);
         if (line[4*w-1] < 126 || !std::all_of(line.begin()+4*w, line.end(), [](uint8_t b){ return !b; })) return false;
 
+        // A compact text panel beyond head focus. Opaque one-pixel bars
+        // cross in front of the translucent layer, with different eye offsets.
+        draws.clear();
+        eyes[1].sees = true;
+        rect(400,9,80,40,true);
+        for (int x=400; x<480; x+=2) rect(x,9,1,40,false);
+        auto panel = [&](bool tagged) {
+            if (tagged) draws.front().mats[0].m.flags |= FT_MAT_TEXT;
+            else draws.front().mats[0].m.flags &= ~FT_MAT_TEXT;
+            if (!pass.Draw(out.fbo,renderer,draws,eyes,light,&centre)) return -1;
+            read(32);
+            int sharp = 0;
+            for (int e : {0,1}) for (int x=400; x<480; ++x) {
+                const auto *p = &line[4*(e*w+w/2+(e ? 37 : -37)+x)];
+                sharp += x%2 ? std::abs(p[0]-128)<=2 && p[1]<=2 && std::abs(p[3]-128)<=2
+                             : p[0]<=2 && p[1]>=253 && p[3]>=253;
+            }
+            return sharp;
+        };
+        const int coarse = panel(false);
+        if (coarse < 0 || coarse >= 160 || panel(true) != 160 || pass.textPairs != 1 ||
+            panel(false) != coarse || pass.textPairs != 1) return false;
+        std::puts("focus: off-axis text, occlusion and removal passed");
+
         // The head stays still. A simulated eye-only glance should restore
         // one-pixel stripes outside the original tile in both rendered eyes.
         draws.clear();

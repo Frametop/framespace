@@ -45,7 +45,9 @@ def trial(mode, motion):
         time.sleep(1)
         assert dice.poll() is None and table.poll() is None
         assert {'volume', 'immersive'} <= case.scenes().keys()
-        print(mode, case.ask('scenes'), flush=True)
+        scenes = case.ask('scenes')
+        print(mode, scenes, flush=True)
+        volume = next(row.split()[0] for row in scenes.splitlines() if row.endswith(' Dicer'))
         case.ask('quit')
         log = server.communicate(timeout=60)[0]
         print('\n'.join(line for line in log.splitlines() if not line.startswith('drew ')), flush=True)
@@ -54,6 +56,11 @@ def trial(mode, motion):
             assert re.findall(r'bench: quality (\w+)', log) == ['fitted', 'uniform', 'focus']
             faces = re.search(r'bench: focus (\d+) stereo pairs, (\d+) base only', log)
             assert faces and int(faces[1]) > 0, 'No measured stereo detail'
+            # Head forward in the initial fixture leaves Dicer's only text
+            # panel outside the main crop. Both eyes must still get it.
+            for eye in (0, 1):
+                assert f'bench: eye {eye} native text for app {volume}' in log.splitlines()
+            assert re.search(r'bench: [1-9]\d* extra stereo text crops', log)
             if motion:
                 overlaps = re.findall(r'(\d+) overlap pictures', log)
                 assert overlaps and int(overlaps[-1]) > 0, 'Replay did not exercise handoffs'

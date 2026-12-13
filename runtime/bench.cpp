@@ -3,6 +3,7 @@
 #include "rendertarget.h"
 #include "standing.h"
 #include "foveation_pass.h"
+#include "textcrop.h"
 
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
@@ -73,10 +74,25 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         for (const auto &mat : draw.mats)
             if (mat.m.flags & FT_MAT_TEXT) ++labels;
     std::printf("bench: %d text materials, mip bias %.3f\n", labels, request.textBias());
+    if (split && std::max(px.w,px.h) > 2048) {
+        const auto point = focus::Target(head,draws);
+        const focus::Crop tiles[] = {focus::Project(eyes[0].clip,px.w,px.h,point),focus::Project(eyes[1].clip,px.w,px.h,point)};
+        const auto label = focus::TextRegion(draws,eyes[0].clip,eyes[1].clip,px.w,px.h,tiles);
+        if (label.any()) for (int e : {0,1}) {
+            const auto &c = label.eye[e];
+            int tris = 0;
+            for (const auto &it : drawlist::For(draws,focus::Remap(eyes[e].clip,px.w,px.h,c),eyes[e].at)) {
+                tris += it.draw->parts[it.part].count / 3;
+                if (it.draw->mats[it.part].m.flags & FT_MAT_TEXT)
+                    std::printf("bench: eye %d native text for app %llu\n",e,(unsigned long long)it.draw->app);
+            }
+            std::printf("bench: %dx%d extra text area, %d triangles\n",c.w,c.h,tris);
+        }
+    }
     sheetplan::Plan previous;
     sheetplan::Pixels oldPx;
     int overlap = 0, pairs = 0;
-    unsigned detail = 0, baseOnly = 0;
+    unsigned detail = 0, baseOnly = 0, textPairs = 0;
     auto draw = [&](const meshgpu::Eye *views, const focus::Centres *point) {
         if (split && std::max(views[0].w, views[0].h) > 2048)
             return pass.Draw(output.fbo, renderer, draws, views, light, point);
@@ -115,7 +131,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             if (!backend::Through(head, standing.plan(), standing.px(), eyes)) return false;
             pair = overlap && backend::Through(head, previous, oldPx, old);
         }
-        const auto before = pass.pairs, reduced = pass.baseOnly;
+        const auto before = pass.pairs, reduced = pass.baseOnly, textBefore = pass.textPairs;
 #ifdef FRAMESPACE_VRS_LAB
         vrs::fullClear = clears.Full(gpu.size());
 #endif
@@ -134,6 +150,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             pairs += sample.overlap;
             detail += pass.pairs - before;
             baseOnly += pass.baseOnly - reduced;
+            textPairs += pass.textPairs - textBefore;
             const auto &plane = standing.plan();
             density.push_back(standing.px().w * (sheetplan::Look(head).between - plane.centre).dot(plane.out) / plane.width);
 #ifdef FRAMESPACE_VRS_LAB
@@ -143,6 +160,7 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         });
     }
     if (split) std::printf("bench: focus %u stereo pairs, %u base only (measured faces)\n", detail, baseOnly);
+    if (split) std::printf("bench: %u extra stereo text crops\n",textPairs);
     if (motion) std::printf("bench: motion, %d refits, %d overlap pictures, %d recoveries, median %.1f px/tan\n",
                             standing.times()-1, pairs, standing.recoveries(), Median(density));
     std::sort(gpu.begin(), gpu.end());

@@ -3,6 +3,7 @@
 #include "vrs/lab.h"
 #endif
 #include "program.h"
+#include "textcrop.h"
 
 namespace focus {
 namespace {
@@ -27,11 +28,25 @@ uniform vec4 base;    // atlas origin, size
 uniform vec4 tile;    // output origin, size within this eye
 uniform vec4 slot;    // detail atlas origin, inverse atlas size
 uniform vec4 feather; // where the detail must have no weight
+uniform vec4 label;     // text crop in this eye, zero when absent
+uniform vec2 labelSlot; // text crop origin in the atlas
 out vec4 colour;
 void main() {
     vec2 p = gl_FragCoord.xy - extent.xy;
     vec2 d = min(p - feather.xy, feather.zw - p);
     float edge = min(d.x,d.y);
+    vec2 fine = slot.xy + clamp(p - tile.xy, vec2(.5), tile.zw - .5);
+    if (label.z > 0.) {
+        vec2 q = p - label.xy;
+        vec2 fade = min(q, label.zw - q);
+        // Both crops use the same pixel centers and depth. Keep the
+        // sharper reconstruction where their feathered edges overlap.
+        float weight = 4. * min(fade.x, fade.y);
+        if (weight > edge) {
+            edge = weight;
+            fine = labelSlot + q;
+        }
+    }
     // Full-resolution pixels coincide exactly. Fetch once in the core,
     // once outside the crop, and only sample both in the feather.
     if (edge < 64.) {
@@ -39,13 +54,12 @@ void main() {
         colour = textureLod(atlas, uv * slot.zw, 0.);
         if (edge <= 0.) return;
     }
-    vec2 fine = slot.xy + clamp(p - tile.xy, vec2(.5), tile.zw - .5);
     vec4 sharp = texelFetch(atlas, ivec2(fine), 0);
     if (edge >= 64.) colour = sharp;
     else colour = mix(colour, sharp, smoothstep(0., 64., edge));
 }
 )";
-static_assert(kFeather == 64 && kColumns == 16);
+static_assert(kFeather == 64 && kColumns == 16 && kTextFade == 16);
 
 }  // namespace
 
@@ -63,6 +77,8 @@ bool Pass::Make() {
     tile_ = glGetUniformLocation(program_, "tile");
     feather_ = glGetUniformLocation(program_, "feather");
     slot_ = glGetUniformLocation(program_, "slot");
+    label_ = glGetUniformLocation(program_, "label");
+    labelSlot_ = glGetUniformLocation(program_, "labelSlot");
     glUseProgram(0);
     return glGetError() == GL_NO_ERROR;
 }
@@ -78,7 +94,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     const int base = std::max(w,h) <= 2048 ? 1024 : kBase;
     const double scale = std::min(1., double(base) / std::max(w,h));
     const int bw = std::max(1, int(std::round(w*scale))), bh = std::max(1, int(std::round(h*scale)));
-    meshgpu::Eye views[4];
+    meshgpu::Eye views[6];
     Crop tiles[2]{};
     bool detail = target && eyes[0].sees && eyes[1].sees;
     for (int e : {0,1}) {
@@ -90,19 +106,25 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
             detail = tiles[e].any();
         }
     }
-    if (detail) for (int e : {0,1}) {
-        auto &fine = views[2+e];
-        const auto &c = tiles[e];
-        fine = eyes[e];
-        fine.x = e*kTile, fine.y = bh, fine.w = c.w, fine.h = c.h;
-        fine.clip = Remap(fine.clip, w, h, c);
+    int count = 2;
+    TextCrop label;
+    if (detail) {
+        label = TextRegion(draws,eyes[0].clip,eyes[1].clip,w,h,tiles);
+        auto extra = [&](int e, Crop c, int x) {
+            auto &fine = views[count++];
+            fine = eyes[e];
+            fine.x = x, fine.y = bh, fine.w = c.w, fine.h = c.h;
+            fine.clip = Remap(fine.clip, w, h, c);
+        };
+        for (int e : {0,1}) extra(e,tiles[e],e*kTile);
+        if (label.any()) for (int e : {0,1}) extra(e,label.eye[e],2*kTile+e*kTextWidth);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, scratch_.fbo);
     // Both active extents get a fresh clear, including the sampling apron.
     // Let a tiling GPU skip loading old pixels outside a partial clear.
     const GLenum colour = GL_COLOR_ATTACHMENT0;
     gl_.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &colour);
-    renderer.Draw(draws, views, detail ? 4 : 2, light);
+    renderer.Draw(draws, views, count, light);
     const GLenum depth = GL_DEPTH_ATTACHMENT;
     gl_.glDiscardFramebufferEXT(GL_FRAMEBUFFER, 1, &depth);
     glBindFramebuffer(GL_FRAMEBUFFER, destination);
@@ -145,6 +167,9 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
             glUniform4f(feather_, c.x ? c.x+kGuard : -kFeather, c.y ? c.y+kGuard : -kFeather,
                         c.x+c.w == w ? w+kFeather : c.x+c.w-kGuard, c.y+c.h == h ? h+kFeather : c.y+c.h-kGuard);
         } else glUniform4f(feather_, 0, 0, 0, 0);
+        const Crop &text = label.eye[e];
+        glUniform4f(label_, text.x, text.y, text.w, text.h);
+        glUniform2f(labelSlot_, 2*kTile+e*kTextWidth, bh);
         glDrawArrays(GL_TRIANGLES, 0, 6 * count);
     }
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -152,6 +177,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     glUseProgram(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (glGetError() != GL_NO_ERROR) return false;
+    if (label.any()) ++textPairs;
     if (detail) ++pairs; else ++baseOnly;
     return true;
 }

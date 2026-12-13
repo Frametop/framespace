@@ -1,4 +1,4 @@
-#include "../cropplan.h"
+#include "../textcrop.h"
 #include "../../lib/draw/mirror.h"
 #include <cassert>
 #include <limits>
@@ -61,6 +61,26 @@ int main() {
     auto box = Bounds(clip,w,h,panel(2));
     assert(box.x > 0 && box.x < 960 && box.x+box.w > 1600 && box.x+box.w < w);
     assert(Bounds(clip,w,h,panel(-1)).w == w);
+    // One compact secondary crop for both eyes. The forward tile already
+    // protects the central label. A missing projection cannot select a pair.
+    const Crop tiles[] = {Project(clip,w,h,centre), Project(clip,w,h,centre)};
+    auto label = panel(1);
+    label.lo[0] = -.06f, label.hi[0] = .06f;
+    label.lo[1] = -.03f, label.hi[1] = .03f;
+    label.mats.resize(1);
+    label.mats[0].m.flags = FT_MAT_TEXT;
+    assert(!TextRegion({label},clip,clip,w,h,tiles).any());
+    auto side = label;
+    side.world.m[3] = .8f;
+    assert(!TextRegion({side},clip,right,w,h,tiles).any());
+    auto pair = TextRegion({label,side},clip,clip,w,h,tiles);
+    assert(pair.any() && pair.eye[0].w <= kTextWidth && pair.eye[1].h <= kTextHeight);
+    assert(pair.eye[0].x > tiles[0].x+tiles[0].w);
+    side.mats[0].m.flags = 0;
+    assert(!TextRegion({side},clip,clip,w,h,tiles).any());
+    auto large = panel(1);
+    large.mats = label.mats;
+    assert(!TextRegion({large},clip,clip,w,h,tiles).any());
     for (int width : {1,13,1049,2560}) {
         int edge = 0;
         for (auto c : Occupied(clip,width,h,{panel(2),panel(-1)})) {
