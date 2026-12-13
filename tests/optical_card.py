@@ -97,6 +97,11 @@ def interior(picture, eye):
             hi -= 1
         if hi-lo >= 150:
             spans.append((y, lo, hi+1))
+    # At the top and bottom of the rim, a single filtered scanline can
+    # look like two side rails. Require a neighbour before checking that
+    # the interior is continuous. Separate blocks still fail that check.
+    lines = {y for y, _, _ in spans}
+    spans = [s for s in spans if s[0]-1 in lines or s[0]+1 in lines]
     if len(spans) < 140 or spans[-1][0]-spans[0][0] > len(spans)*1.1:
         raise ValueError(f'eye {eye}: missing or obstructed chart')
     size = statistics.median(b-a for _, a, b in spans)

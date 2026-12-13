@@ -13,6 +13,8 @@ The chart has 20, 54 and 90 black/white cycles across the inner width. The two o
 
 Use `--tint` with the guarded capture or offline command. Both shots require an active head-directed inset. The same uniform warm colour fills a card at 40 cm and 2 m, scaled to keep its angular size constant. The reader excludes the rim and measures the 1st to 99th percentile range for each RGB channel in each eye. A spread over four byte values fails. This isolates blending from fine texture and changing object size. It cannot test a wearer's convergence or motion.
 
+In guarded SteamVR captures on 2026-12-13, the warm card on 8f3593d varied by 33 red, 27 green and 20 blue levels in each eye at both distances. With straight colour on 7968ff8 the ranges were 1, 0 and 0 respectively. The inner widths were 605–606 pixels. The reader ignores isolated scanlines from the filtered border before testing continuity. Both sets of saved images used this same check.
+
 ## First guarded run on Steam Frame
 
 On 2026-12-12 an obstruction covered the lower right of both eyes facing forward. The reader rejected the pair. Facing 180° away from the desktop, both eyes showed the complete chart. The server held 2048 × 1664 and 2560 × 2080 respectively before and after the captures, with 435 and 544 pixels per tangent. The screenshots were cropped 1920 × 1080 stereo pairs.

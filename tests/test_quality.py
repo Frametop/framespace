@@ -103,6 +103,18 @@ class QualityTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 check_mode('focus', bad)
 
+    def test_flat_field_rejects_obstructions_but_ignores_isolated_rim_rows(self):
+        from optical_card import flat_range
+        rim = bytes([255, 0, 255])
+        field = rim*24 + bytes([224, 168, 112])*256 + rim*24
+        border = rim*304
+        rows = [field] + [border]*23 + [field]*256 + [border]*23 + [field]
+        picture = (608, len(rows), 3, [row*2 for row in rows])
+        self.assertEqual(flat_range(picture, 0)['rgb_range'], [0, 0, 0])
+        picture[3][120:170] = [border*2]*50
+        with self.assertRaisesRegex(ValueError, 'obstructed'):
+            flat_range(picture, 0)
+
     def test_optical_capture_rejects_a_blank_eye(self):
         from optical_card import measure
         with self.assertRaisesRegex(ValueError, 'missing'):
