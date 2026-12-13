@@ -25,6 +25,7 @@ import Glibc
     package private(set) var appName = "App"
 
     package private(set) var active = true
+    package var audioActivityChanged: (@MainActor (Bool) -> Void)?
     package var activityChanged: (@MainActor () -> Void)?
     private var source: DispatchSourceRead?
     private var nextId: UInt32 = 1
@@ -193,6 +194,7 @@ import Glibc
             let next = msg.u.activity.active != 0
             if next != active {
                 active = next
+                audioActivityChanged?(next)
                 activityChanged?()
                 if !active { Tracking.shared.lost() }
             }

@@ -21,6 +21,7 @@ let package = Package(
     products: [
         .library(name: "SwiftUI", targets: ["SwiftUI"]),
         .library(name: "RealityKit", targets: ["RealityKit"]),
+        .library(name: "AVFAudio", targets: ["AVFAudio"]),
         .library(name: "ARKit", targets: ["ARKit", "QuartzCore"]),
         .library(name: "simd", targets: ["simd"]),
         .library(name: "Combine", targets: ["Combine"]),
@@ -54,6 +55,8 @@ let package = Package(
         .target(name: "simd"),
         // the connection to framespace, ids, commits and events: shared by SwiftUI and RealityKit, not for apps
         .target(name: "FTSpaceRuntime", dependencies: ["CFTSpace", "simd"]),
+        .target(name: "CFTSpaceAudio", linkerSettings: [.linkedLibrary("dl")]),
+        .target(name: "AVFAudio", dependencies: ["CFTSpaceAudio", "FTSpaceRuntime"]),
         // model objects that say when they change (ObservableObject, @Published): that part of Combine
         .target(name: "Combine"),
         // Swift 6.3.2 aborts in PerformanceSILLinker importing the tuple rotation3DEffect
@@ -64,7 +67,7 @@ let package = Package(
         .target(name: "ARKit", dependencies: ["SwiftUI", "FTSpaceRuntime", "simd", "Combine"]),
         .target(name: "QuartzCore"),
         .target(name: "RealityKit", dependencies: ["SwiftUI", "ARKit", "FTSpaceRuntime", "CFTSpace", "CFTSpaceAsset", "CFTSpacePhysics", "simd", "Combine"]),
-        .testTarget(name: "FTSpaceSDKTests", dependencies: ["SwiftUI", "RealityKit", "ARKit", "QuartzCore", "simd", "Combine", "FTSpaceRuntime", "CFTSpace"]),
+        .testTarget(name: "FTSpaceSDKTests", dependencies: ["AVFAudio", "SwiftUI", "RealityKit", "ARKit", "QuartzCore", "simd", "Combine", "FTSpaceRuntime", "CFTSpace"]),
     ],
     swiftLanguageModes: [.v5],
     cxxLanguageStandard: .cxx17
