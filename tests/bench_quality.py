@@ -52,7 +52,14 @@ def trial(mode, motion):
         assert server.returncode == 0 and ('900 valid' if motion else '300 valid') in log
         if mode == 'focus':
             assert re.findall(r'bench: quality (\w+)', log) == ['fitted', 'uniform', 'focus']
-            assert re.search(r'bench: focus [1-9]\d* stereo pairs', log), 'No measured stereo detail'
+            faces = re.search(r'bench: focus (\d+) stereo pairs, (\d+) base only', log)
+            assert faces and int(faces[1]) > 0, 'No measured stereo detail'
+            if motion:
+                overlaps = re.findall(r'(\d+) overlap pictures', log)
+                assert overlaps and int(overlaps[-1]) > 0, 'Replay did not exercise handoffs'
+                # This fixture stays entirely on split sheets. Each overlap
+                # needs a second complete stereo resolve at the old plane.
+                assert int(faces[1]) == 900 + int(overlaps[-1]) and int(faces[2]) == 0, faces[0]
 
 
 if __name__ == '__main__':
