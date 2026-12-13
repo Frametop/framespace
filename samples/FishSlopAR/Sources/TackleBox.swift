@@ -9,24 +9,27 @@ struct TackleBox: View {
     private var gear: Creel { game.gear }
 
     var body: some View {
-        VStack(spacing: 15) {
+        VStack(spacing: game.active && game.catchInfo == nil ? 0 : 15) {
             if game.active {
-                HStack(spacing: 18) {
-                    Text("\(gear.gold) gold").font(.headline).foregroundStyle(.yellow)
-                    Button("Pack up") {
-                        Task {
-                            await closePond()
-                            game.active = false
-                        }
-                    }
+                if let info = game.catchInfo {
+                    Text(info).font(.headline).foregroundStyle(.yellow)
                 }
+                Button {
+                    Task {
+                        await closePond()
+                        game.active = false
+                    }
+                } label: {
+                    Text("Pack up").font(.headline).frame(width: 108, height: 28)
+                }
+                .buttonStyle(.borderedProminent).tint(.teal)
             } else {
                 HStack(spacing: 32) {
                     Text("FishSlop AR").font(.largeTitle)
                     Text("\(gear.gold) gold").font(.title2).foregroundStyle(.yellow)
                 }
                 HStack(spacing: 8) {
-                    ForEach(["Fish", "Ponds", "Lures", "Reels"], id: \.self) { name in
+                    ForEach(["Fish", "Ponds", "Lures", "Reels", "Tips"], id: \.self) { name in
                         Button(name) { page = name }.disabled(page == name)
                     }
                 }
@@ -41,14 +44,25 @@ struct TackleBox: View {
                         }
                     }
                     .buttonStyle(.borderedProminent).tint(.teal)
-                    Text(game.unavailable ? "Close the other immersive space and try again." : "Grasp the cork or aim and hold grip or trigger.")
+                    Text(game.unavailable ? "Close the other immersive space and try again." : "Close a fist around the cork or squeeze grip.")
+                } else if page == "Tips" {
+                    VStack(spacing: 9) {
+                        Text("Hold a fist or squeeze grip near the cork.")
+                        Text("Flick forward to cast. Keep holding.")
+                        Text("A small twitch tempts a cautious fish.")
+                        Text("Turn your wrist with the fish to ease the line.")
+                        Text("When it flops, circle the gold crank.")
+                        Text("Grab the catch and let go to collect gold.")
+                    }
+                    .font(.subheadline)
                 } else {
                     shop
                 }
             }
         }
         .padding(16)
-        .frame(width: game.active ? 225 : 520, height: game.active ? 78 : 350)
+        .frame(width: game.active ? (game.catchInfo == nil ? 184 : 440) : 520,
+               height: game.active ? (game.catchInfo == nil ? 92 : 136) : 350)
     }
 
     @ViewBuilder private var shop: some View {

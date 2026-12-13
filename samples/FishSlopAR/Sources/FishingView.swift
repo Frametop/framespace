@@ -7,23 +7,11 @@ struct FishingView: View {
     @State private var rig = Rig()
 
     var body: some View {
-        RealityView { content, attachments in
+        RealityView { content in
             rig.prepare(game)
             content.add(rig.root)
-            if let prompt = attachments.entity(for: "cue") {
-                rig.sign.addChild(prompt)
-            }
             _ = content.subscribe(to: SceneEvents.Update.self) { event in
                 rig.step(Float(event.deltaTime), game)
-            }
-        } update: { _, _ in
-        } attachments: {
-            Attachment(id: "cue") {
-                VStack(spacing: 6) {
-                    Text(game.cue).font(.title).foregroundStyle(game.tired ? Color.yellow : Color.mint)
-                    Text(game.detail).font(.headline)
-                }
-                .padding(14).glassBackgroundEffect()
             }
         }
         .gesture(DragGesture(minimumDistance: 0).handActivationBehavior(.pinch)
@@ -41,6 +29,6 @@ struct FishingView: View {
         .task {
             _ = await session.run(SpatialTrackingSession.Configuration(tracking: [.hand]))
         }
-        .onDisappear { rig.stop(); game.active = false }
+        .onDisappear { rig.stop(); game.catchInfo = nil; game.active = false }
     }
 }

@@ -54,6 +54,15 @@ class FishingTest(hands.SpaceHandsTest):
         self.said.wait(lambda line: line == 'FishSlop AR: approach', 3)
         return self.said.wait(lambda line: line in ('FishSlop AR: watching', 'FishSlop AR: fighting'), 6)
 
+    def test_pack_up_returns_to_shop(self):
+        self.point(0, 1.5, True)
+        self.point(0, 1.5, False)
+        until = time.monotonic() + 4
+        while 'immersive' in self.ask('scenes'):
+            self.assertLess(time.monotonic(), until)
+            time.sleep(0.05)
+        self.assertIn('window', self.ask('scenes'))
+
     def test_controller_cast(self):
         # Keep the trigger held, tip the wrist down without moving the
         # controller. A point-only drag at this distance cannot cast.
@@ -82,6 +91,21 @@ class FishingTest(hands.SpaceHandsTest):
         for i in range(1, 11):
             self.show(0.035, right=([0.09, 1.17, -0.43 - 0.023 * i], ends, shape))
         self.show(0.2, right=([0.09, 1.17, -0.66], ends, shape))
+        self.check_cast()
+
+    def test_fist_survives_occlusion_and_a_brief_open_sample(self):
+        def pose(x, z, shape='fist'):
+            return ([x, 1.17, z], [0, 9], shape)
+        self.show(0.25, right=pose(0.09, -0.43, 'open'))
+        self.show(0.3, right=pose(0.09, -0.43))
+        for step in range(10):
+            self.show(0.04, right=pose(0.09 + step * 0.024, -0.43))
+        # Well away from the parked grip, so the hand cannot simply re-grab it.
+        self.show(0.85)
+        self.show(0.1, right=pose(0.306, -0.43, 'open'))
+        self.show(0.3, right=pose(0.306, -0.43))
+        for step in range(10):
+            self.show(0.035, right=pose(0.306, -0.43 - step * 0.024))
         self.check_cast()
 
     def test_pinch_cast(self):

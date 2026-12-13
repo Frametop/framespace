@@ -5,12 +5,13 @@ import Fishery
 /// Rod space runs down the shaft along -Z. The spool and crank share the
 /// transverse X axis, so the crank plane follows the player's wrist.
 @MainActor final class FishingRod {
-    let grip = Entity(), knob = Entity()
+    let grip = Entity(), knob = Entity(), lineTarget = Entity()
     private let axle = Entity()
     private let right: V = [1, 0, 0]
-    private let cork = HoldableComponent(size: [0.043, 0.043, 0.225])
+    private let cork = HoldableComponent(size: [0.043, 0.043, 0.225], powerGrip: true)
     private let hands = PlayHands(group: CollisionGroup(rawValue: 1 << 8), meets: [])
     private let parked = simd_quatf(angle: 0.31, axis: [1, 0, 0])
+    private var activeTarget: Entity?
     private var laserOffset: simd_quatf?
     private var origin = V.zero
     private var crankStart: V?
@@ -36,7 +37,9 @@ import Fishery
         grip.orientation = parked
         grip.components.set(cork)
         hands.add(to: root)
-        target(grip, [0.096, 0.096, 0.235])
+        target(grip, [0.112, 0.112, 0.255])
+        root.addChild(lineTarget)
+        target(lineTarget, [0.085, 1, 0.085])
         let brass = [Reel.pine: 0xc98542, .brass: 0xf9b94b, .tide: 0x55ebd8][reel]!
         let graphite = 0x183442
         func tube(_ z: Float, _ length: Float, _ diameter: Float, _ color: Int) {
@@ -92,10 +95,11 @@ import Fishery
         }
     }
 
-    func grab(point: V, delta: V, device: V?, rotation: simd_quatf?) {
-        guard !hands.holds(grip) else { return }
+    func grab(_ target: Entity, point: V, delta: V, device: V?, rotation: simd_quatf?) {
+        guard !hands.holds(grip), activeTarget == nil || activeTarget === target else { return }
         if laserOffset == nil {
-            if device == nil && hands.pinch(grip, at: point) { return }
+            if target === grip && device == nil && hands.pinch(grip, at: point) { return }
+            activeTarget = target
             grip.components.remove(HoldableComponent.self)
             origin = grip.position
             laserOffset = rotation.map { $0.inverse * grip.orientation } ?? grip.orientation
@@ -116,7 +120,8 @@ import Fishery
     }
 
     func letGo(_ e: Entity) {
-        if e === grip {
+        if e === activeTarget {
+            activeTarget = nil
             laserOffset = nil
             grip.components.set(cork)
             hands.letGo(grip)
@@ -130,6 +135,11 @@ import Fishery
 
     func update(_ dt: Float, rest: V) -> V? {
         hands.update(Double(dt))
+        if held && laserOffset == nil && !hands.tracks(grip) {
+            // Freeze during occlusion. A tracking correction is not a cast.
+            motion = RodMotion()
+            return nil
+        }
         if held != wasHeld {
             motion = RodMotion()
             wasHeld = held
@@ -149,6 +159,10 @@ import Fishery
 
     func drawLine(to bob: V, slack: Float, pull: Float) {
         let start = tip
+        // One continuous target along the paid-out line. The other hand
+        // remains free to grab the crank or the catch while the rod is held.
+        lineTarget.isEnabled = !held || activeTarget === lineTarget
+        if lineTarget.isEnabled { Garden.span(lineTarget, start, bob) }
         var a = start
         for (i, segment) in line.enumerated() {
             let t = Float(i + 1) / Float(line.count)

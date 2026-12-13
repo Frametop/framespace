@@ -3,7 +3,7 @@ import Fishery
 
 /// The lake stays on the floor. Only the idle rod and landed catch follow seated height.
 @MainActor final class Rig {
-    let root = Entity(), sign = Entity()
+    let root = Entity()
     private let head = AnchorEntity(.head, trackingMode: .once)
     private let rod = FishingRod(), catchBox = Entity()
     private var rest: V = [0.09, 1.15, -0.43]
@@ -23,10 +23,7 @@ import Fishery
     func prepare(_ game: Game) {
         water = Fishery(pond: game.gear.pond)
         root.addChild(head)
-        root.addChild(sign)
         rod.build(root, at: rest, reel: game.gear.reel)
-        sign.orientation = simd_quatf(angle: 0.34, axis: up) * simd_quatf(angle: -0.36, axis: [1, 0, 0])
-        sign.scale = V(repeating: 1.45)
         Garden.plant(root, game.gear.pond)
         school = water.fish.map { Garden.fish(root, $0) }
         shadows = school.map { _ in
@@ -47,14 +44,13 @@ import Fishery
         catchBox.components.set(CollisionComponent(shapes: [.generateBox(size: [0.32, 0.16, 0.15])]))
         catchBox.components.set(HoverEffectComponent())
         catchBox.isEnabled = false
-        game.describe(water)
     }
 
     func stop() { rod.stop() }
 
     func drag(_ e: Entity, delta: V, point: V, device: V?, rotation: simd_quatf?) {
-        if e === rod.grip {
-            rod.grab(point: point, delta: delta, device: device, rotation: rotation)
+        if e === rod.grip || e === rod.lineTarget {
+            rod.grab(e, point: point, delta: delta, device: device, rotation: rotation)
         } else if e === rod.knob {
             water.wind(turns: rod.wind(at: point, device: device))
         } else if e === catchBox {
@@ -83,7 +79,6 @@ import Fishery
         if head.isAnchored && head.position.y > 0.6 {
             rest.y = max(0.48, head.position.y - 0.43)
         }
-        sign.position = [-0.51, max(0.43, rest.y - 0.16), -1.42]
         if let flick = rod.update(dt, rest: rest), water.phase == .ready {
             castStart = rod.tip - up * 0.27
             water.cast(flick, gear: game.gear)
@@ -99,13 +94,18 @@ import Fishery
         if water.phase != lastPhase {
             lastDirection = 0
             lastPhase = water.phase
+            if water.phase == .held || water.phase == .released {
+                let fish = water.hooked
+                game.catchInfo = "\(fish.species.name) · \(fish.cm) cm · \(fish.species.rarity.rawValue) · \(fish.value) gold"
+            } else if game.catchInfo != nil {
+                game.catchInfo = nil
+            }
             print("FishSlop AR: \(water.phase)")
         }
         if water.phase == .fighting && water.direction != lastDirection {
             lastDirection = water.direction
             print(water.direction < 0 ? "FishSlop AR: left" : "FishSlop AR: right")
         }
-        game.describe(water)
         let landing = rest + V(-0.09, 0.155, 0.068)
         let tired = water.phase == .tired
         let beat = (water.age * 2.2).truncatingRemainder(dividingBy: 1)
