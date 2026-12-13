@@ -2,6 +2,9 @@
 
 FrameSpace runs apps ported from Apple Vision Pro on **Steam Frame (ARM64 SteamOS VR)**. Windows and 3D objects share the same space in SteamVR Home.
 
+> [!WARNING]
+> **FrameSpace is an early experimental project.** Expect bugs, missing features and breaking changes. Please [report bugs](https://github.com/Frametop/framespace/issues/new?template=bug_report.md) and [request features](https://github.com/Frametop/framespace/issues/new?template=feature_request.md) through [GitHub Issues](https://github.com/Frametop/framespace/issues).
+
 **0.1 developer preview.** Porting requires Swift source. IPA files won't run. The SDK supports a subset of SwiftUI, RealityKit and ARKit.
 
 - **Headset owners** · [Install](#install-the-runtime-on-steam-frame) or [remove FrameSpace](#remove-framespace)
