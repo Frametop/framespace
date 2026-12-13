@@ -36,7 +36,7 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
     };
     // One-pixel bars occlude a translucent red panel. At the far right
     // the panel reaches the stereo seam. Its opposite edge is clear.
-    rect(-700,-350,2000,700,true);
+    rect(-700,-350,2100,700,true);
     for (int x = -40; x < 40; x += 2) rect(x,9,1,40,false);
     meshgpu::Eye eyes[2]{};
     for (int e : {0,1}) {
@@ -77,8 +77,12 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         // The head stays still. A simulated eye-only glance should restore
         // one-pixel stripes outside the original tile in both rendered eyes.
         draws.clear();
-        for (int x = 400; x < 480; x += 2) rect(x,9,1,40,false);
-        for (auto &d : draws) d.world.m[5] = d.world.m[0]*40, d.world.m[7] = 18.f/w;
+        for (int x0 : {-480,400}) for (int y : {-180,180})
+            for (int x=x0; x<x0+80; x+=2) {
+                rect(x,y-20,1,40,false);
+                draws.back().world.m[5] = 80.f/w;
+                draws.back().world.m[7] = 2.f*(y-20)/w;
+            }
         gaze::View view{};
         view.head = sheetplan::HeadAt({0,0,.5},{0,0,-1});
         view.w = w, view.h = h, view.forward = {0,0,-.5};
@@ -91,27 +95,29 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
             view.clip[e] = eyes[e].clip;
         }
         gaze::Control tracker(true);
-        auto stripes = [&] {
+        auto stripes = [&](int x0, int y) {
             tracker.Begin();
             const auto aim = tracker.Choose(view,draws);
             if (!pass.Draw(out.fbo,renderer,draws,eyes,light,&aim)) return -1;
             tracker.Presented();
-            read(-32);
+            read(-y);
             int sharp = 0;
-            for (int e : {0,1}) for (int x = 400; x < 480; ++x) {
+            for (int e : {0,1}) for (int x = x0; x < x0+80; ++x) {
                 const int green = line[4*(e*w+w/2+x)+1];
                 sharp += x%2 ? green <= 2 : green >= 253;
             }
             return sharp;
         };
-        const int before = stripes();
-        for (int i = 0; i < 3; ++i) {
-            const double x = (440.5+i*.1)*2/w;
-            tracker.Sample(.01*i,{0,0,-1},{{avatar::Vec{x+.032,.03,-1}.unit(),avatar::Vec{x-.032,.03,-1}.unit()}});
+        for (int x0 : {-480,400}) for (int y : {-180,180}) {
+            const int before = stripes(x0,y);
+            for (int i = 0; i < 3; ++i) {
+                const double x = (x0+40.5+i*.1)*2/w, up = 2.*y/w;
+                tracker.Sample(.01*i,{0,0,-1},{{avatar::Vec{x+.032,up,-1}.unit(),avatar::Vec{x-.032,up,-1}.unit()}});
+            }
+            if (before < 0 || before >= 160 || !tracker.Due() || stripes(x0,y) != 160) return false;
+            tracker.Reset("revoked");
+            if (!tracker.Due() || stripes(x0,y) != before) return false;
         }
-        if (before < 0 || before >= 160 || !tracker.Due() || stripes() != 160) return false;
-        tracker.Reset("revoked");
-        if (!tracker.Due() || stripes() != before) return false;
         std::puts("eyes: synthetic stereo glance and withdrawal passed");
         return true;
     };
@@ -122,7 +128,7 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
 }
 
 bool FocusChart(meshgpu::Renderer &renderer) {
-    return CheckGrid(renderer,2176) && CheckGrid(renderer,2048);
+    return CheckGrid(renderer,2560) && CheckGrid(renderer,2048);
 }
 
 }  // namespace bench

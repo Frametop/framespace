@@ -93,6 +93,7 @@ public:
         pace.Now(at, vsync_, count_, known);
     }
 
+    double hz() const { return vsync_.hz; }
     uint64_t frame() const { return count_; }
     void Write(trace::Trace &trace) const { trace.Vsync(vsyncAt_, count_, vsync_.toPhotonsS, vsync_.hz); }
 
@@ -153,7 +154,7 @@ int Run(const Ask &ask) {
         if (status == 0) std::printf("%s\n", trial.Status().c_str()), std::printf("SteamVR draws %ux%u an eye; sharp at %.0f pixels a tangent\n", wide, tall, head.sharp);
         vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
         const int64_t start = MonoNs();
-        int64_t lastStatus = start, tickedAt = start;
+        int64_t lastStatus = start, lastEyes = start, tickedAt = start;
         uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
         quality::SteamNotices notices;
         Display display;
@@ -237,7 +238,7 @@ int Run(const Ask &ask) {
                 const bool late = trial.mode == quality::Mode::Focus && !trial.last.overlap &&
                                   trial.deadline > 0 && at > trial.deadline;
                 trial.Presented(at);
-                if (eyes) eyes->control.Presented();
+                if (eyes) eyes->control.Presented(at, !trial.last.overlap && std::string_view(trial.pass) == "detail");
                 pace.Up(at - beganAt, late), trace.Up(at, show->face(), show->changing());
             };
             put();
@@ -248,7 +249,11 @@ int Run(const Ask &ask) {
             const bool settled = valid && show->visible() && !show->changing() && !world.Scenes().empty();
             if (settled && !show->drawing()) trial.Retry(double(now) / 1e9);
             const bool split = trial.Split(std::max(size.w,size.h));
-            if (eyes) eyes->Tick(settled && split, hp, display.frame(), world);
+            if (eyes) {
+                eyes->control.Refresh(display.hz());
+                const char *pause = !show->visible() ? "hidden" : show->changing() ? "handoff" : !split ? "direct" : nullptr;
+                eyes->Tick(pause,hp,display.frame(),world);
+            }
             notices.Tick(double(now) / 1e9,trial,settled,split,eyes && eyes->control.tracking(),show->face());
             if (valid && trace.on()) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
@@ -299,7 +304,11 @@ int Run(const Ask &ask) {
                               show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
                 line = text;
                 if (ask.backend == "sheet") line += "; " + trial.Status();
-                if (eyes) line += "; " + eyes->control.Status();
+                if (eyes) {
+                    const bool report = now-lastEyes >= 30'000'000'000;
+                    line += "; " + eyes->control.Status(report);
+                    if (report) lastEyes = now;
+                }
                 if (ask.status > 0) std::printf("%s\n", line.c_str());
                 draws = 0, lastStatus = now, cpu0 = cpu1;
             }

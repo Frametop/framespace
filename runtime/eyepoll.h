@@ -1,4 +1,5 @@
-// Keep eligibility, sample cadence and provider access testable without VR.
+// Presence is independent of drawing. A handoff can interrupt sampling
+// without either assuming continuous wear or losing verified wear time.
 #pragma once
 #include "eyeconsent.h"
 #include "gaze.h"
@@ -13,36 +14,54 @@ class Poll {
 public:
     explicit Poll(bool steer) : steer_(steer) {}
 
+    void Interrupt(Control &control, const char *why) {
+        wornSince_ = -1;
+        eligible_ = false;
+        control.Reset(why);
+    }
+
     template<class State, class Read, class Clock>
     void Tick(Control &control, bool enabled, uint64_t frame, Vec head, eyeconsent::Grant grant,
-              State state, Read read, Clock clock) {
+              State state, Read read, Clock clock, const char *pause = "inactive") {
         const double now = clock();
-        control.Expire(now);
-        if (!enabled || !frame || !head.finite() || head.norm() < .99) return control.Reset("inactive");
-        if (!eyeconsent::Allows(grant,steer_)) {
-            wornSince_ = -1;
-            return control.Reset("no consent");
+        if (!frame || !head.finite() || head.norm() < .99) return Interrupt(control,"inactive");
+        if (!eyeconsent::Allows(grant,steer_)) return Interrupt(control,"no consent");
+        if (frame < frame_ || now < checkedAt_) Interrupt(control,"clock reset");
+        if (wornSince_ >= 0 && now-checkedAt_ > .1) Interrupt(control,"presence gap");
+        if (frame == frame_) {
+            control.Expire(now);
+            if (!enabled) control.Reset(pause);
+            return;
         }
-        if (frame == frame_) return;
-        if (frame < frame_) control.Reset("clock reset");
         frame_ = frame;
         const auto gate = state();
-        if (!gate.worn || !gate.sceneClear || !gate.allowed) {
-            wornSince_ = -1;
-            return control.Reset(!gate.sceneClear ? "paused" : !gate.worn ? "away" : "SteamVR permission unavailable");
-        }
-        // Brief pulses of the proximity sensor must not start sampling.
-        if (wornSince_ < 0 || now-checkedAt_ > .1) wornSince_ = now;
+        if (!gate.worn || !gate.sceneClear || !gate.allowed)
+            return Interrupt(control,!gate.sceneClear ? "paused" : !gate.worn ? "away" : "SteamVR permission unavailable");
+        if (wornSince_ < 0) wornSince_ = now;
+        const double dt = now-checkedAt_;
         checkedAt_ = now;
-        if (now-wornSince_ < 1.) return control.Reset("checking wear");
+        const bool prior = eligible_;
+        eligible_ = enabled && now-wornSince_ >= 1.;
+        if (!enabled) return control.Reset(pause);
+        if (!eligible_) return control.Reset("checking wear");
+        control.Expire(now);
+        if (prior) {
+            control.stats.eligible += dt;
+            if (control.tracking()) control.stats.tracked += dt;
+        }
         const auto pair = read();
         const double received = clock();
-        if (received-now > .033) return control.Reset("slow source");
+        if (received-now > .033) {
+            ++control.stats.reads;
+            ++control.stats.slow;
+            return control.Reset("slow source");
+        }
         control.Sample(received,head,pair);
     }
 
 private:
     const bool steer_;
+    bool eligible_ = false;
     uint64_t frame_ = 0;
     double wornSince_ = -1, checkedAt_ = -1;
 };

@@ -15,8 +15,8 @@ double Now() {
 
 Pair Read(vr::IVRSystem &system) {
     vr::HmdVector2_t ndc[2]{};
-    if (!system.GetEyeTrackedFoveationCenter(ndc, ndc+1)) return {};
-    if (!ndc[0].v[0] && !ndc[0].v[1] && !ndc[1].v[0] && !ndc[1].v[1]) return {};
+    if (!system.GetEyeTrackedFoveationCenter(ndc, ndc+1)) return {{},Pair::Missing};
+    if (!ndc[0].v[0] && !ndc[0].v[1] && !ndc[1].v[0] && !ndc[1].v[1]) return {{},Pair::Zero};
     Pair pair;
     for (int e : {0,1}) {
         const auto eye = vr::EVREye(e);
@@ -54,19 +54,23 @@ Eligibility State() {
 
 void Live::Event(const vr::VREvent_t &ev) {
     switch (ev.eventType) {
+        case vr::VREvent_TrackedDeviceUserInteractionEnded:
+            if (ev.trackedDeviceIndex == vr::k_unTrackedDeviceIndex_Hmd) poll_.Interrupt(control,"away");
+            break;
         case vr::VREvent_ChaperoneUniverseHasChanged:
         case vr::VREvent_SeatedZeroPoseReset:
         case vr::VREvent_StandingZeroPoseReset:
         case vr::VREvent_IpdChanged:
         case vr::VREvent_SceneApplicationStateChanged:
         case vr::VREvent_DashboardActivated:
-            control.Reset("scene changed");
+            poll_.Interrupt(control,"scene changed");
             break;
     }
 }
 
-void Live::Tick(bool enabled, const vr::TrackedDevicePose_t &hmd, uint64_t frame, const world::World &world) {
-    enabled = enabled && hmd.bDeviceIsConnected && hmd.bPoseIsValid && hmd.eTrackingResult == vr::TrackingResult_Running_OK;
+void Live::Tick(const char *pause, const vr::TrackedDevicePose_t &hmd, uint64_t frame, const world::World &world) {
+    if (!hmd.bDeviceIsConnected || !hmd.bPoseIsValid || hmd.eTrackingResult != vr::TrackingResult_Running_OK)
+        return poll_.Interrupt(control,"inactive");
     if (version_ != world.version()) {
         version_ = world.version();
         std::vector<std::pair<uint64_t,uint32_t>> ids;
@@ -76,8 +80,8 @@ void Live::Tick(bool enabled, const vr::TrackedDevicePose_t &hmd, uint64_t frame
     }
     const auto &m = hmd.mDeviceToAbsoluteTracking.m;
     const auto head = Vec{-m[0][2],-m[1][2],-m[2][2]}.unit();
-    const auto grant = enabled && !scenes_.empty() ? eyeconsent::Read() : eyeconsent::Grant::Off;
-    poll_.Tick(control,enabled && !scenes_.empty(),frame,head,grant,State,[] { return Read(*vr::VRSystem()); },Now);
+    const auto grant = !scenes_.empty() ? eyeconsent::Read() : eyeconsent::Grant::Off;
+    poll_.Tick(control,!pause,frame,head,grant,State,[] { return Read(*vr::VRSystem()); },Now,pause);
 }
 
 } // namespace gaze

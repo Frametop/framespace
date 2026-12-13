@@ -12,7 +12,7 @@ class Live {
 public:
     explicit Live(bool steer) : control(steer), poll_(steer) {}
     void Event(const vr::VREvent_t &ev);
-    void Tick(bool enabled, const vr::TrackedDevicePose_t &hmd, uint64_t frame, const world::World &world);
+    void Tick(const char *pause, const vr::TrackedDevicePose_t &hmd, uint64_t frame, const world::World &world);
     Control control;
 
 private:

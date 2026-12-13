@@ -3,6 +3,7 @@
 #pragma once
 
 #include "eyemath.h"
+#include "eyestats.h"
 #include <cstdint>
 #include <string>
 
@@ -12,9 +13,15 @@ class Control {
 public:
     explicit Control(bool steer) : steer_(steer) {}
 
+    Stats stats;
+    void Refresh(double hz) {
+        if (hz >= 30 && hz <= 240) floor_ = std::clamp(4./hz,.033,.090);
+    }
+
     void Reset(const char *why) {
         if (steeredNow_) ++revision_;
-        if (good_) ++losses_;
+        if (good_) stats.Lost(why);
+        gaps_ = {}; next_ = 0;
         good_ = 0;
         active_ = steeredNow_ = frozen_ = false;
         pair_ = anchor_ = examined_ = {};
@@ -30,14 +37,24 @@ public:
         // refreshes. Learn the gap between changes during acquisition.
         // Held readings never refresh last_ or lengthen the allowance.
         constexpr double longest = .090;
-        const double limit = active_ ? std::clamp(interval_ + .022, .033, longest) : longest;
-        if (good_ && (now < last_ || now-last_ > limit)) Reset("expired");
+        const double limit = active_ ? std::clamp(interval_ + .022, floor_, longest) : longest;
+        if (!good_) return;
+        if (now < last_) return Reset("clock reset");
+        if (now-last_ <= limit) return;
+        // Stop steering immediately. A still picture may stay up through
+        // a blink. Any subsequent draw uses forward until reacquired.
+        stats.Lost("expired");
+        active_ = false;
+        good_ = 0;
+        reason_ = "expired";
     }
 
     void Sample(double now, Vec head, Pair pair) {
-        ++reads_;
+        ++stats.reads;
         Expire(now);
-        if (!pair.Valid() || !head.finite() || head.norm() < .99) return Reset("invalid");
+        if (pair.result == Pair::Missing) { ++stats.empty; return Reset("unavailable"); }
+        if (pair.result == Pair::Zero) { ++stats.zero; return Reset("zero pair"); }
+        if (!pair.Valid() || !head.finite() || head.norm() < .99) { ++stats.invalid; return Reset("invalid"); }
         if (!anchor_.Near(pair,.01)) {
             anchor_ = pair, anchorHead_ = head, anchorAt_ = now;
             frozen_ = false;
@@ -52,15 +69,21 @@ public:
             frozen_ = true;
             return;
         }
-        ++valid_;
+        ++stats.valid;
         // The provider has no sample timestamp. Repeated directions
         // cannot demonstrate a fresh camera frame or reacquire tracking.
         if (pair_.Near(pair,.00001)) {
             if (now-last_ > .033 && head.dot(lastHead_) < std::cos(2*kDegree)) Reset("expired during turn");
             return;
         }
-        ++changed_;
-        if (good_) interval_ = now-last_;
+        ++stats.changed;
+        if (good_) {
+            gaps_[next_++ % gaps_.size()] = now-last_;
+            auto sorted = gaps_;
+            std::sort(sorted.begin(),sorted.end());
+            // Preserve alternating fast/slow updates but ignore one outlier.
+            interval_ = sorted[next_ < 4 ? 7 : 6];
+        }
         last_ = now;
         lastHead_ = head;
         pair_ = pair;
@@ -69,8 +92,8 @@ public:
         active_ = true;
         reason_ = steer_ ? "tracking" : "shadow";
         if (!view_.w) return;
-        ++measured_;
-        if (view_.Covers(pair,view_.forward)) ++covered_;
+        ++stats.measured;
+        if (view_.Covers(pair,view_.forward)) ++stats.covered;
         if (!steer_) return;
         // Reconsider an uncovered point only on real motion. A fixation
         // in empty space or on an unserviceable slant cannot cause a loop.
@@ -79,8 +102,22 @@ public:
 
     bool tracking() const { return active_; }
     bool Due() const { return revision_ != published_; }
-    void Begin() { submitted_ = revision_; }
-    void Presented() { published_ = submitted_; }
+    void Begin() {
+        submitted_ = revision_;
+        planned_ = {};
+        examined_ = {};
+        steeredNow_ = false;
+    }
+    void Presented(double now = 0, bool detail = true) {
+        published_ = submitted_;
+        if (!detail || !planned_.valid) return;
+        if (!active_ || revision_ != submitted_) { ++stats.stale; return; }
+        ++stats.submitted;
+        stats.steered += planned_.steered;
+        stats.onTarget += planned_.center;
+        stats.guarded += planned_.guard;
+        if (now >= planned_.at) stats.Delay(now-planned_.at);
+    }
 
     focus::Centres Choose(const View &v, const std::vector<world::Draw> &draws) {
         view_ = v;
@@ -89,20 +126,25 @@ public:
         if (active_ && steer_) {
             examined_ = pair_;
             if (!v.Covers(pair_,v.forward,8)) {
+                ++stats.attempts;
                 point_ = v.Aim(pair_,draws);
-                if ((point_.at[0]-v.forward).norm() > 1e-6 || (point_.at[1]-v.forward).norm() > 1e-6) ++steered_, steeredNow_ = true;
+                if ((point_.at[0]-v.forward).norm() > 1e-6 || (point_.at[1]-v.forward).norm() > 1e-6) steeredNow_ = true;
+                else ++stats.rejected;
             }
         }
+        if (active_) planned_ = {true,steeredNow_,v.Covers(pair_,point_,0,true),v.Covers(pair_,point_),last_};
         return point_;
     }
 
-    std::string Status() const {
-        return std::string("eyes ") + reason_ + ", valid " + std::to_string(valid_) + "/" + std::to_string(reads_) +
-               ", changed " + std::to_string(changed_) + ", head coverage " + std::to_string(covered_) + "/" + std::to_string(measured_) +
-               ", steered draws " + std::to_string(steered_) + ", losses " + std::to_string(losses_);
+    std::string Status(bool detailed = true) const {
+        return std::string("eyes ") + reason_ + (detailed ? stats.Report() : "");
     }
 
 private:
+    struct Plan { bool valid, steered, center, guard; double at; } planned_{};
+    std::array<double,8> gaps_{};
+    uint64_t next_ = 0;
+    double floor_ = 4./90;
     const bool steer_;
     bool active_ = false, frozen_ = false, steeredNow_ = false;
     int good_ = 0;
@@ -113,6 +155,5 @@ private:
     View view_{};
     const char *reason_ = "waiting";
     uint64_t revision_ = 0, published_ = 0, submitted_ = 0;
-    uint64_t reads_ = 0, changed_ = 0, valid_ = 0, measured_ = 0, covered_ = 0, steered_ = 0, losses_ = 0;
 };
 } // namespace gaze

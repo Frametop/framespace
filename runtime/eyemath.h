@@ -25,6 +25,7 @@ inline Vec Unproject(const float (&m)[4][4], double x, double y, const sheetplan
 
 struct Pair {
     Vec dir[2];
+    enum Result { Data, Missing, Zero } result = Data;
     bool Valid() const {
         for (auto v : dir)
             if (!v.finite() || !(v.z < -.2) || std::abs(v.norm()-1) > 1e-4) return false;
@@ -46,7 +47,7 @@ struct View {
     int w = 0, h = 0;
     Vec forward;
 
-    bool Covers(const Pair &pair, const focus::Centres &centre, int slack = 0) const {
+    bool Covers(const Pair &pair, const focus::Centres &centre, int slack = 0, bool centerOnly = false) const {
         const sheetplan::Look look(head);
         for (int e : {0,1}) {
             const auto c = focus::Project(clip[e],w,h,centre.at[e]);
@@ -63,13 +64,14 @@ struct View {
                 if (!(z > 0)) return false;
                 auto fits = [&](int i, int n, int start, int size) {
                     const double x = (row(i)/z+1)*n*.5;
-                    const int pad = focus::kFeather + focus::kGuard + slack + (mid ? 128 : 0);
+                    const int pad = focus::kFeather + focus::kGuard + slack + (mid && !centerOnly ? 128 : 0);
                     return std::isfinite(x) && (!mid || (x >= 0 && x <= n)) &&
                            (!start || x >= start+pad) && (start+size == n || x <= start+size-pad);
                 };
                 return fits(0,w,c.x,c.w) && fits(1,h,c.y,c.h);
             };
             if (!inside(ray,true)) return false;
+            if (centerOnly) continue;
             for (int x : {-1,1}) for (int y : {-1,1})
                 if (!inside(ray + (right*x+up*y)*std::tan(7*kDegree),false)) return false;
         }

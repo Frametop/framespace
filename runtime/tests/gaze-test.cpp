@@ -88,6 +88,7 @@ int main() {
     assert(live.Choose(view,scene).at[0].x < -.4);
     live.Reset("revoked");
     live.Presented();
+    assert(live.stats.steered == 1 && live.stats.stale == 1);
     assert(live.Due()); // A late fence cannot acknowledge the withdrawal.
     live.Begin();
     assert(live.Choose(view,scene).at[0].x == 0);
@@ -126,14 +127,18 @@ int main() {
     assert(live.Choose(view,scene).at[0].x > .4);
     live.Presented();
     live.Expire(2.63);
-    assert(live.Due() && live.Choose(view,scene).at[0].x == 0);
+    assert(!live.tracking() && !live.Due() && live.Choose(view,scene).at[0].x == 0);
     live.Begin(), live.Presented();
     for (int i = 0; i < 20; ++i) {
-        live.Sample(2.7+i*.011,head,look(.5));
+        live.Sample(2.7+i*.011,head,look(.49));
         assert(!live.Due());
     }
     acquire(3);
     live.Expire(3.056);
+    assert(live.tracking());
+    for (int i=4; i<40; ++i) live.Sample(3+i*.011,head,look(.502));
+    assert(!live.tracking() && !live.Due());
+    live.Reset("revoked");
     assert(live.Due() && live.Choose(view,scene).at[0].x == 0);
     live.Begin(), live.Presented();
     acquire(4);
