@@ -4,7 +4,7 @@ Apple's [Hello World](https://developer.apple.com/documentation/visionos/world),
 
 ## Opening it
 
-On the Frame, with SteamVR on: **Hello World (Vision Pro)** in the menu (the desktop's, the SteamVR dashboard's list of programs, or the Frametop menu's *Recorders and tools*) once `run.sh HelloWorld menu` has put it there, or
+Start SteamVR. If you added a shortcut with `samples/run.sh HelloWorld menu`, choose **Hello World (Vision Pro)** from the desktop menu or SteamVR dashboard. You can also run it from the repository root.
 
 ```
 samples/run.sh HelloWorld

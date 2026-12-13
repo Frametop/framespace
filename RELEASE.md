@@ -44,18 +44,18 @@ Choose **Install runtime**. See [removal instructions](README.md#remove-framespa
 
 - [ ] Rebuild the container from a clean checkout. Run the [test suites](README.md#tests), inspect skips and run the Dicer check above.
 - [ ] [Import another project](tools/README.md). Compare target files, conditional branches, resources and dependencies with Xcode. Check text, scrolling, input and reopening on the headset.
-- [ ] On a stock Frame without Frametop or an SDK, test the first GNOME download, controller input, two apps on one server, restart, idle shutdown, update and removal. Confirm separate apps survive.
-- [ ] Try the Frametop shortcut and the demo pack separately. Verify Frametop still works after FrameSpace removal.
+- [ ] On a stock Frame without the SDK, test the first GNOME download, controller input, two apps on one server, restart, idle shutdown, update and removal. Confirm separate apps survive.
+- [ ] Test the demo pack separately. Check that its uninstaller removes the bundled apps, runtime and menu entries.
 - [ ] Review sources, licenses and release notes. Build `install/flatpak/build.sh 0.1.0` at the release commit. Repeat the checksum and smoke tests. Record the commit and digest.
 
-## GitHub and Frametop
+## Publish on GitHub
 
-The Frametop shortcut reads the latest public **stable** release in `Frametop/framespace`. Drafts and prereleases won't appear. Use the exact tag format `vMAJOR.MINOR.PATCH` (for example, `v0.1.0`) and upload both files from `build/flatpak/` with their exact names.
+For a stable [FrameSpace release](https://github.com/Frametop/framespace/releases), use a tag such as `v0.1.0`. Upload both files from `build/flatpak/` with their exact names.
 
 - `FrameSpaceInstaller.flatpak`
 - `SHA256SUMS`
 
-Verify the published download through Frametop Installer before distributing that build. The two projects release independently.
+Download both published files and repeat [the install check](#test-the-download).
 
 ## Shipping an app
 

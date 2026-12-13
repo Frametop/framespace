@@ -25,7 +25,7 @@ On the Frame with SteamVR on, once it's bundled (below) and framespace is built 
 ```
 samples/run.sh HelloWorld          # opens it, starting framespace if it isn't up
 samples/run.sh HelloWorld close
-samples/run.sh HelloWorld menu     # an entry in the desktop's menu, SteamVR's dashboard's list of programs, and Frametop's menu (a sample with a menu.desktop)
+samples/run.sh HelloWorld menu     # add a desktop and SteamVR shortcut if the sample has a menu.desktop
 ```
 
 ## Building and running one
@@ -50,7 +50,7 @@ With no headset, `framespace --headless OUT.png --apps NAME` is a shared space t
 samples/bundle.sh samples/Viewer [OUT]
 ```
 
-`bundle.sh` builds the app for release and puts it in a folder (`PACKAGE/.build/bundle` unless `OUT` says otherwise): the program, its bundled files, and in `lib/` the Swift runtime it links (about 90 MB, most of it ICU). The folder runs on the headset's SteamOS as it is, and in Frametop's image.
+`bundle.sh` builds the app for release and puts it in a folder (`PACKAGE/.build/bundle` unless `OUT` says otherwise): the program, its bundled files, and in `lib/` the Swift runtime it links (about 90 MB, most of it ICU). The complete folder runs directly on SteamOS on the Frame.
 
 ## Your own app
 

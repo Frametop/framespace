@@ -10,21 +10,19 @@ FrameSpace runs apps ported from Apple Vision Pro on **Steam Frame (ARM64 SteamO
 
 ## Install the runtime on Steam Frame
 
-1. Open `FrameSpaceInstaller.flatpak` from a [FrameSpace release](https://github.com/Frametop/framespace/releases) in Discover. Install **FrameSpace Installer**. The first install may download GNOME Platform 51.
-2. Open **FrameSpace Installer** and select **Install runtime**. This installs the native server and launcher. You don't need a password, SDK, container or Frametop.
+1. Get `FrameSpaceInstaller.flatpak` from [FrameSpace releases](https://github.com/Frametop/framespace/releases) or [build it locally](RELEASE.md#build-a-candidate). Open it in Discover and install **FrameSpace Installer**. The first install may download GNOME Platform 51.
+2. Open **FrameSpace Installer** and select **Install runtime**. This installs the native server and launcher. You don't need a password or the developer SDK.
 3. Start SteamVR and open a separately installed FrameSpace app. The server starts with the first app and stops ten seconds after the last one closes.
-
-**Using [Frametop](https://github.com/Frametop/frametop)?** Choose **FrameSpace runtime…** in Frametop Installer. Until the first public stable release, use a [local build](RELEASE.md#build-a-candidate).
 
 **To update**, close FrameSpace apps, wait ten seconds, install the new Flatpak and choose **Replace runtime**. Existing demo pack apps and menu entries stay in place.
 
 ## Remove FrameSpace
 
-Close your apps and wait ten seconds. **Removing Frametop leaves FrameSpace installed.** Removing the runtime keeps separate apps and saved hand permissions.
+Close your apps and wait ten seconds. Removing the runtime keeps separate apps and saved hand permissions.
 
 | Installation | What to do | What it removes |
 |---|---|---|
-| Runtime installed directly or through Frametop | Open **FrameSpace Installer** → **Remove runtime…** → **Remove runtime** | Native server, launcher, bindings and version files |
+| Standalone runtime | Open **FrameSpace Installer** → **Remove runtime…** → **Remove runtime** | Native server, launcher, bindings and version files |
 | [Demo pack](install/README.md#remove-the-pack) | Run the installed `uninstall.sh` | Pack runtime, bundled apps and pack menu entries |
 | Sample launched from a checkout | Run `samples/run.sh Dicer close` and `samples/run.sh Dicer menu-remove`, substituting the sample name | Stops that sample and removes its menu shortcut |
 

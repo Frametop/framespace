@@ -5,8 +5,8 @@ This pack includes the native FrameSpace server, launcher and demo apps for Stea
 ## Install and play
 
 1. Open a terminal in the unpacked folder and run `./install.sh`. No password is needed.
-2. Start SteamVR. Open a demo from your desktop menu, SteamVR dashboard or Frametop menu.
-3. Point and click with a controller. A compatible tracker such as Frametop also lets you use your hands.
+2. Start SteamVR. Open a demo from the desktop menu or SteamVR dashboard.
+3. Point and click with a controller. With a compatible tracker, you can also use your hands.
 
 The first app starts the server. Other apps share it. The server stops ten seconds after the last app closes.
 
