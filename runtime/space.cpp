@@ -241,7 +241,7 @@ int Run(const Ask &ask) {
                 const bool late = trial.mode == quality::Mode::Focus && !trial.last.overlap &&
                                   trial.deadline > 0 && at > trial.deadline;
                 trial.Presented(at);
-                if (eyes) eyes->control.Presented(at, !trial.last.overlap && std::string_view(trial.pass) == "detail");
+                if (eyes) eyes->control.Presented(at, trial.incomingVisible && std::string_view(trial.pass) == "detail");
                 pace.Up(at - beganAt, late), trace.Up(at, show->face(), show->changing());
             };
             put();
@@ -254,7 +254,7 @@ int Run(const Ask &ask) {
             const bool split = trial.Split(std::max(size.w,size.h));
             if (eyes) {
                 eyes->control.Refresh(display.hz());
-                const char *pause = !show->visible() ? "hidden" : show->changing() ? "handoff" : !split ? "direct" : nullptr;
+                const char *pause = !show->visible() ? "hidden" : !split ? "direct" : nullptr;
                 eyes->Tick(pause,hp,display.frame(),world);
             }
             notices.Tick(double(now) / 1e9,trial,settled,split,eyes && eyes->control.tracking(),show->face());

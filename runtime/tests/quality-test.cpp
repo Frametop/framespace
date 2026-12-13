@@ -65,6 +65,14 @@ int main() {
     show(transitions, 4.01, true);
     assert(transitions.cap == 2048 && transitions.handoffs == 3);
     assert(req.Parse("focus") && req.cap() == 2560);
+    Session dual(req, true);
+    show(dual,1,true);
+    assert(dual.Detail(true));
+    show(dual,1.01,true);
+    assert(!dual.Detail(true) && dual.Detail(false));
+    show(dual,1.1,false);
+    show(dual,1.2,true);
+    assert(dual.Detail(true));
     Session split(req, true);
     for (int i = 0; i < 24; ++i) { show(split, 1+i*.01, false); split.Timed(split.last, 1.); }
     assert(split.cap == 2560);

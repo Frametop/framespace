@@ -120,8 +120,8 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         vrs::fullClear = clears.Full(gpu.size());
 #endif
         timer.Begin({gpu.size(), request.mode, pair});
-        const focus::Centres point = split && !pair ? focus::Target(head, draws) : avatar::Vec{};
-        if (!draw(eyes, pair ? nullptr : &point) || (pair && !draw(old, nullptr))) {
+        const focus::Centres point = split ? focus::Target(head, draws) : avatar::Vec{};
+        if (!draw(eyes, &point) || (pair && !draw(old, &point))) {
             timer.End();
             return std::fprintf(stderr, "space: stereo draw failed\n"), false;
         }

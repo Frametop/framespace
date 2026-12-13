@@ -149,6 +149,16 @@ public:
         return point_;
     }
 
+    // The outgoing plane has its own projection. It can use the same
+    // fixation without replacing the incoming plan or counting a second read.
+    focus::Centres Outgoing(const View &v) const {
+        if (!active_ || !steer_) return v.forward;
+        const sheetplan::Look look(v.head);
+        focus::Centres point;
+        for (int e : {0,1}) point.at[e] = look.eye[e] + Rotate(v.head.pose,pair_.dir[e]);
+        return v.Covers(pair_,point,0,false,3) ? point : focus::Centres(v.forward);
+    }
+
     std::string Status(bool detailed = true) const {
         return std::string("eyes ") + reason_ + (detailed ? stats.Report() : "");
     }

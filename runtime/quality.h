@@ -66,6 +66,9 @@ public:
     bool Split(int side) const {
         return mode == Mode::Focus && (side > 2048 || (retry_ && side == 2048));
     }
+    // Both faces can share the atlas sequentially. After two consecutive
+    // misses shed the extra work for the rest of this transition only.
+    bool Detail(bool dual) const { return mode == Mode::Focus && (!dual || !shed_); }
     // A failed allocation, render, timing source or overlay is terminal.
     void Lower(const char *why) {
         retry_ = false;
@@ -90,7 +93,7 @@ public:
     }
     bool Due(double now) const { return pending || now >= wake; }
     Picture Begin(bool overlap, bool large = true) {
-        if (overlap && !last.overlap) ++handoffs, pairLate_ = 0, counted_ = false;
+        if (overlap && !last.overlap) ++handoffs, pairLate_ = 0, counted_ = shed_ = false;
         if (overlap || (!large && mode != Mode::Fitted)) budget_.Break();
         last = {last.id + 1, mode, overlap, large};
         if (++missing_ > 30) Lower("missing GPU timing");
@@ -117,6 +120,10 @@ public:
         if (lastAt_ && now - lastAt_ > .25) budget_.Break();
         lastAt_ = now;
         if (mode == Mode::Focus && !last.large) return;
+        if (last.overlap && !counted_) {
+            pairLate_ = late ? pairLate_ + 1 : 0;
+            if (pairLate_ >= 2) shed_ = true;
+        }
         if (retry_) {
             if (!last.overlap) {
                 budget_.misses.Add(late);
@@ -128,7 +135,6 @@ public:
         if (!last.overlap) {
             if (budget_.Late(late)) Pause("late frames", now);
         } else if (!counted_) {
-            pairLate_ = late ? pairLate_ + 1 : 0;
             if (pairLate_ >= 2) {
                 // Each overlap draws two faces. Do not penalize a quick
                 // turn out and back as two independent overload episodes.
@@ -147,7 +153,8 @@ public:
                       Name(requested), Name(mode), cap, reason, density, arm, handoffs, recovered, pct(50), pct(95), pct(99), n,
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
         if (requested == Mode::Focus || Eyes(requested))
-            return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) + ", last " + pass +
+            return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) +
+                ", overlap detail/base " + std::to_string(overlapDetail) + "/" + std::to_string(overlapBase) + ", last " + pass +
                 ", recentered " + std::to_string(recentered) + ", retries " + std::to_string(retries) + (retry_ ? " pending" : "");
         return out;
     }
@@ -161,6 +168,8 @@ public:
     Picture last;
     uint64_t valid = 0;
     const char *pass = "direct";
+    bool incomingVisible = true;
+    unsigned overlapDetail = 0, overlapBase = 0;
     unsigned pairs = 0, baseOnly = 0, recentered = 0;
     unsigned missed = 0, measured = 0, handoffs = 0;
 private:
@@ -192,6 +201,6 @@ private:
     uint64_t first_ = 0;
     unsigned missing_ = 0, pairLate_ = 0, retries = 0;
     double lastAt_ = 0, olderPair_ = -10, latePair_ = -10, retryAt_ = 0;
-    bool counted_ = false, retry_ = false;
+    bool counted_ = false, shed_ = false, retry_ = false;
 };
 }  // namespace quality

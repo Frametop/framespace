@@ -99,6 +99,9 @@ int main() {
     assert(live.Due());
     live.Begin();
     assert(live.Choose(view,scene).at[0].x > .4);
+    assert(live.Outgoing(view).at[0].x > .4);
+    assert(live.Outgoing(missing).at[0].x == 0);
+    assert(live.stats.attempts == 1);
     assert(live.Due());
     live.Presented();
     for (int i = 4; i < 35; ++i) {

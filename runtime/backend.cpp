@@ -197,11 +197,11 @@ public:
         const int side = std::max(to.w,to.h);
         trial_.Begin(still || sheet_.changing(), side > 2048 || trial_.Split(side));
         if (eyes_) eyes_->Begin();
-        // A static view still needs a detail draw after the outgoing
-        // overlay retires. Never change the plane for focus movement.
-        if (focus_ && trial_.last.overlap) trial_.pending = true;
-        One(to, next, p, r);
-        if (still) One(*still, old, p, r);
+        incoming_ = still ? 1-sheet_.face() : sheet_.face();
+        const bool detail = trial_.Detail(still != nullptr);
+        passes_[incoming_] = One(to, next, p, r, detail, true);
+        if (still) passes_[sheet_.face()] = One(*still, old, p, r, detail, false);
+        if (still && std::string_view(passes_[incoming_]) == "base") trial_.pending = true;
         // Leave the multisample target before fencing its resolved image.
         // End the timer in this same batch, before the fence flushes it.
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -213,6 +213,10 @@ public:
         if (failed_) return vroutput::Result::Failed;
         const int previous = sheet_.face();
         const auto result = sheet_.Show(maker);
+        if (result == vroutput::Result::Passed || previous != sheet_.face()) {
+            trial_.pass = passes_[sheet_.face()];
+            trial_.incomingVisible = sheet_.face() == incoming_;
+        }
         if (observer_ && result != vroutput::Result::Failed && sheet_.visible() &&
             (previous != sheet_.face() || result == vroutput::Result::Passed)) {
             observer_->Submit({sheet_.handle(sheet_.face()),sheet_.texture(),trial_.last.id,
@@ -236,15 +240,14 @@ public:
     const sheetplan::Plan *plan() const override { return standing_.plan().any ? &standing_.plan() : nullptr; }
 
 private:
-    void One(const twosheets::Place &at, const meshgpu::Eye eyes[2], const Picture &p, const meshgpu::Renderer &r) {
+    const char *One(const twosheets::Place &at, const meshgpu::Eye eyes[2], const Picture &p,
+                    const meshgpu::Renderer &r, bool detail, bool incoming) {
         float light[3];
         Light(light);
         sheet_.Next(at);
-        trial_.pass = "direct";
         p.gpu.Begin(trial_.last);   // the second view continues the same query
         const int side = std::max(at.w,at.h);
         if (focus_ && (side > 2048 || trial_.Split(side))) {
-            const bool detail = !trial_.last.overlap && trial_.mode == quality::Mode::Focus;
             auto forward = detail ? focus::Target(p.head, p.draws) : Vec{};
             if (detail && eyes[0].sees && eyes[1].sees) {
                 const auto original = forward;
@@ -255,12 +258,13 @@ private:
             focus::Centres point(forward);
             if (detail && eyes_ && eyes[0].sees && eyes[1].sees) {
                 const gaze::View view{p.head,{eyes[0].clip,eyes[1].clip},at.w,at.h,forward};
-                point = eyes_->Choose(view,p.draws);
+                point = incoming ? eyes_->Choose(view,p.draws) : eyes_->Outgoing(view);
             }
             if (focus_->Draw(sheet_.composite(), r, p.draws, eyes, light, detail ? &point : nullptr)) {
-                trial_.pass = focus_->pairs > trial_.pairs ? "detail" : "base";
+                const bool fine = focus_->pairs > trial_.pairs;
                 trial_.pairs = focus_->pairs, trial_.baseOnly = focus_->baseOnly;
-                return;
+                if (trial_.last.overlap) ++(fine ? trial_.overlapDetail : trial_.overlapBase);
+                return fine ? "detail" : "base";
             }
             // Replace a failed resolve in full before the one shared fence.
             trial_.Lower("focus draw failed");
@@ -268,13 +272,16 @@ private:
             sheet_.Direct();
             r.Draw(p.draws, eyes, 2, light);
             failed_ = glGetError() != GL_NO_ERROR;
-            return;
+            return "direct";
         }
         r.Draw(p.draws, eyes, 2, light);
         static const GLenum depth = GL_DEPTH_ATTACHMENT;   // not kept: it would be written out of the tiles for nothing
         if (discard_) discard_(GL_FRAMEBUFFER, 1, &depth);
+        return "direct";
     }
 
+    int incoming_ = 0;
+    const char *passes_[2] = {"direct","direct"};
     std::unique_ptr<focus::Pass> focus_;
     bool failed_ = false;
     double lastRetry_ = 0;
