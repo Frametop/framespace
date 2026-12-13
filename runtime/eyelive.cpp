@@ -29,14 +29,22 @@ Pair Read(vr::IVRSystem &system) {
     return pair;
 }
 
-Eligibility State() {
+} // namespace
+
+Eligibility Presence() {
     auto *system = vr::VRSystem();
     auto *apps = vr::VRApplications();
     auto *overlay = vr::VROverlay();
     if (!system || !apps || !overlay || apps->GetCurrentSceneProcessId() ||
         apps->GetSceneApplicationState() != vr::EVRSceneApplicationState_None || overlay->IsDashboardVisible()) return {};
     const auto level = system->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
-    if (level != vr::k_EDeviceActivityLevel_UserInteraction) return {true,false,false};
+    return {true,level == vr::k_EDeviceActivityLevel_UserInteraction,false};
+}
+
+namespace {
+Eligibility State() {
+    const auto presence = Presence();
+    if (!presence.worn) return presence;
     auto *settings = vr::VRSettings();
     vr::EVRSettingsError error{};
     return {true,true,settings && settings->GetBool("steamvr","allowEyeTracking",&error) && error == vr::VRSettingsError_None};

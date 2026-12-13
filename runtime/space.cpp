@@ -9,6 +9,7 @@
 #include "admin.h"
 #include "gputime.h"
 #include "eyelive.h"
+#include "qualitynotice.h"
 #include "handsin.h"
 #include "input.h"
 #include "laser.h"
@@ -154,6 +155,7 @@ int Run(const Ask &ask) {
         const int64_t start = MonoNs();
         int64_t lastStatus = start, tickedAt = start;
         uint64_t drawnVersion = ~0ull, drawnInput = ~0ull;
+        quality::SteamNotices notices;
         Display display;
         pace::Pace pace;
         double beganAt = 0;   // the last picture, seconds
@@ -181,6 +183,7 @@ int Run(const Ask &ask) {
             vr::VREvent_t ev;
             while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev)) {
                 if (eyes) eyes->Event(ev);
+                if (ev.eventType == vr::VREvent_Notification_Shown) notices.Shown(ev.data.notification.notificationId);
                 if (ev.eventType == vr::VREvent_Quit) vr::VRSystem()->AcknowledgeQuit_Exiting(), g_stop = 1;
             }
 
@@ -239,11 +242,12 @@ int Run(const Ask &ask) {
             if (status) break;
             gpu.Tick(trial);
             display.Look(pace);
-            if (eyes) {
-                const auto size = show->size();
-                eyes->Tick(trial.mode == quality::Mode::Focus && show->visible() && !show->changing() &&
-                           std::max(size.w,size.h) > 2048, hp, display.frame(), world);
-            }
+            const auto size = show->size();
+            const bool large = std::max(size.w,size.h) > 2048;
+            const bool settled = valid && show->visible() && !show->changing() && !world.Scenes().empty();
+            if (settled && !show->drawing()) trial.Retry(double(now) / 1e9);
+            if (eyes) eyes->Tick(trial.mode == quality::Mode::Focus && settled && large, hp, display.frame(), world);
+            notices.Tick(double(now) / 1e9,trial,settled,large,eyes && eyes->control.tracking(),show->face());
             if (valid && trace.on()) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));

@@ -6,6 +6,8 @@
 
 namespace gaze {
 
+Eligibility Presence();
+
 class Live {
 public:
     explicit Live(bool steer) : control(steer), poll_(steer) {}

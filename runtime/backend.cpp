@@ -193,7 +193,7 @@ public:
             trial_.wake = std::max(p.seconds + .001, sheet_.retry());
             return false;
         }
-        trial_.Begin(still || sheet_.changing());
+        trial_.Begin(still || sheet_.changing(), std::max(to.w,to.h) > 2048);
         if (eyes_) eyes_->Begin();
         // A static view still needs a detail draw after the outgoing
         // overlay retires. Never change the plane for focus movement.

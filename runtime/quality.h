@@ -1,6 +1,7 @@
-// Sheet quality and the one-way live cost limit. Keep eye policy separate from GPU quality.
+// Sheet quality and live cost limits. Keep eye policy separate from GPU quality.
 #pragma once
 
+#include "framebudget.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -46,41 +47,56 @@ struct Request {
 struct Picture {
     uint64_t id = 0;
     Mode mode = Mode::Baseline;
-    bool overlap = false;
+    bool overlap = false, large = true;
 };
 
-// One owner on the drawing thread. Never change an in-flight face or upgrade mid-session.
+// One owner on the drawing thread. Retry only with the original verified buffers between pictures.
 class Session {
 public:
-    Session(Request request, bool sheet) : requested(request.mode), mode(request.mode), cap(request.cap()) {
+    Session(Request request, bool sheet) : requested(request.mode), mode(request.mode), cap(request.cap()), ceiling_(cap) {
         if (Eyes(mode)) mode = Mode::Focus;
         if (mode == Mode::Focus) reason = requested == Mode::Gaze ? "SteamVR" : "head forward";
         if (!sheet && mode != Mode::Baseline) mode = Mode::Baseline, reason = "projection";
         if (!Large(mode)) cap = std::min(cap, 2048);
         if (Large(mode) && cap <= 2048) Lower("explicit cap");
     }
+    bool retrying() const { return retry_; }
+    // A failed allocation, render, timing source or overlay is terminal.
     void Lower(const char *why) {
+        retry_ = false;
         if (!Large(mode)) return;
         mode = Mode::Fitted, reason = why, cap = std::min(cap, 2048);
         pending = true;
-        count_ = 0;
+        ResetBudget();
+    }
+    // Called only on a visible, settled sheet, outside a draw or handoff.
+    void Retry(double now) {
+        if (!retry_ || !budget_.Healthy() || missing_ > 4) return;
+        if (now < retryAt_) return;
+        retry_ = false;
+        cap = ceiling_;
+        mode = Mode::Focus;
+        reason = "retry";
+        pending = true;
+        ++retries;
+        ResetBudget();
     }
     bool Due(double now) const { return pending || now >= wake; }
-    Picture Begin(bool overlap) {
+    Picture Begin(bool overlap, bool large = true) {
         if (overlap && !last.overlap) ++handoffs, pairLate_ = 0, counted_ = false;
-        if (!overlap && last.overlap) steadyLate_ = 0;
-        last = {last.id + 1, mode, overlap};
+        if (overlap || (!large && !retry_)) budget_.Break();
+        last = {last.id + 1, mode, overlap, large};
         if (++missing_ > 30) Lower("missing GPU timing");
         return last;
     }
     void Timed(Picture picture, double ms) {
-        if (picture.mode != mode || !(ms > 0) || !std::isfinite(ms)) return;
+        if (picture.id < first_ || picture.mode != mode || !(ms > 0) || !std::isfinite(ms)) return;
         missing_ = 0;
         times_[count_++ % times_.size()] = ms;
         ++valid;
         if (picture.overlap) return;
-        slow_ = ms > 1.9 ? slow_ + 1 : 0;
-        if (slow_ >= 8) Lower("GPU budget");
+        if (retry_) budget_.slow.Add(ms > 1.9);
+        else if (Large(mode) && picture.large && budget_.Cost(ms)) Pause("GPU budget", lastAt_);
     }
     void Presented(double now) {
         if (deadline <= 0) return;
@@ -89,20 +105,22 @@ public:
         ++measured;
         if (late) ++missed;
         if (last.mode != mode) return;
-        // Count startup misses, but give the predictor a bounded period
-        // to converge. GPU time, disjoint and handoff guards remain active.
-        if (Large(mode) && !last.overlap) {
-            if (!started_) started_ = now;
-            if (measured <= 24 && now - started_ < .5) return;
+        if (lastAt_ && now - lastAt_ > .25) budget_.Break();
+        lastAt_ = now;
+        if (retry_) {
+            if (!last.overlap) budget_.misses.Add(late);
+            return;
         }
+        if (!Large(mode) || !last.large) return;
         if (!last.overlap) {
-            steadyLate_ = late ? steadyLate_ + 1 : 0;
-            if (steadyLate_ >= 2) Lower("late frames");
+            if (budget_.Late(late)) Pause("late frames", now);
         } else if (!counted_) {
             pairLate_ = late ? pairLate_ + 1 : 0;
             if (pairLate_ >= 2) {
-                if (now - latePair_ <= 6) Lower("late handoffs");
-                latePair_ = now, counted_ = true;
+                // Each overlap draws two faces. Do not penalize a quick
+                // turn out and back as two independent overload episodes.
+                if (now - olderPair_ <= 6) Pause("late handoffs", now);
+                else olderPair_ = latePair_, latePair_ = now, counted_ = true;
             }
         }
     }
@@ -116,7 +134,8 @@ public:
                       Name(requested), Name(mode), cap, reason, density, arm, handoffs, recovered, pct(50), pct(95), pct(99), n,
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
         if (requested == Mode::Focus || Eyes(requested))
-            return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) + ", last " + pass;
+            return std::string(out) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) + ", last " + pass +
+                ", retries " + std::to_string(retries) + (retry_ ? " pending" : "");
         return out;
     }
     const Mode requested;
@@ -134,9 +153,24 @@ public:
 private:
     std::array<double, 512> times_{};
     size_t count_ = 0;
-    unsigned missing_ = 0, slow_ = 0, steadyLate_ = 0, pairLate_ = 0;
-    double started_ = 0;
-    double latePair_ = -10;
-    bool counted_ = false;
+    void ResetBudget() {
+        first_ = last.id + 1;
+        budget_ = {};
+        count_ = missing_ = pairLate_ = 0;
+        olderPair_ = latePair_ = -10;
+        counted_ = false;
+    }
+    void Pause(const char *why, double now) {
+        const bool canRetry = mode == Mode::Focus;
+        Lower(why);
+        retry_ = canRetry;
+        retryAt_ = now + std::min(120., 10. * (1u << std::min(4u,retries)));
+    }
+    const int ceiling_;
+    FrameBudget budget_;
+    uint64_t first_ = 0;
+    unsigned missing_ = 0, pairLate_ = 0, retries = 0;
+    double lastAt_ = 0, olderPair_ = -10, latePair_ = -10, retryAt_ = 0;
+    bool counted_ = false, retry_ = false;
 };
 }  // namespace quality

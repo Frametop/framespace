@@ -77,6 +77,7 @@ public:
         if (!view_.Covers(pair,point_,8) && !examined_.Near(pair,1)) ++revision_;
     }
 
+    bool tracking() const { return active_; }
     bool Due() const { return revision_ != published_; }
     void Begin() { submitted_ = revision_; }
     void Presented() { published_ = submitted_; }

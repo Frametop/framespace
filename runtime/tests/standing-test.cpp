@@ -38,6 +38,18 @@ static bool shows(const standing::Standing &s, const sheetplan::Head &h, const s
 }
 
 int main() {
+    {
+        standing::Standing s(true);
+        auto h = head(0,1.6,0,0);
+        h.sharp = 2400;
+        const std::vector<world::Draw> content{box(0,1.6,-1,.8f)};
+        check("large sheet", s.Stand(h,content,2560,1) && std::max(s.px().w,s.px().h) == 2560);
+        const auto p = s.plan();
+        check("temporary cap", s.Stand(h,content,2048,2) && std::max(s.px().w,s.px().h) == 2048);
+        check("retry restores the grid on the original plane", s.Stand(h,content,2560,3) &&
+              std::max(s.px().w,s.px().h) == 2560 && (s.plan().centre-p.centre).norm() == 0 &&
+              s.plan().width == p.width && s.plan().height == p.height && s.planes() == 1);
+    }
     const std::vector<world::Draw> volume = {box(0, 1.3, -0.8, 0.4f)};
     {
         standing::Standing s;

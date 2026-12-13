@@ -39,10 +39,13 @@ public:
             need = Needed(plan_, h, draws);
             if (!need.some) return recovery_.Cancel(), roomySince_ = -1, false;
             plane = need.fits && Faces(h);
-            if (plane && (px_.w > most || px_.h > most) && Within(need.rect, plan_) &&
+            const int side = std::max(px_.w, px_.h);
+            const double target = std::min(double(most), h.sharp * plan_.width / plan_.away * side / px_.w);
+            const bool restore = most > 2048 && side == 2048 && target > side + .5;
+            if (plane && (side > most || restore) && Within(need.rect, plan_) &&
                 !screenfit::Slide(plan_, h, draws, screens, fitted_)) {
-                // Change only the sampling grid on a budget downgrade. Preserve the physical aperture.
-                const double scale = double(most) / std::max(px_.w, px_.h);
+                // Change only the sampling grid on downgrade or recovery. Preserve the physical aperture.
+                const double scale = (restore ? target : most) / side;
                 px_ = {std::max(1, int(std::round(px_.w * scale))), std::max(1, int(std::round(px_.h * scale)))};
                 recovery_.Cancel();
                 ++times_;
