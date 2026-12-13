@@ -19,6 +19,7 @@ public struct HandPartComponent: Component {
     public let middle: AnchorEntity
     public let palm: AnchorEntity
     /// What things meet of the thumb and the index finger, and of the rest.
+    private let fingers: [[AnchorEntity]]
     private let pinchers: [Entity]
     private let others: [Entity]
     private let meets: CollisionGroup
@@ -53,16 +54,26 @@ public struct HandPartComponent: Component {
         index = joint(.indexFingerTip)
         middle = joint(.middleFingerTip)
         palm = anchor(.palm)
-        let pinch: [Joint] = [.thumbIntermediateTip, .indexFingerIntermediateTip, .indexFingerIntermediateBase]
-        let rest: [Joint] = [
-            .thumbIntermediateBase, .indexFingerKnuckle,
-            .middleFingerIntermediateTip, .middleFingerIntermediateBase, .middleFingerKnuckle,
-            .ringFingerTip, .ringFingerIntermediateTip, .ringFingerIntermediateBase, .ringFingerKnuckle,
-            .littleFingerTip, .littleFingerIntermediateTip, .littleFingerIntermediateBase, .littleFingerKnuckle,
+        let rows: [[AnchorEntity]] = [
+            [joint(.indexFingerKnuckle), joint(.indexFingerIntermediateBase), joint(.indexFingerIntermediateTip), index],
+            [joint(.middleFingerKnuckle), joint(.middleFingerIntermediateBase), joint(.middleFingerIntermediateTip), middle],
+            [joint(.ringFingerKnuckle), joint(.ringFingerIntermediateBase), joint(.ringFingerIntermediateTip), joint(.ringFingerTip)],
+            [joint(.littleFingerKnuckle), joint(.littleFingerIntermediateBase), joint(.littleFingerIntermediateTip), joint(.littleFingerTip)],
         ]
-        pinchers = [ball(thumb), ball(index)] + pinch.map { ball(joint($0)) }
-        // (the palm's x runs along the arm, its y out of the back of the hand)
-        others = [ball(middle)] + rest.map { ball(joint($0)) } + [body(.generateBox(size: [0.08, 0.02, 0.07]), on: palm)]
+        fingers = rows
+        pinchers = [ball(thumb), ball(joint(.thumbIntermediateTip))] + rows[0].dropFirst().map(ball)
+        let rest = [joint(.thumbIntermediateBase), rows[0][0]] + rows.dropFirst().flatMap { $0 }
+        others = rest.map(ball) + [body(.generateBox(size: [0.08, 0.02, 0.07]), on: palm)]
+    }
+
+    func shape(apart: Float) -> PowerGrip.Shape {
+        let spans = fingers.compactMap { row -> Float? in
+            guard row.allSatisfy({ $0.isAnchored }) else { return nil }
+            let p = row.map { $0.position(relativeTo: nil) }
+            let path = simd_distance(p[0], p[1]) + simd_distance(p[1], p[2]) + simd_distance(p[2], p[3])
+            return path > 0.02 ? simd_distance(p[0], p[3]) / path : nil
+        }
+        return PowerGrip.shape(spans, apart: thumb.isAnchored ? apart : 0)
     }
 
     /// Whether the cameras have it now.

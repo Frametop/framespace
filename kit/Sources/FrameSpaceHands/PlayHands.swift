@@ -5,7 +5,12 @@ import RealityKit
 /// own space) that the fingers close on.
 public struct HoldableComponent: Component {
     public var size: SIMD3<Float>
-    public init(size: SIMD3<Float>) { self.size = size }
+    /// Accept a fist around a handle and wait for a deliberate open hand.
+    public var powerGrip: Bool
+    public init(size: SIMD3<Float>, powerGrip: Bool = false) {
+        self.size = size
+        self.powerGrip = powerGrip
+    }
 }
 
 /// The viewer's two hands, and the thing each holds. They push what they meet (`PlayHand`). A
@@ -27,6 +32,7 @@ public struct HoldableComponent: Component {
         var apart: Float
         let width: Float
         var lost: TimeInterval = 0
+        var power: PowerGrip?
     }
     private struct Side {
         let hand: PlayHand
@@ -55,6 +61,11 @@ public struct HoldableComponent: Component {
 
     public func holds(_ thing: Entity) -> Bool { sides.contains { $0.hold?.thing === thing } }
 
+    /// Whether the hand holding a tool is currently tracked.
+    public func tracks(_ thing: Entity) -> Bool {
+        sides.contains { $0.hold?.thing === thing && $0.hand.palm.isAnchored }
+    }
+
     /// Call it each frame (`SceneEvents.Update`).
     public func update(_ dt: TimeInterval) {
         for k in sides.indices {
@@ -74,11 +85,18 @@ public struct HoldableComponent: Component {
     /// Whether the hand has come to hold a thing.
     private func feel(_ k: Int) {
         let hand = sides[k].hand
-        guard hand.isSeen, sides[k].through <= 0, let root else { return }
+        guard hand.palm.isAnchored, sides[k].through <= 0, let root else { return }
         _ = first(under: root) { thing, size in
             guard !holds(thing) else { return false }
             // in the thing's own axes, in metres whatever its scale
             let scale = thing.scale(relativeTo: nil), box = size * scale
+            if thing.components[HoldableComponent.self]?.powerGrip == true,
+               PowerGrip.near(hand.palm.position(relativeTo: thing) * scale, box: box),
+               hand.shape(apart: apart(k)) == .closed {
+                take(k, thing, pinched: false, width: 0)
+                return true
+            }
+            guard hand.isSeen else { return false }
             let thumb = hand.thumb.position(relativeTo: thing) * scale
             for finger in [hand.index, hand.middle] {
                 let tip = finger.position(relativeTo: thing) * scale
@@ -118,6 +136,7 @@ public struct HoldableComponent: Component {
         guard let root else { return }
         let palm = sides[k].hand.palm.transformMatrix(relativeTo: root)
         sides[k].hold = Hold(thing: thing, place: palm.inverse * thing.transformMatrix(relativeTo: root), pinched: pinched, apart: apart(k), width: width)
+        if thing.components[HoldableComponent.self]?.powerGrip == true { sides[k].hold?.power = PowerGrip() }
         thing.components[PhysicsBodyComponent.self]?.mode = .kinematic
         picked(thing)
     }
@@ -134,6 +153,15 @@ public struct HoldableComponent: Component {
         guard var hold = sides[k].hold, let root else { return }
         guard hold.thing.parent != nil else { return drop(k) }   // the app took it away
         let hand = sides[k].hand
+        if hold.power != nil {
+            let shape = hand.palm.isAnchored ? hand.shape(apart: apart(k)) : nil
+            if hold.power?.release(shape, dt: dt) == true { return drop(k) }
+            if hand.palm.isAnchored {
+                hold.thing.setTransformMatrix(hand.palm.transformMatrix(relativeTo: root) * hold.place, relativeTo: root)
+            }
+            sides[k].hold = hold
+            return
+        }
         hold.lost = hand.isSeen ? 0 : hold.lost + dt
         if hand.isSeen {
             let now = apart(k)
@@ -148,7 +176,7 @@ public struct HoldableComponent: Component {
 
     /// The pinch that held `thing` has ended.
     public func letGo(_ thing: Entity) {
-        for k in sides.indices where sides[k].hold?.thing === thing && sides[k].hold?.pinched == true { drop(k) }
+        for k in sides.indices where sides[k].hold?.thing === thing && sides[k].hold?.pinched == true && sides[k].hold?.power == nil { drop(k) }
     }
 
     /// Lets go: it goes on as fast as the hand was going, and the fingers that are still round it

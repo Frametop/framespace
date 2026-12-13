@@ -37,7 +37,9 @@ The app asks for the hands as any visionOS app does (`SpatialTrackingSession` wi
 
 A pinch picks a thing up too, through the app's own gesture, since the gesture says which thing was pinched. The app's `DragGesture().handActivationBehavior(.pinch)` calls `hands.pinch(thing, at:)` when it begins and `hands.letGo(thing)` when it ends (`samples/Blocks/Sources/TableView.swift`). `pinch` answers false when no hand is at that point, which is a laser's pull on the Frame.
 
-The rules of holding are in `Sources/FrameSpaceHands/Grip.swift`, with the lengths they were tuned to in the headset: how near a side a fingertip is to be on it (18 mm from its middle), how far the fingers open to let go (14 mm more than the closest they've been, and 3 mm past the thing's sides), and for how long a hand that isn't seen keeps what it held (half a second).
+For a tool that stays in a fist, set `HoldableComponent(size: size, powerGrip: true)`. Three curled fingers and a palm within 65 mm of its box can take it. Once held, even by a pinch, the tool waits for an open hand for 240 ms or two seconds out of view. Use `hands.tracks(tool)` to avoid treating the correction after a tracking gap as a throw. The [power grip rules](Sources/FrameSpaceHands/PowerGrip.swift) are separate from the default fingertip rules.
+
+The default rules of holding are in `Sources/FrameSpaceHands/Grip.swift`, with the lengths they were tuned to in the headset: how near a side a fingertip is to be on it (18 mm from its middle), how far the fingers open to let go (14 mm more than the closest they've been, and 3 mm past the thing's sides), and for how long a hand that isn't seen keeps what it held (half a second).
 
 Open: a thing is held as its box, whatever its shape, and by two fingers only (not in a fist, nor between two hands).
 
