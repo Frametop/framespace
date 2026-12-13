@@ -19,7 +19,7 @@ bool Layer::Make(const vroutput::Maker &maker, const std::string &key, int order
         if (!s.overlay.Make(maker,name.c_str(),"FrameSpace detail",order)) return false;
         const auto id = s.overlay.handle();
         if (api->SetOverlayFlag(id,vr::VROverlayFlags_SideBySide_Parallel,true) ||
-            api->SetOverlayFlag(id,vr::VROverlayFlags_IsPremultiplied,true) ||
+            api->SetOverlayFlag(id,vr::VROverlayFlags_IsPremultiplied,false) ||
             api->SetOverlayMouseScale(id,&flat)) return false;
         for (auto &b : s.buffer) if (!vroutput::Make(maker,2*width,height,b)) return false;
     }
@@ -83,7 +83,7 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
     while (pick_ == s.current || pick_ == s.prior) ++pick_;
     float light[3];
     backend::Light(light);
-    if (!pass_.Draw(s.buffer[pick_].fbo,renderer,p.draws,views,light,{p.head,next_,rays})) return false;
+    if (!pass_.Draw(s.buffer[pick_].fbo,renderer,p.draws,views,light,{p.head,next_,rays},trial.debugInset)) return false;
     pending_ = index;
     density_ = int(std::round(Density(p.head,next_,rays)));
     return true;

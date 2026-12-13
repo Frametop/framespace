@@ -15,14 +15,17 @@ SIDE = 1024
 RIM = 64
 
 
-def texture():
+def texture(flat=False):
     purple = bytes([255, 0, 255, 255])
     edge = purple * RIM
     image = bytearray(purple * SIDE * RIM)
     for i, cycles in enumerate(CYCLES):
         width = SIDE - 2 * RIM
-        stripe = b''.join(bytes([255 * (2 * cycles * x // width % 2)] * 3 + [255])
-                          for x in range(width))
+        if flat:
+            stripe = bytes([224, 168, 112, 255]) * width
+        else:
+            stripe = b''.join(bytes([255 * (2 * cycles * x // width % 2)] * 3 + [255])
+                              for x in range(width))
         height = (i + 1) * width // len(CYCLES) - i * width // len(CYCLES)
         image.extend((edge + stripe + edge) * height)
     image.extend(purple * SIDE * RIM)
@@ -41,7 +44,7 @@ def resource(client, kind, header, data):
         os.close(fd)
 
 
-def show(client, name, text=False):
+def show(client, name, text=False, flat_depth=None):
     client.settimeout(4)
     client.connect('\0' + name)
     client.send(packet(1, struct.pack('I64s', 1, b'OpticalCard')))
@@ -54,13 +57,14 @@ def show(client, name, text=False):
     # At a standing eye height of 1.6 m. The wide black surround forces a
     # pixel-limited fit even at 2560 and keeps other content off the chart.
     vertices = []
-    for x, y, z in [(.36, .36, -1.), (2.1, 1.3, -1.02)]:
+    d = flat_depth or 1.
+    for x, y, z in [(.36*d, .36*d, -d), (2.1*d, 1.3*d, -1.02*d)]:
         vertices.extend([-x, 1.6-y, z, x, 1.6-y, z, x, 1.6+y, z, -x, 1.6+y, z])
     uv = [0, 0, 1, 0, 1, 1, 0, 1] + [.070, .15] * 4
     mesh = struct.pack('64f15I', *vertices, *([0, 0, 1] * 8), *uv,
                        0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 0, 12, 0)
     resource(client, 4, (1, 8, 12, 1), mesh)
-    resource(client, 5, (1, SIDE, SIDE, 1), texture())
+    resource(client, 5, (1, SIDE, SIDE, 1), texture(flat_depth is not None))
     flags = 3 | (16 if text else 0)  # FT_MAT_UNLIT | FT_MAT_DOUBLE_SIDED, optionally FT_MAT_TEXT
     client.send(packet(6, struct.pack('II11f4I', 1, flags, *([1]*4), *([0]*7), 1, 0, 0, 0)))
     client.send(packet(8, struct.pack('3I64s', 1, 1, 0, b'Card')))
@@ -70,8 +74,7 @@ def show(client, name, text=False):
         raise RuntimeError('Card placement failed')
 
 
-def measure(picture, eye):
-    """Locate the frame in one eye and measure the fundamental in each band."""
+def interior(picture, eye):
     width, height, channels, rows = picture
     half = width // 2
     def rim(x, y):
@@ -99,6 +102,30 @@ def measure(picture, eye):
     size = statistics.median(b-a for _, a, b in spans)
     if size < 2.2*max(CYCLES) or not .85 < size/len(spans) < 1.15:
         raise ValueError(f'eye {eye}: distorted or undersampled chart ({size} x {len(spans)})')
+    return spans, size
+
+
+def flat_range(picture, eye):
+    """Measure the channel excursion inside the rim, leaving the border filter out."""
+    spans, size = interior(picture, eye)
+    width, _, channels, rows = picture
+    offset = eye * (width // 2)
+    values = [[], [], []]
+    for y, a, b in spans[12:-12:4]:
+        for c in range(3):
+            values[c].extend(rows[y][(offset+a+12)*channels+c:(offset+b-12)*channels:4*channels])
+    for v in values:
+        v.sort()
+    if any(abs(v[len(v)//2]-ref) > 50 for v, ref in zip(values, (224, 168, 112))):
+        raise ValueError(f'eye {eye}: missing flat field')
+    return {'width': size, 'rgb_range': [v[-1-len(v)//100]-v[len(v)//100] for v in values]}
+
+
+def measure(picture, eye):
+    """Locate the frame in one eye and measure the fundamental in each band."""
+    spans, size = interior(picture, eye)
+    width, _, channels, rows = picture
+    half = width // 2
     scores = {}
     for i, cycles in enumerate(CYCLES):
         mid = int((i+.5)*len(spans)/len(CYCLES))

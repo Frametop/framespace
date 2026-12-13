@@ -20,7 +20,7 @@ The trick that makes a flat overlay hold a 3D model came from Frametop: ft-avata
 ## Running it
 
 ```
-runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform|focus|shadow|gaze|inset|inset-head] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
+runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform|focus|shadow|gaze|inset|inset-head] [--debug-inset] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
 runtime/build/framespace --headless OUT.png [--demo] [--quality baseline|fitted|uniform|focus|inset-head] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N|--bench-motion N]
 runtime/build/framespace --quality-test
 runtime/build/framespace --eye-consent status|steam|shadow|steer|off
@@ -38,6 +38,12 @@ FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Blocks/.build/
 FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Dicer/.build/bundle/Dicer
 ```
 
+To check where the live detail pass lands, launch a fresh server with the developer flag below. It replaces the detail image with a solid cyan disc covering the full-strength core in each eye. It follows the same eye permission and head fallback as normal. The marker disappears whenever the runtime skips the inset. It also works with `--quality inset-head` for a head-only check. The flag is off by default.
+
+```sh
+FRAMESPACE_ARGS='--debug-inset' samples/run.sh FishSlopAR
+```
+
 Close both apps and allow ten idle seconds for the server to exit before comparing modes. Omit the environment variable to return to the default. A server already running keeps its own settings.
 
 - `inset` is the live sheet default. It draws a complete base up to 2048 pixels per eye and an independent 1024 × 896 stereo detail region. It follows the eyes when permitted and the head otherwise. The first budget reduction lowers the base ceiling to 1536. Sustained overload leaves the base alone until recovery. A compact view that already has sufficient density uses direct rendering.
@@ -48,7 +54,7 @@ Close both apps and allow ten idle seconds for the server to exit before compari
 - `uniform` keeps the fitted physical bounds and allows up to 2560 per eye.
 - `focus` uses the same fitted plane and 2560 ceiling with head-directed foveated rendering. A 636 × 512 region at full detail follows the direction the headset faces. At the outer edges the image can look softer, particularly if you look sideways with just your eyes. The renderer uses a 1280-pixel peripheral view per eye and blends over 64 pixels. A sheet up to 2304 pixels on its longest side normally renders at full detail throughout. The GPU budget still applies above 2048.
 
-For `uniform`, `focus`, `gaze` and `shadow` the server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. In focus and eye modes, the first reduction keeps a 636 × 512 sharp core and uses 1024 for the peripheral view on a sheet capped at 2048. Only sustained severe overload at this setting pauses foveation. After ten seconds the server can retry once recent frames are healthy. It reuses the existing buffers. Repeated pauses increase the delay up to two minutes. Hardware or timing-source failures keep the reduced cap until exit. The projection backend keeps baseline. Only gaze and shadow read eye data.
+For `uniform`, `focus`, `gaze` and `shadow` the server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. In focus and eye modes, the first reduction keeps a 636 × 512 sharp core and uses 1024 for the peripheral view on a sheet capped at 2048. Only sustained severe overload at this setting pauses foveation. After ten seconds the server can retry once recent frames are healthy. It reuses the existing buffers. Repeated pauses increase the delay up to two minutes. Hardware or timing-source failures keep the reduced cap until exit. The projection backend keeps baseline. Only inset, gaze and shadow read eye data.
 
 All fitted modes, including gaze, can tighten the picture 250 ms after a turn or a change in visible bounds settles. If closing a scene more than halves the visible area with the head steady, the check can run after 90 ms. Expansions remain immediate. The server only takes the tighter framing if it gives at least 60% more pixels per metre in the same plane and covers both lenses now and through a turn to either side. The next fast recovery must wait two seconds. Smaller savings still use the ordinary three- and six-second checks.
 

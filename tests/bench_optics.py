@@ -13,6 +13,9 @@ import optical_card
 import test_space_apps as apps
 
 
+FLAT_DEPTHS = {'near': .4, 'far': 2.}
+
+
 def status(name):
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         s.bind('')
@@ -54,7 +57,7 @@ def capture(verify, label, mode, turn=None):
                     time.sleep(.05)
             verify('guard')
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
-                optical_card.show(client, name+'-apps', text=label == 'text')
+                optical_card.show(client, name+'-apps', text=label == 'text', flat_depth=FLAT_DEPTHS.get(label))
                 time.sleep(.8)
                 if turn:
                     turn(name)
@@ -76,11 +79,14 @@ def capture(verify, label, mode, turn=None):
                     server.kill()
 
 
-def compare(shots):
+def compare(shots, flat=False):
+    measure = optical_card.flat_range if flat else optical_card.measure
     results = {}
     for mode, path in shots.items():
         image = apps.read_png(path)
-        results[mode] = [optical_card.measure(image, eye) for eye in (0, 1)]
+        results[mode] = [measure(image, eye) for eye in (0, 1)]
+    if flat:
+        return results
     for eye in (0, 1):
         a, b = (results[k][eye]['width'] for k in shots)
         if abs(a/b - 1) > .02:
@@ -95,6 +101,7 @@ def main():
     source.add_argument('--read', type=Path, help='measure a previous verification run offline')
     experiment = parser.add_mutually_exclusive_group()
     experiment.add_argument('--inset', action='store_true', help='compare fitted and independent head-directed inset')
+    experiment.add_argument('--tint', action='store_true', help='check inset colour on flat fields at 40 cm and 2 m')
     experiment.add_argument('--focus', action='store_true', help='compare fitted and head-forward foveation')
     experiment.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
     parser.add_argument('--turn', action='store_true', help='also test head-directed inset relocation and return')
@@ -102,6 +109,8 @@ def main():
     if args.turn and not args.inset:
         parser.error('--turn requires --inset')
     modes = {'plain': 'fitted', 'text': 'fitted'} if args.text else {'fitted': 'fitted', 'uniform': 'uniform'}
+    if args.tint:
+        modes = dict.fromkeys(FLAT_DEPTHS, "inset-head")
     if args.inset:
         modes = {'fitted': 'fitted', 'inset': 'inset-head'}
     if args.focus:
@@ -137,7 +146,10 @@ def main():
             count = re.search(r'relocations (\d+)', line)
             if not count or int(count.group(1)) < 2:
                 raise RuntimeError('Inset did not relocate and return')
-    print(json.dumps(compare(shots), indent=2))
+    results = compare(shots, args.tint)
+    print(json.dumps(results, indent=2))
+    if args.tint and any(max(eye['rgb_range']) > 4 for pair in results.values() for eye in pair):
+        raise ValueError('Flat field changed colour across the inset')
 
 
 if __name__ == '__main__':

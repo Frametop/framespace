@@ -28,6 +28,7 @@ struct Request {
     Mode mode = Mode::Baseline;
     bool specified = false;
     int side = 0;
+    bool debugInset = false;
     bool Parse(const std::string &value) {
         for (Mode m : {Mode::Baseline, Mode::Fitted, Mode::Uniform, Mode::Focus, Mode::Shadow, Mode::Gaze, Mode::Inset, Mode::InsetHead})
             if (value == Name(m)) return mode = m, specified = true;
@@ -61,7 +62,7 @@ struct Picture {
 // One owner on the drawing thread. Retry only with the original verified buffers between pictures.
 class Session {
 public:
-    Session(Request request, bool sheet) : requested(request.mode), mode(request.mode), cap(request.cap()), ceiling_(cap) {
+    Session(Request request, bool sheet) : requested(request.mode), debugInset(request.debugInset), mode(request.mode), cap(request.cap()), ceiling_(cap) {
         if (Eyes(mode) || Inset(mode)) mode = Mode::Focus;
         if (mode == Mode::Focus) reason = Steer(requested) ? "SteamVR" : "head forward";
         if (!sheet && mode != Mode::Baseline) mode = Mode::Baseline, reason = "projection";
@@ -163,7 +164,8 @@ public:
                       (unsigned long long)valid, (unsigned long long)last.id, missed, measured);
         if (Inset(requested))
             return std::string(out) + ", inset pairs " + std::to_string(pairs) + ", last " + pass +
-                ", local px/rad " + std::to_string(insetDensity) + ", relocations " + std::to_string(recentered);
+                ", local px/rad " + std::to_string(insetDensity) + ", relocations " + std::to_string(recentered) +
+                (debugInset ? ", debug inset" : "");
         if (requested == Mode::Focus || Eyes(requested))
             return std::string(out) + ", native text pairs " + std::to_string(textPairs) + ", focus pairs " + std::to_string(pairs) + ", base only " + std::to_string(baseOnly) +
                 ", overlap detail/base " + std::to_string(overlapDetail) + "/" + std::to_string(overlapBase) + ", last " + pass +
@@ -171,6 +173,7 @@ public:
         return out;
     }
     const Mode requested;
+    const bool debugInset;
     Mode mode;
     int cap;
     const char *reason = "direct";

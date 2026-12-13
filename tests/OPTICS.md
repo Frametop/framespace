@@ -9,6 +9,10 @@
 
 The chart has 20, 54 and 90 black/white cycles across the inner width. The two outside bands repeat to allow for different image origins. Each score is the median amplitude of the expected frequency in green, normalized to an ideal black and white square wave. Compare the same frequency in the same eye at matched width. Use 20 cycles as the coarse control and 90 as the fine pattern. Captures differ in pixel phase. A single static pair cannot assess shimmer, moving-frame cost, the full native display or human readability. Keep those checks separate from this smoke test.
 
+## Checking for a coloured ring
+
+Use `--tint` with the guarded capture or offline command. Both shots require an active head-directed inset. The same uniform warm colour fills a card at 40 cm and 2 m, scaled to keep its angular size constant. The reader excludes the rim and measures the 1st to 99th percentile range for each RGB channel in each eye. A spread over four byte values fails. This isolates blending from fine texture and changing object size. It cannot test a wearer's convergence or motion.
+
 ## First guarded run on Steam Frame
 
 On 2026-12-12 an obstruction covered the lower right of both eyes facing forward. The reader rejected the pair. Facing 180° away from the desktop, both eyes showed the complete chart. The server held 2048 × 1664 and 2560 × 2080 respectively before and after the captures, with 435 and 544 pixels per tangent. The screenshots were cropped 1920 × 1080 stereo pairs.

@@ -4,6 +4,7 @@
 #include "gaze.h"
 #include "insetpass.h"
 
+#include <array>
 #include <cstdio>
 
 namespace bench {
@@ -58,8 +59,8 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         const float sun[] = {0,0,1};
         const auto head = sheetplan::HeadAt({},{0,0,-1},0);
         const sheetplan::Plan window{{0,0,-1},{1,0,0},{0,1,0},{0,0,1},1.024,.896,1,true};
-        auto render = [&](gaze::Pair rays) {
-            return fine.Draw(layer.fbo,renderer,draws,pair,sun,{head,window,rays});
+        auto render = [&](gaze::Pair rays, bool debug = false) {
+            return fine.Draw(layer.fbo,renderer,draws,pair,sun,{head,window,rays},debug);
         };
         if (!render(inset::Forward())) return false;
         std::vector<uint8_t> line(8*inset::width);
@@ -69,21 +70,28 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
             if (p[3] || p[4*inset::width-1] || p[4*32+3]) return false;
             for (int x=-40;x<40;++x) {
                 auto bar = p+4*(inset::width/2+(e ? 16 : -16)+x);
-                if (bar[0] || bar[2] || bar[1] != (x%2 ? 0 : 255) || bar[3] != bar[1]) return false;
+                if (x%2 ? bar[3] != 0 : bar[0] || bar[2] || bar[1] != 255 || bar[3] != 255) return false;
             }
         }
         draws.clear();
         // Drive the mask across an opaque area without moving the backing
         // texture. Check both axes, independent convergence and clear corners.
         rect(-600,-500,1200,1000,false);
-        auto alpha = [&](int e, int x, int y) {
-            uint8_t pixel[4];
+        using Pixel = std::array<uint8_t,4>;
+        auto read = [&](int e, int x, int y) {
+            Pixel pixel{};
             glReadPixels(e*inset::width+inset::width/2+x,inset::height/2+y,
-                         1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
-            return int(pixel[3]);
+                         1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel.data());
+            return pixel;
         };
+        auto alpha = [&](int e, int x, int y) { return int(read(e,x,y)[3]); };
         if (!render(inset::Forward())) return false;
         for (int e : {0,1}) {
+            // Flat colour must survive the entire feather at full strength.
+            for (int x=-350; x<=350; x+=25) {
+                const auto pixel = read(e,x,0);
+                if (pixel[0] || pixel[1] != 255 || pixel[2]) return false;
+            }
             const int mid = alpha(e,250,0);
             if (mid <= 0 || mid >= 255 || std::abs(mid-alpha(e,0,250)) > 2 ||
                 alpha(e,250,250) || alpha(e,0,400) || alpha(e,-400,0)) return false;
@@ -100,6 +108,17 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
             }
         }
         draws.clear();
+        // The developer marker is a filled hard-edged disc even over the room.
+        gaze::Pair aim;
+        aim.dir[0] = avatar::Vec{.16,0,-1}.unit();
+        aim.dir[1] = avatar::Vec{-.16,0,-1}.unit();
+        if (!render(aim,true)) return false;
+        for (int e : {0,1}) {
+            int x = e ? -160 : 160;
+            if (read(e,x,0) != Pixel{0,255,255,255} || alpha(e,x,110) != 255 ||
+                alpha(e,x,140) || alpha(e,0,0)) return false;
+        }
+        if (!render(aim) || alpha(0,160,0) || alpha(1,-160,0)) return false;
         std::printf("inset: %dx stereo bars, alpha and feather passed\n",fine.samples);
     }
     // One-pixel bars occlude a translucent red panel. At the far right
