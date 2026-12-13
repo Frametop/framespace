@@ -120,7 +120,35 @@ static void twoPanels() {
     assert(s.px().w * s.plan().away / s.plan().width >= 1.15 * 2048 * stretched.away / stretched.width);
 }
 
+// A window opens a floor scene. The old window plane wastes pixels on
+// empty space below the viewer. Compare with opening both scenes together.
+static void openFloor() {
+    auto h = sheetplan::HeadAt({0,1.6,0}, {0,0,-1});
+    h.sharp = 1203;
+    for (int cap : {2048, 2560}) {
+        standing::Standing opened(true), together(true);
+        std::vector<world::Draw> scene{make(0,1.5,-.6,.52,.35,.01,0)};
+        assert(opened.Stand(h, scene, cap, 0, {}, 1));
+        scene.push_back(make(0,.08,-1.78,2.45,.16,1.87,0));
+        scene.push_back(make(0,1.17,-.43,.28,.18,.1,0));
+        assert(together.Stand(h, scene, cap, 1, {}, 2));
+        assert(opened.Stand(h, scene, cap, 1, {}, 2));
+        const auto density = [](const auto &s) { return s.px().w * s.plan().away / s.plan().width; };
+        assert(density(opened) >= .99 * density(together));
+        assert(standing::Stable(opened.plan(), h, scene, .35f));
+        const int planes = opened.planes();
+        for (int i=0; i<40; ++i) {
+            const auto down = sheetplan::HeadAt({0,1.6,0}, {0,-sin(i*.018),-cos(i*.018)});
+            assert(opened.Stand(down, scene, cap, 1.1+i*.01, {}, 2));
+            const auto visible = standing::Needed(opened.plan(), down, scene);
+            assert(visible.fits && standing::Within(visible.rect, opened.plan()));
+        }
+        assert(opened.planes() == planes);
+    }
+}
+
 int main() {
+    openFloor();
     screenEdge();
     twoPanels();
     longApproach();

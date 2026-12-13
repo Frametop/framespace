@@ -41,7 +41,7 @@ FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Dicer/.build/b
 Close both apps and allow ten idle seconds for the server to exit before comparing modes. Omit the environment variable to return to the default. A server already running keeps its own settings.
 
 - `baseline` keeps the broad sheet and a 2048 ceiling per eye.
-- `fitted` also caps at 2048. It can recover spare area after a burst of refits and accepts tighter framing only when both eyes remain covered with at least 15% greater density.
+- `fitted` also caps at 2048. It can recover spare area after a burst of refits and accepts tighter framing only when both eyes remain covered with at least 15% greater density. When a scene outgrows the sheet, the server also compares a new angle if the center of the content shifts by about 15 degrees or more. This keeps a floor scene from stretching the window's sheet far below the viewer.
 - `uniform` keeps the fitted physical bounds and allows up to 2560 per eye.
 - `focus` uses the same fitted plane and 2560 ceiling with head-directed foveated rendering. A 636 × 512 region at full detail follows the direction the headset faces. At the outer edges the image can look softer, particularly if you look sideways with just your eyes. The renderer uses a 1280-pixel peripheral view per eye and blends over 64 pixels. A sheet up to 2304 pixels on its longest side normally renders at full detail throughout. The GPU budget still applies above 2048.
 

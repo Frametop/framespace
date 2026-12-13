@@ -87,7 +87,25 @@ public:
         // wasted on a new one. Keep the broad plan as a fallback for turns.
         const bool burst = grow_ >= 0.8;
         const bool trial = fitted_ && tighten_ && (!plane || !burst);
-        const auto choice = Choose(p, h, draws, screens, burst ? kGrow : grow_, std::min(most, 2048), trial, shrink);
+        auto choice = Choose(p, h, draws, screens, burst ? kGrow : grow_, std::min(most, 2048), trial, shrink);
+        // A high window and a new floor object can fit on the original
+        // plane only by spreading its pixels across a large empty area.
+        // Compare fitted views on a required expansion, including when
+        // an app adds the geometry a few frames after opening its scene.
+        if (plane && !shrink && fitted_ && tighten_ && choice.density() * 1.15 <= h.sharp) {
+            const auto fresh = sheetplan::Place(h, draws, {true, kGrow, kLeast});
+            if (fresh.any && fresh.out.dot(p.out) < std::cos(.26)) {
+                const auto other = Choose(fresh, h, draws, screens, kGrow, std::min(most, 2048), true, false);
+                const auto visible = Needed(other.plan, h, draws);
+                if (other.density() >= choice.density() * 1.15 && visible.some && visible.fits &&
+                    Within(visible.rect, other.plan) && Stable(other.plan, h, draws, .35f) &&
+                    !screenfit::Slide(other.plan, h, draws, screens, true)) {
+                    choice = other;
+                    plane = false;
+                    grow_ = kGrow;
+                }
+            }
+        }
         if (shrink && fitted_) {
             const auto actual = Needed(choice.plan, h, draws);
             if (!plane || !actual.fits || !Within(actual.rect, choice.plan) ||
