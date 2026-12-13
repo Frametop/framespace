@@ -35,7 +35,7 @@ def check_mode(mode, line):
         raise RuntimeError(f'Cannot credit {mode} for this capture. {line}')
 
 
-def capture(verify, label, mode):
+def capture(verify, label, mode, turn=None):
     name = 'card-' + uuid.uuid4().hex[:12]
     env = dict(os.environ, FRAMESPACE_INSTANCE='.' + name)
     verify('guard')
@@ -56,6 +56,8 @@ def capture(verify, label, mode):
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as client:
                 optical_card.show(client, name+'-apps', text=label == 'text')
                 time.sleep(.8)
+                if turn:
+                    turn(name)
                 before = status(name)
                 check_mode(mode, before)
                 result = json.loads(verify('snapshot', label, '--capture'))
@@ -95,7 +97,10 @@ def main():
     experiment.add_argument('--inset', action='store_true', help='compare fitted and independent head-directed inset')
     experiment.add_argument('--focus', action='store_true', help='compare fitted and head-forward foveation')
     experiment.add_argument('--text', action='store_true', help='compare untagged and tagged filtering at fixed fitted resolution')
+    parser.add_argument('--turn', action='store_true', help='also test head-directed inset relocation and return')
     args = parser.parse_args()
+    if args.turn and not args.inset:
+        parser.error('--turn requires --inset')
     modes = {'plain': 'fitted', 'text': 'fitted'} if args.text else {'fitted': 'fitted', 'uniform': 'uniform'}
     if args.inset:
         modes = {'fitted': 'fitted', 'inset': 'inset-head'}
@@ -116,8 +121,22 @@ def main():
         def verify(*command):
             return subprocess.check_output([tool, *command], cwd=root, text=True, timeout=80)
 
+        def turn(name):
+            for yaw in (160, 200, 180):
+                verify('guard')
+                subprocess.run([root/'testbench/frame-testbench', 'pose', 'set', '--position', '0', '1.6', '0',
+                                '--rotation', str(yaw), '0', '0'], check=True, cwd=root, stdout=subprocess.DEVNULL)
+                time.sleep(.5)
+                check_mode('inset-head', status(name))
+
         apps.built()
-        shots = {label: capture(verify, label, mode) for label, mode in modes.items()}
+        shots = {label: capture(verify, label, mode, turn if args.turn and label == 'inset' else None)
+                 for label, mode in modes.items()}
+    if args.turn:
+        for line in (shots['inset'].parents[1]/'sheet.txt').read_text().splitlines():
+            count = re.search(r'relocations (\d+)', line)
+            if not count or int(count.group(1)) < 2:
+                raise RuntimeError('Inset did not relocate and return')
     print(json.dumps(compare(shots), indent=2))
 
 

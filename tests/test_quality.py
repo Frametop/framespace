@@ -72,6 +72,16 @@ class QualityTest(unittest.TestCase):
                 # The private server creates only an empty trace directory for this stub.
                 Path(args[args.index('--trace') + 1]).parent.rmdir()
 
+    def test_inset_requires_a_submitted_detail_layer(self):
+        from bench_optics import check_mode
+        line = ('shown, 2048x1664 an eye; quality inset-head/focus cap 2048 (head forward), '
+                'inset pairs 12, last detail, local px/rad 1203, relocations 1')
+        check_mode('inset-head', line)
+        for key, value in [('last detail', 'last direct'), ('pairs 12', 'pairs 0'),
+                           ('rad 1203', 'rad 0'), ('/focus', '/fitted')]:
+            with self.assertRaises(RuntimeError):
+                check_mode('inset-head', line.replace(key, value))
+
     def test_optical_capture_must_use_the_requested_grid(self):
         from bench_optics import check_mode
         check_mode('uniform', 'shown, 2560x1792 an eye; quality uniform/uniform cap 2560 (direct)')
