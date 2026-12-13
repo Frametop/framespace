@@ -1,6 +1,6 @@
 # FishSlop AR
 
-Fish in a small garden pond on the floor of FrameSpace. The rod rest and catch height follow your eye height when you open the pond. Face the open floor where you want to fish, seated or standing.
+Fish in a garden lake about 6.75 m wide and 5 m deep on the floor of FrameSpace. The handle and landed fish appear within reach at your opening eye height minus about 40 cm. Face the open floor where you want to fish, seated or standing.
 
 From the FrameSpace checkout with the [SDK and server built](../../README.md#try-a-known-port-from-source), run:
 
@@ -13,13 +13,15 @@ Choose **Go fishing**. You can move the window aside by its bar. **Pack up** end
 
 ## Land a fish
 
-Use a pinch on the object or point a controller at it and hold the trigger. You can switch hands between moves.
+Allow hand tracking to wrap your fingers around the cork and turn the rod with your palm. You can also pinch the handle or point a controller at it and hold the trigger. On controllers that report a grip button to SteamVR overlays, the grip works too.
 
-1. Grab the cork grip on the right. Flick forward or down and let go. A longer stroke casts farther. Sweep sideways as you cast to aim near a fish.
-2. Watch the float. If the fish hesitates, give the rod a little twitch or turn the gold knob a quarter turn. Stop when the fish comes in. Too much movement or waiting too long scares it off.
-3. The hook sets automatically. Grab the grip again. Sweep it in the direction the fish swims and hold it there until the fish turns. Matching tires the fish and relieves line tension. At full tension the fish escapes.
-4. When the fish rests, let go of the grip and take the gold knob on the left. Turn it around the reel in either direction. Return to the grip when the fish swims again. You keep the distance you reeled in.
+1. Keep holding the cork. Lift the rod, aim at a fish and flick forward or down. The line flies off the tip during the flick. A faster flick casts farther.
+2. Watch the float. If a fish hesitates, twitch the rod a little or turn the gold knob a quarter turn. Stop when the fish comes in. Too much movement or waiting too long scares it off.
+3. The hook sets automatically. Turn your wrist left or right to follow the fish. You can also roll the top of the rod toward the fish. Matching tires the fish and eases line tension. At full tension the fish escapes.
+4. When the fish rolls over and splashes, the cue turns yellow. Grab the gold knob on the left with your free hand and circle it around the axle, moving up, forward, down and back. Either direction works. Resume steering when the fish swims again. You keep the distance you reeled in.
 5. Grab the fish when it rises to you. Hold it up to see its length and rarity. Let go to return it to the water and collect gold.
+
+To play one-handed, release the rod. It returns to its starting position, where you can take the crank. Releasing the handle during a cast keeps the line in the water.
 
 ## Tackle box
 

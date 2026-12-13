@@ -4,7 +4,7 @@ import XCTest
 final class FisheryTests: XCTestCase {
     func tick(_ game: inout Fishery, _ seconds: Float, match: Bool = false) {
         for _ in 0..<Int(seconds * 100) {
-            game.update(0.01, rod: match ? game.direction * 0.05 : 0)
+            game.update(0.01, rod: match ? game.direction * 0.25 : 0)
         }
     }
 
@@ -13,6 +13,51 @@ final class FisheryTests: XCTestCase {
         water.cast([0, 0, -0.15], gear: Creel())
         tick(&water, 4)
         return water
+    }
+
+    func testCastNeedsAFlick() throws {
+        var motion = RodMotion()
+        for i in 0..<40 {
+            let grip = SIMD3<Float>(0, 1, -Float(i) * 0.002)
+            XCTAssertNil(motion.move(dt: 0.02, grip: grip, aim: [0, 0, -1], top: [0, 1, 0]))
+        }
+        // Flick from the wrist with the hand staying in place.
+        let flick = try XCTUnwrap(motion.move(dt: 0.02, grip: [0, 1, -0.078],
+                                              aim: [0.12, -0.32, -0.94], top: [0, 0.95, -0.32]))
+        XCTAssertLessThan(flick.z, -0.07)
+        XCTAssertGreaterThan(flick.x, 0)
+    }
+
+    func testCastDistanceDependsOnSpeedAfterThePause() {
+        func cast(_ speed: Float) -> Fishery {
+            var motion = RodMotion()
+            var water = Fishery(pond: .garden)
+            for step in 0...60 {
+                let z = -Float(max(0, step - 35)) * speed * 0.01
+                if let flick = motion.move(dt: 0.01, grip: [0, 1, z], aim: [0, 0, -1], top: [0, 1, 0]) {
+                    water.cast(flick, gear: Creel())
+                    break
+                }
+            }
+            XCTAssertEqual(water.phase, .casting)
+            return water
+        }
+        let gentle = cast(0.45)
+        let hard = cast(1.65)
+        XCTAssertGreaterThan((gentle.splash.y - hard.splash.y) * Fishery.metres, 1.5)
+    }
+
+    func testFightUsesWristInsteadOfHandPosition() {
+        for sign: Float in [-1, 1] {
+            var motion = RodMotion()
+            let grip = SIMD3<Float>(-sign * 0.5, 1, 0)
+            _ = motion.move(dt: 0.05, grip: grip, aim: [0, 0, -1], top: [0, 1, 0])
+            XCTAssertEqual(motion.steering, 0)
+            _ = motion.move(dt: 0.05, grip: grip, aim: [sign * 0.25, 0, -0.97], top: [0, 1, 0])
+            XCTAssertGreaterThan(sign * motion.steering, 0.1)
+            _ = motion.move(dt: 0.05, grip: grip, aim: [0, 0, -1], top: [sign * 0.25, 0.97, 0])
+            XCTAssertGreaterThan(sign * motion.steering, 0.1)
+        }
     }
 
     func testCautiousBite() {

@@ -6,8 +6,9 @@ package enum Phase: Equatable {
 
 package typealias Point = SIMD2<Float>
 
-/// Pond coordinates in metres. The origin is the middle of the water and positive y is toward the player.
+/// Lake coordinates. One unit spans three metres. The origin is the middle of the water and positive y is toward the player.
 package struct Fishery {
+    package static let metres: Float = 3
     package private(set) var phase = Phase.ready
     package private(set) var age: Float = 0
     package private(set) var fish: [Fish] = []
@@ -38,7 +39,7 @@ package struct Fishery {
         wary = cautious ?? (Int.random(in: 0..<10) < 3 + pond.level)
         self.pond = pond
         let stock = pond.stock
-        for i in [0, 1, 0, 2, 1] {
+        for i in [0, 1, 0, 2, 1, 0, 1, 2, 0] {
             fish.append(Fish(species: stock[i], cm: .random(in: stock[i].lengths)))
             positions.append(.zero)
         }
@@ -46,9 +47,9 @@ package struct Fishery {
     }
 
     private func swim(_ index: Int) -> Point {
-        let angle = Float(index) * 1.257 + swimTime * 0.33
-        let radius = 0.63 + 0.19 * sin(angle * 3 + Float(index))
-        return Point(cos(angle) * radius, sin(angle) * 0.49)
+        let angle = Float(index) * 2 * .pi / Float(fish.count) + swimTime * 0.33
+        let radius = 0.60 + 0.27 * sin(angle * 3 + Float(index) * 2.1)
+        return Point(cos(angle) * radius, sin(angle) * (0.28 + radius * 0.4))
     }
 
     private mutating func enter(_ phase: Phase) {
@@ -56,7 +57,7 @@ package struct Fishery {
         age = 0
     }
 
-    /// A short forward flick with the fingers or downward flick with a laser.
+    /// A forward or downward flick while the handle stays in hand.
     /// The sideways component aims and the stroke length sets the range.
     package mutating func cast(_ stroke: SIMD3<Float>, gear: Creel) {
         let reach = max(-stroke.z, -stroke.y)
@@ -73,7 +74,7 @@ package struct Fishery {
         }
         var roll = Float.random(in: 0..<weights.reduce(0, +))
         target = weights.indices.first { i in roll -= weights[i]; return roll <= 0 } ?? 0
-        initial = 1.6 - splash.y + Float(hooked.cm) * 0.018
+        initial = hypot(splash.x, 0.76 - splash.y) * Self.metres + Float(hooked.cm) * 0.012
         remaining = initial
         enter(.casting)
     }
@@ -108,7 +109,7 @@ package struct Fishery {
     package mutating func wind(turns: Float) {
         if phase == .watching || phase == .biting {
             let pull = turns * 0.32
-            splash.y = min(0.64, splash.y + pull)
+            splash.y = min(0.64, splash.y + pull / Self.metres)
             initial = max(0.5, initial - pull)
             remaining = initial
             tease(metres: pull)
@@ -172,7 +173,7 @@ package struct Fishery {
             let edge = 0.92 * sqrt(max(0.12, 1 - pow(positions[target].y / 0.76, 2)))
             if abs(positions[target].x) >= edge && positions[target].x * direction > 0 { turn() }
             positions[target].x += direction * dt * speed
-            if rod * direction > 0.028 {
+            if rod * direction > 0.10 {
                 tension = max(0, tension - dt * 0.31)
                 fatigue += dt / (2.2 + level * 0.48 + Float(hooked.cm) * 0.017)
                 if fatigue >= 1 {

@@ -10,20 +10,21 @@ struct TackleBox: View {
 
     var body: some View {
         VStack(spacing: 15) {
-            HStack(spacing: 32) {
-                Text("FishSlop AR").font(.largeTitle)
-                Text("\(gear.gold) gold").font(.title2).foregroundStyle(.yellow)
-            }
             if game.active {
-                Text(game.cue).font(.title).foregroundStyle(.mint)
-                Text(game.detail)
-                Button("Pack up") {
-                    Task {
-                        await closePond()
-                        game.active = false
+                HStack(spacing: 18) {
+                    Text("\(gear.gold) gold").font(.headline).foregroundStyle(.yellow)
+                    Button("Pack up") {
+                        Task {
+                            await closePond()
+                            game.active = false
+                        }
                     }
                 }
             } else {
+                HStack(spacing: 32) {
+                    Text("FishSlop AR").font(.largeTitle)
+                    Text("\(gear.gold) gold").font(.title2).foregroundStyle(.yellow)
+                }
                 HStack(spacing: 8) {
                     ForEach(["Fish", "Ponds", "Lures", "Reels"], id: \.self) { name in
                         Button(name) { page = name }.disabled(page == name)
@@ -40,13 +41,14 @@ struct TackleBox: View {
                         }
                     }
                     .buttonStyle(.borderedProminent).tint(.teal)
-                    Text(game.unavailable ? "Close the other immersive space and try again." : "Pinch or use a controller trigger to grab.")
+                    Text(game.unavailable ? "Close the other immersive space and try again." : "Grasp the cork or aim and hold grip or trigger.")
                 } else {
                     shop
                 }
             }
         }
         .padding(16)
+        .frame(width: game.active ? 225 : 520, height: game.active ? 78 : 350)
     }
 
     @ViewBuilder private var shop: some View {

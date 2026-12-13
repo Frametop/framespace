@@ -6,7 +6,7 @@ let up: V = [0, 1, 0]
 let forward: V = [0, 0, 1]
 
 @MainActor enum Garden {
-    static let center: V = [0, 0, -1.78]
+    static let center: V = [0, 0, -3.35]
     static let sphere: MeshResource = {
         var shape = GardenMesh()
         shape.oval(.zero, .one, sides: 12)
@@ -57,6 +57,7 @@ let forward: V = [0, 0, 1]
     static func plant(_ root: Entity, _ pond: Pond) {
         let basin = Entity()
         basin.position = center
+        basin.scale = [Fishery.metres, 1, Fishery.metres]
         root.addChild(basin)
         let water = [[0x146a78, 0x115e70, 0x0e546a, 0x0c4b64],
                      [0x19624e, 0x15574d, 0x124e4c, 0x10474b],
@@ -80,39 +81,40 @@ let forward: V = [0, 0, 1]
         }
         var beds: [Int: GardenMesh] = [:]
         let stone = [0x72807d, 0xa8a698, 0x7a8f90, 0xb2bca8, 0x627471]
-        for n in 0..<38 {
-            let a = Float(n) * .pi / 19
+        for n in 0..<76 {
+            let a = Float(n) * .pi / 38
             let p = V(1.155 * cos(a), 0.069, 0.867 * sin(a))
-            let size = V(0.18 + 0.05 * cos(5*a), 0.185 + 0.028 * sin(7*a), 0.24)
+            let size = V(0.11 + 0.03 * cos(5*a), 0.20 + 0.032 * sin(7*a), 0.135)
             beds[stone[n % 5], default: GardenMesh()].oval(p, size, simd_quatf(angle: -a, axis: up), sides: 12)
-            if n % 5 == 1 {
+            if n % 7 == 1 {
                 for i in -2...2 {
                     let color = i % 2 == 0 ? 0x86bb54 : 0x4f9952
-                    beds[color, default: GardenMesh()].oval(p + [Float(i) * 0.026, 0.11, 0],
-                        [0.035, 0.23 - 0.032 * abs(Float(i)), 0.03], simd_quatf(angle: -Float(i) * 0.32, axis: forward))
+                    beds[color, default: GardenMesh()].oval(p + [Float(i) * 0.014, 0.11, 0],
+                        [0.021, 0.33 - 0.042 * abs(Float(i)), 0.018], simd_quatf(angle: -Float(i) * 0.16, axis: forward))
                 }
             }
         }
         let pad = arc(inner: 0, sweep: 5.83)
         for (n, p) in [V(-0.81, 0.16, -0.31), V(-0.62, 0.16, -0.48), V(0.84, 0.16, 0.24),
-                       V(0.72, 0.16, 0.44), V(0.32, 0.16, -0.64)].enumerated() {
-            let r: Float = n % 2 == 0 ? 0.118 : 0.085
+                       V(0.72, 0.16, 0.44), V(0.32, 0.16, -0.64), V(-0.95, 0.16, 0.09), V(-0.85, 0.16, 0.24),
+                       V(0.62, 0.16, -0.51), V(0.77, 0.16, -0.39), V(-0.20, 0.16, -0.69)].enumerated() {
+            let r: Float = n % 2 == 0 ? 0.079 : 0.057
             let leaf = form(basin, pad, p, [r, 1, r], n % 2 == 0 ? 0x66ba60 : 0x94cf68)
             leaf.orientation = simd_quatf(angle: Float(n) * 2, axis: up)
             if n % 2 == 0 {
                 for i in 0..<7 {
                     let a = Float(i) * 2 * .pi / 7
                     let spin = simd_quatf(angle: -a, axis: up) * simd_quatf(angle: 0.58, axis: forward)
-                    beds[bloom, default: GardenMesh()].oval(p + [0.03 * cos(a), 0.029, 0.03 * sin(a)],
-                                                          [0.083, 0.027, 0.036], spin)
+                    beds[bloom, default: GardenMesh()].oval(p + [0.019 * cos(a), 0.036, 0.019 * sin(a)],
+                                                          [0.054, 0.044, 0.025], spin)
                 }
-                form(basin, sphere, p + up * 0.04, [0.05, 0.04, 0.05], 0xffd340)
+                form(basin, sphere, p + up * 0.04, [0.035, 0.055, 0.035], 0xffd340)
             }
         }
         for (color, bed) in beds { form(basin, bed.mesh(), .zero, .one, color) }
     }
 
-    // Keep the tail separate for animation. The five fish share the
+    // Keep the tail separate for animation. The fish share the
     // remaining meshes, even when their sizes and markings differ.
     private static let fishParts: (flank: MeshResource, tail: MeshResource, belly: MeshResource,
                                    pupils: MeshResource, glints: MeshResource, stripes: MeshResource) = {

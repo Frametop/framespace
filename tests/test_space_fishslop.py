@@ -1,4 +1,4 @@
-"""Cast into FishSlop AR's pond with a controller ray and with the fake tracker's fingertips."""
+"""Cast with tracked fingers and steer a hooked fish by rotating a stationary controller."""
 import os
 import subprocess
 import time
@@ -22,7 +22,10 @@ class FishingTest(hands.SpaceHandsTest):
         self.hands = hands.fakes.Hands(fake_dir=self.hands_dir + '/fake', hands_dir=self.hands_dir)
         self.hands.started -= 10
         self.addCleanup(self.hands.close)
-        env = dict(os.environ, FRAMESPACE_SOCKET=self.apps, HOME=str(self.dir), XDG_CONFIG_HOME=str(self.dir))
+        allowed = self.dir / 'permissions.json'
+        allowed.write_text('{"hands":{"FishSlopAR":true}}')
+        env = dict(os.environ, FRAMESPACE_SOCKET=self.apps, HOME=str(self.dir), XDG_CONFIG_HOME=str(self.dir),
+                   FRAMESPACE_PERMISSIONS=str(allowed))
         proc = subprocess.Popen(['stdbuf', '-oL', app], cwd=self.dir, env=env, stdout=subprocess.PIPE, text=True)
         self.addCleanup(hands.apps.stop, proc)
         self.said = hands.apps.Lines(proc)
@@ -49,21 +52,44 @@ class FishingTest(hands.SpaceHandsTest):
     def check_cast(self):
         self.said.wait(lambda line: line == 'FishSlop AR: casting', 3)
         self.said.wait(lambda line: line == 'FishSlop AR: approach', 3)
-        self.said.wait(lambda line: line in ('FishSlop AR: watching', 'FishSlop AR: fighting'), 6)
+        return self.said.wait(lambda line: line in ('FishSlop AR: watching', 'FishSlop AR: fighting'), 6)
 
     def test_controller_cast(self):
-        for y, down in [(1.17, True), (1.07, True), (1.07, False)]:
-            self.point(0.09, y, down)
+        # Keep the trigger held, tip the wrist down without moving the
+        # controller. A point-only drag at this distance cannot cast.
+        for pitch in (0, -0.32):
+            self.assertEqual(self.ask(f'point 1 0.09 1.17 -0.24 0 {pitch} -1 down'), 'ok')
+            time.sleep(0.11)
+        if self.check_cast().endswith('watching'):
+            self.ask('point 1 0.09 1.17 -0.24 0 -0.1 -1 down')  # one gentle twitch
+            self.said.wait(lambda line: line == 'FishSlop AR: fighting', 5)
+        # Match each turn while the controller stays at the same xyz.
+        for _ in range(10):
+            cue = self.said.wait(lambda line: line.startswith('FishSlop AR: '), 6)
+            if cue.endswith('tired'):
+                break
+            self.assertIn(cue, ('FishSlop AR: left', 'FishSlop AR: right'))
+            side = -0.45 if cue.endswith('left') else 0.45
+            self.assertEqual(self.ask(f'point 1 0.09 1.17 -0.24 {side} -0.32 -1 down'), 'ok')
+        else:
+            self.fail('matching wrist turns did not tire the fish')
+        self.ask('point 1 off')
+
+    def hand_cast(self, shape):
+        ends = [hands.INDEX, hands.THUMB]
+        self.show(0.3, right=([0.09, 1.17, -0.43], ends, 'open'))
+        self.show(0.3, right=([0.09, 1.17, -0.43], ends, shape))
+        for i in range(1, 11):
+            self.show(0.035, right=([0.09, 1.17, -0.43 - 0.023 * i], ends, shape))
+        self.show(0.2, right=([0.09, 1.17, -0.66], ends, shape))
         self.check_cast()
 
     def test_pinch_cast(self):
-        ends = [hands.INDEX, hands.THUMB]
-        self.show(0.3, right=([0.09, 1.17, -0.43], ends, 'open'))
-        self.show(0.3, right=([0.09, 1.17, -0.43], ends, 'pinch'))
-        for i in range(1, 13):
-            self.show(0.04, right=([0.09, 1.17, -0.43 - 0.01 * i], ends, 'pinch'))
-        self.show(0.2, right=([0.09, 1.17, -0.55], ends, 'open'))
-        self.check_cast()
+        self.hand_cast('pinch')
+
+    def test_grasp_cast(self):
+        # Fingertips straddle the cork without entering a pinch.
+        self.hand_cast('reach')
 
 
 if __name__ == '__main__':

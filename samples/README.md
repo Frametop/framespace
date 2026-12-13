@@ -4,7 +4,7 @@ visionOS apps for the shared space ([../runtime/README.md](../runtime/README.md)
 
 | App | What it shows | What it uses |
 |---|---|---|
-| [FishSlop AR](FishSlopAR/) | A floor pond with five swimming fish, a rod and a crank. Cast, tire and land a fish with pinches or controller drags. | Mixed immersive space, head anchor, procedural meshes, targeted drags and a SwiftUI tackle shop |
+| [FishSlop AR](FishSlopAR/) | A garden lake with nine fish. Flick the rod, steer with your wrist and wind the side crank. | Mixed immersive space, hand grasps, controller poses, procedural meshes and a SwiftUI tackle shop |
 | [Dicer](https://github.com/Volorf/Dicer-VisionOS/tree/3ebb281e712c3191310628b96e55b008b9b31ab9) | Press and release the button to roll a die in a volume. | Seven bundled USDC models, zero-distance drag, animated 3D rotation and front padding |
 | [Hello World](HelloWorld/README.md) | Apple's sample: a window with three parts, a globe in a volume, the Earth and what orbits it in the room. | Navigation, pickers, `Model3D`, Reality Composer Pro's packages, custom components and systems, `ImmersiveSpace` |
 | [Shapes](Shapes/) | A window with a button that opens a volume: a shelf with a box, a ball and a cone. A tap changes the ball's colour, a drag moves the cone. | `WindowGroup` (one plain, one `.volumetric`), `openWindow`, `RealityView`, generated meshes, `SimpleMaterial`, `SpatialTapGesture` and `DragGesture` targeted to entities, hover |

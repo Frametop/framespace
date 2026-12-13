@@ -3,13 +3,14 @@ import PackageDescription
 
 let package = Package(
     name: "FishSlopAR",
-    dependencies: [.package(path: "../../sdk")],
+    dependencies: [.package(path: "../../sdk"), .package(path: "../../kit")],
     targets: [
         .target(name: "Fishery", path: "Core"),
         .executableTarget(
             name: "FishSlopAR",
             dependencies: [
-                "Fishery", .product(name: "SwiftUI", package: "sdk"),
+                "Fishery", .product(name: "FrameSpaceHands", package: "kit"),
+                .product(name: "SwiftUI", package: "sdk"),
                 .product(name: "RealityKit", package: "sdk"),
             ],
             path: "Sources",
