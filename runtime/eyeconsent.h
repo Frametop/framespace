@@ -3,9 +3,11 @@
 #pragma once
 
 namespace eyeconsent {
-enum class Grant { Off, Shadow, Steer };
+// Steam delegates the decision to the headset. Every mode still checks
+// SteamVR permission before touching the foveation center.
+enum class Grant { Steam, Off, Shadow, Steer };
 inline bool Allows(Grant g, bool steering) {
-    return g == Grant::Steer || (!steering && g == Grant::Shadow);
+    return g == Grant::Steer || (steering ? g == Grant::Steam : g == Grant::Shadow);
 }
 Grant Read();
 int Command(const char *action);

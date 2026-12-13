@@ -19,7 +19,7 @@ int Usage() {
     std::fprintf(stderr,
                  "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus|shadow|gaze] [--demo] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
                  "       framespace --headless OUT.png [--quality baseline|fitted|uniform|focus] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
-                 "       framespace --eye-consent status|shadow|steer|off\n"
+                 "       framespace --eye-consent status|steam|shadow|steer|off\n"
                  "       framespace --quality-test\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
@@ -82,6 +82,7 @@ int main(int argc, char **argv) {
         else if (snapshot && opt == "--size") picture.size = int(n);
         else return Usage();
     }
+    if (!snapshot && headlessOut.empty()) live.quality.LiveDefault(live.backend == "sheet");
     if (quality::Eyes(live.quality.mode) && (!headlessOut.empty() || live.backend != "sheet")) return Usage();
     if (!headlessOut.empty()) return headless::Run(live, headlessOut);
     return snapshot ? spacepicture::Snapshot(picture) : space::Run(live);

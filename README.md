@@ -44,6 +44,8 @@ With no headset on, `runtime/build/framespace --headless OUT.png` is a shared sp
 build/FrameSpace/install.sh    # into ~/.local/share/framespace, with a menu entry for each app
 ```
 
+FrameSpace automatically uses [SteamVR eye tracking](runtime/README.md#steamvr-eye-tracking) for foveated rendering when available and permitted. Apps need no extra software and receive no gaze coordinates.
+
 The pack is all a headset needs: unpacked there, its `install.sh` asks for no password and changes nothing of SteamVR's or SteamOS's, and `~/.local/share/framespace/uninstall.sh` takes it away again ([install/README.md](install/README.md)). An installed app opens from the menu, or with `~/.local/share/framespace/bin/framespace-open APP`.
 
 ## Your own app

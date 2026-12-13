@@ -27,8 +27,8 @@ class EyePermissionTest(unittest.TestCase):
     def status(self, **kwargs):
         return self.command('--eye-consent', 'status', **kwargs)
 
-    def test_permission_is_explicit_and_scoped(self):
-        self.assertEqual(self.status(), 'off')
+    def test_steam_default_and_scoped_overrides(self):
+        self.assertEqual(self.status(), 'steam')
         self.command('--eye-consent', 'shadow')
         self.assertEqual(self.status(), 'shadow')
         self.command('--eye-consent', 'steer')
@@ -37,14 +37,18 @@ class EyePermissionTest(unittest.TestCase):
         self.assertEqual(self.status(), 'steer')
         copy = self.root / 'another-runtime'
         shutil.copy2(apps.SPACE, copy)
-        self.assertEqual(self.status(binary=copy), 'off')
+        self.assertEqual(self.status(binary=copy), 'steam')
         alias = self.root / 'same-runtime'
         alias.symlink_to(apps.SPACE)
         self.assertEqual(self.status(binary=alias), 'steer')
         self.command('--eye-consent', 'off')
-        self.assertFalse(record.exists())
+        self.assertTrue(record.is_file())
+        self.assertEqual(self.status(binary=alias), 'off')
         self.command('--eye-consent', 'off')
         self.assertEqual(self.status(), 'off')
+        self.command('--eye-consent', 'steam')
+        self.assertFalse(record.exists())
+        self.assertEqual(self.status(), 'steam')
 
     def test_unsafe_or_expired_records_are_ignored(self):
         self.command('--eye-consent', 'steer')
@@ -75,6 +79,7 @@ class EyePermissionTest(unittest.TestCase):
         self.assertEqual(self.status(), 'off')
 
     def test_quality_cannot_grant_access(self):
+        self.command('--eye-consent', 'off')
         for mode in ['shadow', 'gaze']:
             self.command('--headless', self.root / 'preview.png', '--quality', mode, code=2)
             self.command('--backend', 'projection', '--quality', mode, code=2)

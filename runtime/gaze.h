@@ -21,11 +21,17 @@ public:
         anchorHead_ = {};
         point_ = view_.forward;
         reason_ = why;
-        last_ = anchorAt_ = 0;
+        last_ = anchorAt_ = interval_ = 0;
+        lastHead_ = {};
     }
 
     void Expire(double now) {
-        if (good_ && (now < last_ || now-last_ > .033)) Reset("expired");
+        // A stock Frame can repeat the same reading for six 90 Hz
+        // refreshes. Learn the gap between changes during acquisition.
+        // Held readings never refresh last_ or lengthen the allowance.
+        constexpr double longest = .090;
+        const double limit = active_ ? std::clamp(interval_ + .022, .033, longest) : longest;
+        if (good_ && (now < last_ || now-last_ > limit)) Reset("expired");
     }
 
     void Sample(double now, Vec head, Pair pair) {
@@ -49,9 +55,14 @@ public:
         ++valid_;
         // The provider has no sample timestamp. Repeated directions
         // cannot demonstrate a fresh camera frame or reacquire tracking.
-        if (pair_.Near(pair,.00001)) return;
+        if (pair_.Near(pair,.00001)) {
+            if (now-last_ > .033 && head.dot(lastHead_) < std::cos(2*kDegree)) Reset("expired during turn");
+            return;
+        }
         ++changed_;
+        if (good_) interval_ = now-last_;
         last_ = now;
+        lastHead_ = head;
         pair_ = pair;
         if (good_ < 3) ++good_;
         if (good_ < 3) { reason_ = "acquiring"; return; }
@@ -94,9 +105,9 @@ private:
     const bool steer_;
     bool active_ = false, frozen_ = false, steeredNow_ = false;
     int good_ = 0;
-    double last_ = 0, anchorAt_ = 0;
+    double last_ = 0, anchorAt_ = 0, interval_ = 0;
     Pair pair_{}, anchor_{}, examined_{};
-    Vec anchorHead_{};
+    Vec anchorHead_{}, lastHead_{};
     focus::Centres point_{};
     View view_{};
     const char *reason_ = "waiting";

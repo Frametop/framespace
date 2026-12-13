@@ -19,7 +19,10 @@ public:
         const double now = clock();
         control.Expire(now);
         if (!enabled || !frame || !head.finite() || head.norm() < .99) return control.Reset("inactive");
-        if (!eyeconsent::Allows(grant,steer_)) return control.Reset("no consent");
+        if (!eyeconsent::Allows(grant,steer_)) {
+            wornSince_ = -1;
+            return control.Reset("no consent");
+        }
         if (frame == frame_) return;
         if (frame < frame_) control.Reset("clock reset");
         frame_ = frame;

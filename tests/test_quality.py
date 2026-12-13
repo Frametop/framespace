@@ -55,18 +55,20 @@ class QualityTest(unittest.TestCase):
                 self.assertLess(large[1], normal[1])
                 self.assertLessEqual(large[2], normal[2])
 
-    def test_launcher_does_not_cap_uniform(self):
+    def test_launcher_preserves_server_default_and_explicit_quality(self):
         with tempfile.TemporaryDirectory() as tmp:
             stub = Path(tmp) / 'server'
             stub.write_text('#!/bin/bash\necho "$@"\n')
             stub.chmod(0o755)
-            env = dict(os.environ, FRAMESPACE_SERVER=str(stub), FRAMESPACE_ARGS='--quality uniform')
-            args = subprocess.check_output([apps.REPO / 'runtime/framespace-open', 'Demo', 'server'],
-                                           env=env, text=True).split()
-            self.assertEqual([args[i+1] for i, a in enumerate(args) if a == '--quality'], ['baseline', 'uniform'])
-            self.assertNotIn('--side', args)
-            # The private server creates only an empty trace directory for this stub.
-            Path(args[args.index('--trace') + 1]).parent.rmdir()
+            for flags, modes in [('', []), ('--quality uniform', ['uniform'])]:
+                env = dict(os.environ, FRAMESPACE_SERVER=str(stub), FRAMESPACE_ARGS=flags)
+                args = subprocess.check_output([apps.REPO / 'runtime/framespace-open', 'Demo', 'server'],
+                                               env=env, text=True).split()
+                self.assertEqual([args[i+1] for i, a in enumerate(args) if a == '--quality'], modes)
+                self.assertNotIn('--side', args)
+                self.assertNotIn('--eye-consent', args)
+                # The private server creates only an empty trace directory for this stub.
+                Path(args[args.index('--trace') + 1]).parent.rmdir()
 
     def test_optical_capture_must_use_the_requested_grid(self):
         from bench_optics import check_mode

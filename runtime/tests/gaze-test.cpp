@@ -24,6 +24,7 @@ static View fixture() {
 
 int main() {
     using namespace eyeconsent;
+    assert(Allows(Grant::Steam,true) && !Allows(Grant::Steam,false));
     assert(!Allows(Grant::Off,false) && !Allows(Grant::Off,true));
     assert(Allows(Grant::Shadow,false) && !Allows(Grant::Shadow,true));
     assert(Allows(Grant::Steer,false) && Allows(Grant::Steer,true));
@@ -104,9 +105,31 @@ int main() {
     live.Sample(1.03,head,{});
     assert(live.Due() && live.Choose(view,scene).at[0].x == 0);
     live.Begin(), live.Presented();
-    // A slow stream and identical held pairs must not reacquire.
+    // SteamVR can supply 15 distinct samples per second on a 90 Hz
+    // display. Require three changes, then hold only through a normal gap.
+    for (int i = 0; i < 18; ++i) {
+        live.Sample(2+i/90.,head,look(.5+(i/6)*.001));
+        assert(live.Due() == (i >= 12));
+    }
+    live.Begin();
+    assert(live.Choose(view,scene).at[0].x > .4);
+    live.Presented();
+    live.Sample(2.2,head,look(.503));
+    live.Expire(2.27);
+    assert(!live.Due());
+    live.Sample(2.28,Vec{.1,0,-1}.unit(),look(.503));
+    assert(live.Due() && live.Choose(view,scene).at[0].x == 0);
+    live.Begin(), live.Presented();
+    for (int i = 0; i < 3; ++i) live.Sample(2.4+i/15.,head,look(.5+i*.001));
+    assert(live.Due());
+    live.Begin();
+    assert(live.Choose(view,scene).at[0].x > .4);
+    live.Presented();
+    live.Expire(2.63);
+    assert(live.Due() && live.Choose(view,scene).at[0].x == 0);
+    live.Begin(), live.Presented();
     for (int i = 0; i < 20; ++i) {
-        live.Sample(2+i*.011,head,look(.5+(i/6)*.001));
+        live.Sample(2.7+i*.011,head,look(.5));
         assert(!live.Due());
     }
     acquire(3);
@@ -131,17 +154,25 @@ int main() {
     const Eligibility ready{true,true,true};
     for (int i = 1; i <= 100; ++i) tick(i,true,Grant::Shadow,ready);
     for (int i = 101; i <= 200; ++i) tick(i,false,Grant::Steer,ready);
-    for (int i = 201; i <= 300; ++i) tick(i,true,Grant::Steer,{true,true,false});
-    for (int i = 301; i <= 400; ++i) tick(i,true,Grant::Steer,{false,true,true});
-    for (int i = 401; i <= 500; ++i) tick(i,true,Grant::Steer,{true,false,true});
+    for (int i = 201; i <= 300; ++i) tick(i,true,Grant::Steam,{true,true,false});
+    for (int i = 301; i <= 400; ++i) tick(i,true,Grant::Steam,{false,true,true});
+    for (int i = 401; i <= 500; ++i) tick(i,true,Grant::Steam,{true,false,true});
     assert(!reads);
-    for (int i = 501; i <= 595; ++i) tick(i,true,Grant::Steer,ready);
+    for (int i = 501; i <= 595; ++i) tick(i,true,Grant::Steam,ready);
     assert(reads == 4 && gated.Due());
-    tick(595,true,Grant::Steer,ready);
+    tick(595,true,Grant::Steam,ready);
     assert(reads == 4);
     gated.Begin();
     assert(gated.Choose(view,scene).at[0].x > .4);
     gated.Presented();
-    tick(595,true,Grant::Off,ready);
+    tick(596,true,Grant::Steam,{true,true,false});
     assert(gated.Due() && reads == 4 && gated.Choose(view,scene).at[0].x == 0);
+    gated.Begin(), gated.Presented();
+    for (int i = 597; i <= 691; ++i) tick(i,true,Grant::Steam,ready);
+    assert(reads == 8 && gated.Due());
+    gated.Begin();
+    assert(gated.Choose(view,scene).at[0].x > .4);
+    gated.Presented();
+    tick(691,true,Grant::Off,ready);
+    assert(gated.Due() && reads == 8 && gated.Choose(view,scene).at[0].x == 0);
 }

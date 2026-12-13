@@ -46,7 +46,10 @@ int Directory() {
     return -1;
 }
 
-const char *Label(Grant g) { return g == Grant::Steer ? "steer" : g == Grant::Shadow ? "shadow" : "off"; }
+const char *Label(Grant g) {
+    if (g == Grant::Steam) return "steam";
+    return g == Grant::Steer ? "steer" : g == Grant::Shadow ? "shadow" : "off";
+}
 
 int64_t BootSeconds() {
     timespec now{};
@@ -63,9 +66,12 @@ Grant Read() {
     File dir{Directory()};
     if (dir.fd < 0) return Grant::Off;
     File file{openat(dir.fd, Name().c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)};
+    // Only absence of an override means follow SteamVR. An unreadable,
+    // malformed or expired override must never enable sampling.
+    if (file.fd < 0) return errno == ENOENT ? Grant::Steam : Grant::Off;
     struct stat st{};
     const auto now = BootSeconds();
-    if (file.fd < 0 || fstat(file.fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+    if (fstat(file.fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
         (st.st_mode & 07777) != 0600 || st.st_nlink != 1 || now < 0)
         return Grant::Off;
     char data[4200];
@@ -82,11 +88,11 @@ Grant Read() {
 int Command(const char *action) {
     const std::string op(action);
     if (op == "status") return std::puts(Label(Read())), 0;
-    if (op != "off" && op != "shadow" && op != "steer") return 2;
+    if (op != "steam" && op != "off" && op != "shadow" && op != "steer") return 2;
     File dir{Directory()};
     if (dir.fd < 0) return std::fprintf(stderr, "framespace: need a private XDG_RUNTIME_DIR\n"), 1;
-    if (op == "off") return unlinkat(dir.fd, Name().c_str(), 0) == 0 || errno == ENOENT ? 0 : 1;
-    const Grant grant = op == "steer" ? Grant::Steer : Grant::Shadow;
+    if (op == "steam") return unlinkat(dir.fd, Name().c_str(), 0) == 0 || errno == ENOENT ? 0 : 1;
+    const Grant grant = op == "off" ? Grant::Off : op == "steer" ? Grant::Steer : Grant::Shadow;
     const auto now = BootSeconds();
     if (now < 0) return 1;
     const auto record = Record(grant,now);
@@ -99,6 +105,7 @@ int Command(const char *action) {
         return 1;
     }
     if (Read() != grant) return 1;
+    if (grant == Grant::Off) return 0;
     if (grant == Grant::Steer) std::puts("Screen captures may reveal where you looked.");
     std::printf("FrameSpace eye tracking permission for one hour (%s). Revoke with --eye-consent off.\n", Label(grant));
     return 0;

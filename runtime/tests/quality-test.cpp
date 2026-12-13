@@ -5,6 +5,21 @@ int main() {
     using namespace quality;
     Request req;
     assert(req.cap() == 1024 && req.cap(true) == 2048);
+    auto live = req;
+    live.LiveDefault(true);
+    assert(live.mode == Mode::Gaze && live.cap() == 2560);
+    assert(Session(live,true).mode == Mode::Focus);
+    live.side = 2048;
+    assert(Session(live,true).mode == Mode::Fitted);
+    auto plain = req;
+    plain.LiveDefault(false);
+    assert(plain.mode == Mode::Baseline && plain.cap() == 1024);
+    for (auto name : {"baseline","fitted","uniform","focus","shadow","gaze"}) {
+        Request custom;
+        assert(custom.Parse(name));
+        custom.LiveDefault(true);
+        assert(std::string(Name(custom.mode)) == name);
+    }
     assert(req.Parse("baseline") && req.cap() == 2048);
     assert(req.Parse("uniform") && req.cap() == 2560 && !req.Parse("unsupported"));
     Session projection(req, false);

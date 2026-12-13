@@ -23,7 +23,7 @@ The trick that makes a flat overlay hold a 3D model came from Frametop: ft-avata
 runtime/build/framespace [--backend sheet|projection] [--demo] [--quality baseline|fitted|uniform|focus|shadow|gaze] [--side PX] [--order N] [--seconds S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]
 runtime/build/framespace --headless OUT.png [--demo] [--quality baseline|fitted|uniform|focus] [--size PX] [--seconds S] [--socket NAME] [--apps NAME] [--hands DIR] [--bench N|--bench-motion N]
 runtime/build/framespace --quality-test
-runtime/build/framespace --eye-consent status|shadow|steer|off
+runtime/build/framespace --eye-consent status|steam|shadow|steer|off
 runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]
 ```
 
@@ -31,7 +31,7 @@ runtime/build/framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGRE
 
 ### Trying sharper text
 
-The first launch chooses the quality for every app in that server. For a fresh checkout session with the release bundles already built, run the following from the repository root.
+The first launch chooses the quality for every app in that server. The default follows [SteamVR eye tracking](#steamvr-eye-tracking). To try head-directed focus alone, run the following from the repository root with the release bundles already built.
 
 ```sh
 FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Blocks/.build/bundle/Blocks
@@ -40,39 +40,40 @@ FRAMESPACE_ARGS='--quality focus' runtime/framespace-open samples/Dicer/.build/b
 
 Close both apps and allow ten idle seconds for the server to exit before comparing modes. Omit the environment variable to return to the default. A server already running keeps its own settings.
 
-- `baseline` keeps the broad sheet and a 2048 ceiling per eye. The launcher requests this. Direct invocation without quality or size flags keeps its 1024 default.
+- `baseline` keeps the broad sheet and a 2048 ceiling per eye.
 - `fitted` also caps at 2048. It can recover spare area after a burst of refits and accepts tighter framing only when both eyes remain covered with at least 15% greater density.
 - `uniform` keeps the fitted physical bounds and allows up to 2560 per eye.
 - `focus` uses the same fitted plane and 2560 ceiling with head-directed foveated rendering. A 512-pixel square at full detail follows the direction the headset faces. At the outer edges the image can look softer, particularly if you look sideways with just your eyes. The renderer uses a 1280-pixel peripheral view per eye and blends over 64 pixels. A sheet that fits within 2048 renders directly.
 
-For uniform and focus the server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. A runtime downgrade keeps the allocated buffers until exit. The projection backend keeps baseline. None of these modes reads gaze.
+For uniform, focus and the eye modes the server tests the larger buffers with a hidden overlay. Failed admission, unreliable timing or persistent late frames lower the ceiling to 2048. A runtime downgrade keeps the allocated buffers until exit. The projection backend keeps baseline. Only gaze and shadow read eye data.
 
-Fitted, uniform and focus can tighten the picture 250 ms after a turn or a change in visible bounds settles. This is a check, not a fixed delay on new content. The server only takes the tighter framing if it gives at least 60% more pixels per metre in the same plane and covers both lenses now and through a turn to either side. The next fast recovery must wait two seconds. Smaller savings still use the ordinary three- and six-second checks.
+All fitted modes, including gaze, can tighten the picture 250 ms after a turn or a change in visible bounds settles. This is a check, not a fixed delay on new content. The server only takes the tighter framing if it gives at least 60% more pixels per metre in the same plane and covers both lenses now and through a turn to either side. The next fast recovery must wait two seconds. Smaller savings still use the ordinary three- and six-second checks.
 
 An explicit `--side` can lower the ceiling. The status line shows requested/effective mode, reason, cap, normal density, fit (0 broad, 1 smaller margin, 2 shorter look-ahead, 3 recovery after a turn), handoffs, recoveries, recent GPU percentiles in milliseconds and late publications against the predicted compositor deadline. SteamVR can still miss a refresh after publication.
 
 In focus mode look for `quality focus/focus` and `last detail`. The detail count advances once per stereo pair. `last base` means the server used only the peripheral image during a handoff or when either projection missed. `last direct` can mean a small sheet. `focus/fitted` indicates a downgrade for the rest of this server session. The density in the status line describes the final grid. Only the center reaches it in a split picture.
 
-`--quality-test` draws only synthetic letters, bars, translucent layers and sloped edges offscreen. It checks stereo registration, the blend, occlusion and reuse after an eye disappears. The chart compares five mip settings. In fitted, uniform and focus modes, an SDK layer with text and no images requests a slightly finer mip (−0.125). The server advertises support in the welcome header. Older servers receive the original material and older clients retain the original filtering. [The supervised optical test](../tests/OPTICS.md) compares the two filters through SteamVR. `--bench-motion N` replays a head turn and lean with the final app snapshot at 90 simulated samples per second. Both benchmarks use the standing sheet, a 1203 pixels-per-tangent reference and a separate target from the PNG preview. A focus benchmark above 2048 runs fitted and uniform first on the same frozen scene. It reports detail pairs and reduced-resolution faces separately after warmup. The direct preview remains square, 512 per eye by default and at most 1024. In headless runs `--size` and `--side` both limit the preview and benchmark.
+`--quality-test` draws only synthetic letters, bars, translucent layers and sloped edges offscreen. It checks stereo registration, the blend, occlusion and reuse after an eye disappears. The chart compares five mip settings. In all fitted modes, an SDK layer with text and no images requests a slightly finer mip (−0.125). The server advertises support in the welcome header. Older servers receive the original material and older clients retain the original filtering. [The supervised optical test](../tests/OPTICS.md) compares the two filters through SteamVR. `--bench-motion N` replays a head turn and lean with the final app snapshot at 90 simulated samples per second. Both benchmarks use the standing sheet, a 1203 pixels-per-tangent reference and a separate target from the PNG preview. A focus benchmark above 2048 runs fitted and uniform first on the same frozen scene. It reports detail pairs and reduced-resolution faces separately after warmup. The direct preview remains square, 512 per eye by default and at most 1024. In headless runs `--size` and `--side` both limit the preview and benchmark.
 
 Run `python3 -B tests/bench_quality.py` and repeat with `--motion` for the two release apps on private sockets. See [the measurements and remaining optical checks](FOVEATION.md).
 
-### Eye tracking trial
+### SteamVR eye tracking
 
-Eye reads are off by default. Start with `shadow` on a fresh server. It measures whether head-directed focus already covers each fixation. It keeps rendering the same picture as focus. Use the binary that will run the server to manage the one-hour permission.
+Live sheet sessions default to `gaze`. The shared server uses SteamVR's existing stereo foveation centers when SteamVR allows eye tracking and supplies valid readings. Apps need no code changes, tracker service or extra libraries. FrameSpace never opens the eye cameras or changes SteamVR settings. It uses head-directed focus when tracking is unavailable or stale. Small sheets render directly.
+
+Use the same server binary as the launcher to check or change this login's preference. For a standard install use `~/.local/share/framespace/bin/framespace` in place of the checkout binary.
 
 ```sh
-runtime/build/framespace --eye-consent shadow
-FRAMESPACE_ARGS='--quality shadow --status 5' runtime/framespace-open samples/Blocks/.build/bundle/Blocks
-FRAMESPACE_ARGS='--quality shadow --status 5' runtime/framespace-open samples/Dicer/.build/bundle/Dicer
 runtime/build/framespace --eye-consent status
+runtime/build/framespace --eye-consent off
+runtime/build/framespace --eye-consent steam
 ```
 
-Check the server log with `journalctl --user -t framespace-app -f`. Look for `eyes shadow` and growing valid and changed counts. Head coverage counts samples inside both head-directed detail regions with a margin. A zero denominator means insufficient data. Check [the experiment notes](FOVEATION.md) before enabling steering. For the steering trial close both apps, allow ten idle seconds, then use `--eye-consent steer` and launch with `--quality gaze`. A steer grant also allows shadow. A shadow grant cannot steer, and shadow never promotes itself.
+`steam` means follow SteamVR. The command reports local policy only. `off` stops reads on the next check. A submitted picture can finish before head-directed detail returns. Overrides live under the private XDG_RUNTIME_DIR and apply to one canonical executable path. An unsafe directory or an invalid or expired record disables reads. Processes running as your own user are trusted.
 
-Revoke at any time with `runtime/build/framespace --eye-consent off`. Revocation stops further reads on the next check. A submitted picture can finish before head-directed detail returns. The private preference under XDG_RUNTIME_DIR is scoped to the canonical executable path. Processes running as your own user are trusted. Neither the installer nor a quality flag grants access.
+For an optional measurement, run `--eye-consent shadow` and start a fresh server with `FRAMESPACE_ARGS='--quality shadow --status 5'`. This counts how often both eyes fall inside the head-directed detail regions without moving them. A shadow grant cannot steer. The optional `steer` grant permits either test mode. Both trial grants expire after one hour and leave eye reads off until you restore `steam` or start a new login. SteamVR permission is always required.
 
-The server reports `gaze/focus` or `shadow/focus` while using the focus renderer. `eyes tracking` means the source has acquired a valid pair. Look for `steered draws` to increase when you move your eyes beyond the central area. A game, Steam Link, the dashboard, tracking loss, an unseen or small sheet, or unavailable permission stops sampling. The existing GPU fallback to fitted also stops it. Eye modes disable per-frame traces for the session. They keep no eye histories on disk and send no coordinates to apps. Screenshots or mirrors may reveal where the sharp patch was.
+Check the server log with `journalctl --user -t framespace-app -f`. The server reports `gaze/focus` or `shadow/focus` while using the focus renderer. `eyes tracking` means the source has acquired a valid pair. Look for `steered draws` to increase when you move your eyes beyond the central area. A game, Steam Link, the dashboard, tracking loss, an unseen or small sheet, or unavailable permission stops sampling. The existing GPU fallback to fitted also stops it. Eye modes disable per-frame traces for the session. They keep no eye histories on disk and send no coordinates to apps. Screenshots or mirrors may reveal where the sharp patch was.
 
 ### Server commands and previews
 
@@ -167,7 +168,7 @@ Pointing with the projection backend hasn't been tried: use the sheet (the defau
 Limits that stay with SteamVR's overlays:
 
 - The compositor knows an overlay only as the flat thing it is. It shows the nearer of two, pixel by pixel, whatever their sort order, so between the shared space and a panel it goes by where the sheet stands, even when the objects are closer. For flat, world-fixed Frametop screens, `screenfit.h` brings the sheet forward when a screen would hide foreground objects. This moves the whole picture, so a farther object can also appear in front.
-- SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late or your head isn't quite where it was expected. The projection backend, once a person has tried it, avoids that. `--trace FILE` writes down what was drawn and from where, and `anchor.py FILE` says how far off it looked. The primary install keeps one in `/run/user/UID/frametop-space/trace`, for you alone. Other launchers append their instance id to the directory name.
+- SteamVR reprojects an overlay as a flat plane, so parts of a scene far from the sheet shift a little when a draw comes late or your head isn't quite where it was expected. The projection backend, once a person has tried it, avoids that. In a non-eye mode such as `--quality focus`, `--trace FILE` writes down what was drawn and from where, and `anchor.py FILE` says how far off it looked. The primary install keeps one in `/run/user/UID/frametop-space/trace`, for you alone. Other launchers append their instance id to the directory name.
 - A VR game is exclusive. The shared space doesn't show inside one, the same as visionOS's Full Space.
 
 ## Tests
@@ -197,7 +198,7 @@ Limits that stay with SteamVR's overlays:
 
 `framespace-open` starts the server in a transient user unit independent of each app. It verifies a protocol handshake before running the app. The managed server exits ten seconds after its last client disconnects. A manual server stays up unless given `--idle SECONDS`. Run `framespace --ready SOCKET` to try the same handshake.
 
-Only the install at `~/.local/share/framespace` uses the standard sockets and overlay keys. A custom `XDG_DATA_HOME` selects the install destination but cannot claim those names. A checkout, a different prefix or a server override has its own suffix derived from the launcher directory and server path. The canonical executable path distinguishes apps with the same filename. Hand input is available to each server. The first server to lock the shared hand mesh directory owns hand occlusion. Other servers leave those files alone and run without occlusion for that session. The launcher supplies the app socket through `FRAMESPACE_SOCKET`. The server logs the socket names in the journal. Pass its trace path to `tools/anchor.py` when using a separate instance.
+Only the install at `~/.local/share/framespace` uses the standard sockets and overlay keys. A custom `XDG_DATA_HOME` selects the install destination but cannot claim those names. A checkout, a different prefix or a server override has its own suffix derived from the launcher directory and server path. The canonical executable path distinguishes apps with the same filename. Hand input is available to each server. The first server to lock the shared hand mesh directory owns hand occlusion. Other servers leave those files alone and run without occlusion for that session. The launcher supplies the app socket through `FRAMESPACE_SOCKET`. The server logs the socket names in the journal. For a non-eye mode, pass its trace path to `tools/anchor.py` when using a separate instance.
 
 ## Measuring app input during texture loads
 

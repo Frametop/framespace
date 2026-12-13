@@ -29,6 +29,11 @@ struct Request {
             if (value == Name(m)) return mode = m, specified = true;
         return false;
     }
+    // Resolve only for live sessions. Headless plots and the projection
+    // backend do not use the headset's foveation centers.
+    void LiveDefault(bool sheet) {
+        if (sheet && !specified) mode = Mode::Gaze, specified = true;
+    }
     // A small shift toward a finer mip for tagged text. Leave the reference
     // and the projection backend unchanged.
     float textBias() const { return mode == Mode::Baseline ? 0.f : -.125f; }
@@ -49,7 +54,7 @@ class Session {
 public:
     Session(Request request, bool sheet) : requested(request.mode), mode(request.mode), cap(request.cap()) {
         if (Eyes(mode)) mode = Mode::Focus;
-        if (mode == Mode::Focus) reason = "head forward";
+        if (mode == Mode::Focus) reason = requested == Mode::Gaze ? "SteamVR" : "head forward";
         if (!sheet && mode != Mode::Baseline) mode = Mode::Baseline, reason = "projection";
         if (!Large(mode)) cap = std::min(cap, 2048);
         if (Large(mode) && cap <= 2048) Lower("explicit cap");
