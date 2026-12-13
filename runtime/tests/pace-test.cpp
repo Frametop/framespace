@@ -47,6 +47,25 @@ static Ran run(double hz, double takes, double jitter, int each, bool known = tr
 }
 
 int main() {
+    pace::Pace feedback, reference;
+    for (auto *p : {&feedback,&reference}) {
+        p->Now(1,{.007,90,.0134},90,true);
+        p->Began(1);
+        p->Up(.004,false,17);
+    }
+    feedback.Behind(0,1.008);
+    feedback.Behind(16,1.008);
+    check("missing or superseded observations preserve pacing", feedback.Sleep(1,.011)==reference.Sleep(1,.011));
+    feedback.Behind(17,1.008);
+    feedback.Behind(17,1.009);
+    check("one gentle advance for an on-time picture without changing prediction",
+          feedback.advances()==1 && std::abs(reference.Sleep(1,.011)-feedback.Sleep(1,.011)-.0002)<1e-8 &&
+          feedback.Photons(1)==reference.Photons(1) && feedback.Deadline(1)==reference.Deadline(1));
+    feedback.Up(.004,true,18);
+    feedback.Behind(18,1.02);
+    feedback.Up(.004,false,19);
+    feedback.Behind(19,1.1);
+    check("local misses and stale feedback cannot add lead", feedback.advances()==1);
     pace::Pace stressed, normal;
     for (auto *p : {&stressed,&normal}) p->Now(1, {0,90,.0134}, 90, true);
     for (int i = 0; i < 20; ++i) {

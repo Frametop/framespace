@@ -242,12 +242,17 @@ int Run(const Ask &ask) {
                                   trial.deadline > 0 && at > trial.deadline;
                 trial.Presented(at);
                 if (eyes) eyes->control.Presented(at, trial.incomingVisible && std::string_view(trial.pass) == "detail");
-                pace.Up(at - beganAt, late), trace.Up(at, show->face(), show->changing());
+                pace.Up(at - beganAt, late, trial.last.id), trace.Up(at, show->face(), show->changing());
             };
             put();
             if (status) break;
             gpu.Tick(trial);
             display.Look(pace);
+            if (ask.latchStats) {
+                const auto hint = observer.TakeHint();
+                if (hint && hint == trial.last.id && !show->drawing() && !show->changing() &&
+                    show->visible() && trial.mode == quality::Mode::Focus) pace.Behind(hint, double(MonoNs()) / 1e9);
+            }
             const auto size = show->size();
             const bool settled = valid && show->visible() && !show->changing() && !world.Scenes().empty();
             if (settled && !show->drawing()) trial.Retry(double(now) / 1e9);
@@ -309,7 +314,7 @@ int Run(const Ask &ask) {
                 if (ask.backend == "sheet") line += "; " + trial.Status();
                 const bool report = now-lastEyes >= 30'000'000'000;
                 if (report) {
-                    if (ask.latchStats) line += "; " + observer.Status();
+                    if (ask.latchStats) line += "; " + observer.Status() + ", applied " + std::to_string(pace.advances());
                     lastEyes = now;
                 }
                 if (eyes) {

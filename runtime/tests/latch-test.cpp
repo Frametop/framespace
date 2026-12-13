@@ -2,6 +2,26 @@
 #include <cassert>
 
 int main() {
+    latch::History observer;
+    observer.Submit({1,11,1,2560,true,1});
+    assert(!observer.Observe(observer.epoch,1,11,1,1.001));
+    observer.Submit({1,12,2,2560,true,1.011});
+    auto behind = [&](uint64_t before, double signal) {
+        return observer.Observe(observer.epoch,observer.accepted,11,before,signal);
+    };
+    assert(!behind(1,1.012)); // Submitted during the wait.
+    assert(!behind(2,1.010)); // Not due yet.
+    assert(behind(2,1.012)==2 && !behind(2,1.013));
+    observer.Submit({1,13,3,2560,true,0}); // Overlap or missing display clock.
+    assert(!behind(3,1.022));
+    observer.Submit({1,14,4,2560,false,1.033});
+    assert(!behind(4,1.034));
+    observer.Submit({1,15,5,2560,true,1.044});
+    assert(!behind(5,1.09));
+    assert(!observer.Observe(observer.epoch,4,11,5,1.045));
+    const auto epoch = observer.epoch;
+    observer.Hide();
+    assert(!observer.Observe(epoch,5,11,5,1.045) && observer.hints == 1);
     latch::History h;
     auto signal = [&](uint64_t texture){ h.Observe(h.epoch,h.accepted,texture); };
     h.Submit({1,11,1,2560,true});

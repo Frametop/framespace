@@ -1,7 +1,9 @@
 // Isolate the newer optional interface from the rendering SDK. OpenVR
 // was initialized by the main thread and remains up until Stop returns.
 #include "latch.h"
+#include <atomic>
 #include <chrono>
+#include <ctime>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -18,6 +20,7 @@ struct Observer::Worker {
     std::condition_variable wake;
     bool done = false;
     History history;
+    std::atomic<uint64_t> hint{0};
 
     void Run() {
         std::unique_lock guard(lock);
@@ -34,6 +37,9 @@ struct Observer::Worker {
             const auto face = history.current.overlay;
             guard.unlock();
             const auto result = api->WaitLatchSync(25);
+            timespec ts{};
+            clock_gettime(CLOCK_MONOTONIC,&ts);
+            const double signal = ts.tv_sec + ts.tv_nsec * 1e-9;
             guard.lock();
             if (done) break;
             if (result) {
@@ -48,7 +54,7 @@ struct Observer::Worker {
             const auto error = api->GetOverlayLatchedTexture(face,&texture);
             guard.lock();
             if (error) ++history.errors;
-            else history.Observe(epoch,serial,texture);
+            else if (auto id = history.Observe(epoch,serial,texture,previous,signal)) hint.store(id);
         }
     }
 };
@@ -80,12 +86,16 @@ void Observer::Hide() {
     if (!worker_) return;
     std::lock_guard guard(worker_->lock);
     worker_->history.Hide();
+    worker_->hint.store(0);
 }
 void Observer::Submit(Frame f) {
     if (!worker_) return;
     std::lock_guard guard(worker_->lock);
     worker_->history.Submit(f);
     worker_->wake.notify_one();
+}
+uint64_t Observer::TakeHint() {
+    return worker_ ? worker_->hint.exchange(0) : 0;
 }
 std::string Observer::Status() {
     if (!worker_) return "latch unavailable";
@@ -98,6 +108,7 @@ std::string Observer::Status() {
     return "latch selected/accepted " + to_string(h.selected)+"/"+to_string(h.accepted) +
         ", detail/reduced " + to_string(h.detail)+"/"+to_string(h.reduced) +
         ", repeated/behind " + to_string(h.held)+"/"+to_string(h.behind) +
-        ", unknown/timeouts/errors " + to_string(h.unknown)+"/"+to_string(h.timeouts)+"/"+to_string(h.errors);
+        ", unknown/timeouts/errors " + to_string(h.unknown)+"/"+to_string(h.timeouts)+"/"+to_string(h.errors) +
+        ", pacing hints " + to_string(h.hints);
 }
 } // namespace latch

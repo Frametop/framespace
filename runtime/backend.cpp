@@ -220,7 +220,8 @@ public:
         if (observer_ && result != vroutput::Result::Failed && sheet_.visible() &&
             (previous != sheet_.face() || result == vroutput::Result::Passed)) {
             observer_->Submit({sheet_.handle(sheet_.face()),sheet_.texture(),trial_.last.id,
-                               trial_.cap,std::string_view(trial_.pass) == "detail"});
+                               trial_.cap,std::string_view(trial_.pass) == "detail",
+                               trial_.last.overlap ? 0 : trial_.deadline});
         }
         if (sheet_.retry() > lastRetry_) {
             lastRetry_ = sheet_.retry();
