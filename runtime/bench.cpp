@@ -13,6 +13,10 @@
 #include <cstdio>
 #include <vector>
 
+#ifdef FRAMESPACE_VRS_LAB
+#include "vrs/lab.h"
+#endif
+
 namespace bench {
 using rendertarget::Gl;
 using rendertarget::Target;
@@ -84,6 +88,9 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         return true;
     };
     std::vector<double> gpu, cpu, density;
+#ifdef FRAMESPACE_VRS_LAB
+    vrs::ClearTrial clears;
+#endif
     const auto start = Clock::now();
     while (int(gpu.size()) < pictures) {
         const double elapsed = Since(start);
@@ -109,6 +116,9 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             pair = overlap && backend::Through(head, previous, oldPx, old);
         }
         const auto before = pass.pairs, reduced = pass.baseOnly;
+#ifdef FRAMESPACE_VRS_LAB
+        vrs::fullClear = clears.Full(gpu.size());
+#endif
         timer.Begin({gpu.size(), request.mode, pair});
         const focus::Centres point = split && !pair ? focus::Target(head, draws) : avatar::Vec{};
         if (!draw(eyes, pair ? nullptr : &point) || (pair && !draw(old, nullptr))) {
@@ -126,6 +136,9 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
             baseOnly += pass.baseOnly - reduced;
             const auto &plane = standing.plan();
             density.push_back(standing.px().w * (sheetplan::Look(head).between - plane.centre).dot(plane.out) / plane.width);
+#ifdef FRAMESPACE_VRS_LAB
+            clears.Record(sample.id,result);
+#endif
             gpu.push_back(result), cpu.push_back(ms);
         });
     }
@@ -140,6 +153,10 @@ bool Run(const meshgpu::Renderer &renderer, const backend::Head &view, const std
         for (const ft_part &part : d.parts) ++parts, triangles += part.count / 3;
     std::printf("bench: %dx%d an eye, %zu things in %zu parts, %zu triangles: GPU %.2f ms a picture (best %.2f), CPU %.2f ms\n", px.w, px.h, draws.size(), parts,
                 triangles, Median(gpu), *std::min_element(gpu.begin(), gpu.end()), Median(cpu));
+#ifdef FRAMESPACE_VRS_LAB
+    clears.Report();
+    if (!motion && split) return vrs::Run(draws,eyes);
+#endif
     return true;
 }
 

@@ -7,6 +7,10 @@
 #include <cstdio>
 #include <cstring>
 
+#ifdef FRAMESPACE_VRS_LAB
+#include "vrs/lab.h"
+#endif
+
 namespace meshgpu {
 
 namespace {
@@ -84,6 +88,9 @@ uint32_t Renderer::Mesh(const world::MeshData &m) {
         glDeleteBuffers(1, &g.vbo), glDeleteBuffers(1, &g.ibo);
         return 0;
     }
+#ifdef FRAMESPACE_VRS_LAB
+    vrs::geometry[next_] = m;
+#endif
     meshes_[next_] = g;
     return next_++;
 }
@@ -136,6 +143,9 @@ void Renderer::FreeMesh(uint32_t handle) {
     auto it = meshes_.find(handle);
     if (it == meshes_.end()) return;
     glDeleteBuffers(1, &it->second.vbo), glDeleteBuffers(1, &it->second.ibo);
+#ifdef FRAMESPACE_VRS_LAB
+    vrs::geometry.erase(handle);
+#endif
     meshes_.erase(it);
 }
 
@@ -205,7 +215,13 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
     }
     glEnable(GL_SCISSOR_TEST);
     glScissor(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4);
+#ifdef FRAMESPACE_VRS_LAB
+    if (vrs::fullClear) glDisable(GL_SCISSOR_TEST);
+#endif
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+#ifdef FRAMESPACE_VRS_LAB
+    glEnable(GL_SCISSOR_TEST);
+#endif
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     for (GLuint a = 0; a < 3; ++a) glEnableVertexAttribArray(a);

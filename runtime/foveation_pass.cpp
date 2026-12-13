@@ -1,4 +1,7 @@
 #include "foveation_pass.h"
+#ifdef FRAMESPACE_VRS_LAB
+#include "vrs/lab.h"
+#endif
 #include "program.h"
 
 namespace focus {
@@ -109,7 +112,13 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     glEnable(GL_SCISSOR_TEST);
     glScissor(0, 0, 2*w + 2, h + 2);
     glClearColor(0, 0, 0, 0);
+#ifdef FRAMESPACE_VRS_LAB
+    if (vrs::fullClear) glDisable(GL_SCISSOR_TEST);
+#endif
     glClear(GL_COLOR_BUFFER_BIT);
+#ifdef FRAMESPACE_VRS_LAB
+    glEnable(GL_SCISSOR_TEST);
+#endif
     glUseProgram(program_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, scratch_.colour);
