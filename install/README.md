@@ -1,15 +1,34 @@
-# FrameSpace
+# FrameSpace demo pack
 
-Vision Pro style apps on the Steam Frame: windows and 3D things side by side in your room, over SteamVR's home. This folder is a built FrameSpace: the shared space's server, a launcher, and a few apps.
+This pack includes the native FrameSpace server, launcher and demo apps for Steam Frame. The standalone FrameSpace Installer ships the runtime alone.
 
+## Install and play
+
+1. Open a terminal in the unpacked folder and run `./install.sh`. No password is needed.
+2. Start SteamVR. Open a demo from your desktop menu, SteamVR dashboard or Frametop menu.
+3. Point and click with a controller. A compatible tracker such as Frametop also lets you use your hands.
+
+The first app starts the server. Other apps share it. The server stops ten seconds after the last app closes.
+
+## Remove the pack
+
+Close the apps. Run the uninstaller **from the installed folder**, even if you updated the runtime through the Flatpak.
+
+```sh
+"${XDG_DATA_HOME:-$HOME/.local/share}/framespace/uninstall.sh"
 ```
-./install.sh          # into ~/.local/share/framespace, with a menu entry for each app
+
+If you chose a custom `--prefix`, run `uninstall.sh` there instead. It stops the pack's services and removes the runtime, bundled apps and registered menu entries. Keep unrelated files outside the pack's `bin` and `apps` folders. Both folders are removed in full.
+
+The downloaded archive, extracted installer, separate apps and FrameSpace Installer Flatpak stay in place. To reset all saved hand permissions, remove `~/.config/framespace/permissions.json` after closing the apps.
+
+## Tracking and privacy
+
+- **Eyes.** FrameSpace uses SteamVR eye tracking when allowed. Otherwise it sharpens the area in front of your head. Apps receive no gaze coordinates. Screenshots and mirrors may reveal the sharp area.
+- **Hands.** The server can turn on SteamVR's **Enable global input from overlays** to read hands. Uninstalling leaves this shared setting alone.
+
+To disable eye tracking for this installation until logout, run the following command. Replace `off` with `steam` to follow SteamVR again. Adjust the path for a custom install.
+
+```sh
+"${XDG_DATA_HOME:-$HOME/.local/share}/framespace/bin/framespace" --eye-consent off
 ```
-
-It needs no password and changes nothing of SteamVR's or SteamOS's. Open an app from the menu (the desktop's, SteamVR's dashboard's list of programs, or Frametop's), with SteamVR on. `~/.local/share/framespace/uninstall.sh` takes it all away again.
-
-FrameSpace uses SteamVR's eye tracking automatically when allowed and available. The server keeps the area you look at sharp and falls back to the direction of your head. Apps receive no gaze coordinates. Screenshots and mirrors can reveal where the sharp area was.
-
-To disable eye tracking for this install until logout, run `~/.local/share/framespace/bin/framespace --eye-consent off`. Use `--eye-consent steam` to follow SteamVR again.
-
-Your hands come from a hand tracker that publishes the open feed, as Frametop's does. With none, SteamVR's laser from a controller still points and clicks.
