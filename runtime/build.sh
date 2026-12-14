@@ -3,6 +3,7 @@
 # (sdk/Containerfile), which it starts when run outside it:
 #   runtime/build/framespace        the server (README.md)
 #   runtime/build/framespace-demo   an app in C (../demo/framespace-demo.c)
+#   runtime/build/fs-gazecheck      how far the eye tracker lands from known dots (gazecheck.cpp)
 #
 # It draws with EGL and OpenGL ES on a GBM device, and shows its pictures on SteamVR's overlays
 # through OpenVR: the public header at a pinned commit, and SteamVR's own library on the headset
@@ -42,8 +43,10 @@ mkdir -p build/actions && cp ../hands/steamvr/actions/*.json build/actions/
 for f in ftspace shapes; do   # the apps' library (../sdk), for its own shapes and the demo
   obj gcc -std=c11 -O2 -Wall -Wextra -c -o build/c-$f.o ../sdk/Sources/CFTSpace/$f.c
 done
+obj $cxx -Wextra -c -o build/gazecheck.o gazecheck.cpp   # the eye tracker's accuracy, read the server's way
 objs_done
 g++ -o build/framespace $objs build/c-ftspace.o build/c-shapes.o $(pkg-config --libs egl glesv2 gbm) $OPENVR_LIBS -lm
+g++ -o build/fs-gazecheck build/gazecheck.o $OPENVR_LIBS -lm
 gcc -std=c11 -O2 -Wall -Wextra -o build/framespace-demo ../demo/framespace-demo.c build/c-ftspace.o build/c-shapes.o -lm
-strip --strip-unneeded build/framespace build/framespace-demo
-echo "built runtime/build/framespace runtime/build/framespace-demo"
+strip --strip-unneeded build/framespace build/framespace-demo build/fs-gazecheck
+echo "built runtime/build/framespace runtime/build/framespace-demo runtime/build/fs-gazecheck"
