@@ -70,9 +70,10 @@ sheetplan::Pose PoseOf(const vr::HmdMatrix34_t &m) {
 
 // How old the hands ft-handview draws are when they're seen: the cameras' pictures of them are, and a
 // model is drawn where the hand will be by then. Hands from SteamVR are another tracker's to draw.
-int64_t HandsLate(const handsin::HandsIn &hands) {
-    return hands.fromFeed() && handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera" ? tracking::kCameraHandsNs : 0;
+int64_t HandsLate(const handsin::HandsIn &hands, bool cameraLook) {
+    return hands.fromFeed() && cameraLook ? tracking::kCameraHandsNs : 0;
 }
+bool CameraLook() { return handcut::Setting("HANDS_VIEW_MODEL", "camera") == "camera"; }
 
 // The displays' clock, as SteamVR tells it.
 class Display {
@@ -169,7 +170,8 @@ int Run(const Ask &ask) {
         skeletons::Skeletons skeletons;
         if (status == 0 && handsFrom != handsin::From::Feed) skeletons.Open();
         tracking::Tracking tracking;
-        tracking.Late(HandsLate(hands));
+        bool cameraLook = CameraLook();
+        tracking.Late(HandsLate(hands, cameraLook));
         panes::Panes panes;
         solids::Teller teller;
         trace::Trace trace;
@@ -268,7 +270,10 @@ int Run(const Ask &ask) {
             std::vector<input::Pointer> rays = laser.Pointers();
             for (const input::Pointer &p : own.Pointers()) rays.push_back(p);
             hands.Tick(valid ? &hp.mDeviceToAbsoluteTracking : nullptr, now, valid && hands.wantsSteamVR() ? skeletons.Read(poses, now) : nullptr);
-            tracking.Tick(world, valid ? &hp.mDeviceToAbsoluteTracking : nullptr, hands.hands(), hands.sightings(), now);
+            // model hands: as ft-handview draws them, so what's held stays in the hand seen (handsin.h)
+            const bool drawnHands = hands.fromFeed() && !cameraLook;
+            tracking.Tick(world, valid ? &hp.mDeviceToAbsoluteTracking : nullptr, drawnHands ? hands.drawn() : hands.hands(), hands.sightings(), now,
+                          drawnHands);
             std::vector<input::Touch> touches = own.Touches();
             touches.insert(touches.end(), hands.touches().begin(), hands.touches().end());
             const float eye[3] = {float(looking.between.x), float(looking.between.y), float(looking.between.z)};
@@ -372,7 +377,8 @@ int Run(const Ask &ask) {
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
-                tracking.Late(HandsLate(hands));   // (the hands' look can be changed, and their tracker)
+                cameraLook = CameraLook();   // (the hands' look can be changed, and their tracker)
+                tracking.Late(HandsLate(hands, cameraLook));
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
                 char text[400];
                 std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands", listener.count(), sceneCount,

@@ -150,6 +150,7 @@ static void feed() {
     };
     for (int i = 0; i < 30; ++i) tick(0.08);
     check("...and seen: one right hand, from SteamVR", in.hands().size() == 1 && in.hands()[0].right && in.hands()[0].fit && !std::strcmp(in.source(), "steamvr") && !in.fromFeed());
+    check("...drawn as seen: another tracker draws them", in.drawn().size() == 1 && in.drawn()[0].right);
     // in the room: 40 cm ahead of the head and 20 cm below it, wherever the head looks
     const float *wrist = in.hands()[0].p[0];
     const double want[3] = {0.5 + head.m[0][2] * -0.4, 1.4, -0.2 + head.m[2][2] * -0.4};

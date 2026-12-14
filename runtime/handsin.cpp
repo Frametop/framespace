@@ -1,6 +1,8 @@
 // The wearer's hands in the shared space (handsin.h).
 #include "handsin.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace handsin {
@@ -11,6 +13,13 @@ bool ParseFrom(const std::string &name, From &out) {
     else if (name == "steamvr") out = From::SteamVR;
     else return false;
     return true;
+}
+
+HandsIn::HandsIn(const std::string &dir, From from) : from_(from), feed_(dir), typing_(dir) {
+    // moved on to the tick, not past it: an app's held things are moved on from there to when
+    // they're seen (the SDK's predicted anchors)
+    feed_.SetPrediction(true, 0);
+    holdK_.holdS = std::clamp(std::atof(handcut::Setting("HANDS_VIEW_HOLD", "3").c_str()), 0.0, 30.0);
 }
 
 void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs, const Frame *steamvr) {
@@ -31,6 +40,15 @@ void HandsIn::Tick(const handcut::Mat *head, int64_t nowNs, const Frame *steamvr
         seen_.push_back(hand);
     }
     pinching_.Tick(hands.pinch(0), hands.pinch(1), steady_.hands(), typing, nowNs);
+    drawn_.clear();
+    for (int side = 0; side < 2; ++side) {
+        const handcut::Hand *seen = nullptr;
+        if (head && !steamvr_ && tracked)
+            for (const handcut::Hand &h : feed_.shown())
+                if (h.right == (side == 1)) seen = &h;
+        if (!head || steamvr_) hold_[side].Reset();
+        else if (const handcut::Hand *h = hold_[side].Update(seen, feed_.frame(), nowNs, holdK_)) drawn_.push_back(*h);
+    }
     fingers_.Tick(seen_, hands.frame(), typing);
 }
 

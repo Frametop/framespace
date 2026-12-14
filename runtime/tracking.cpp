@@ -54,12 +54,14 @@ std::vector<handcut::Hand> Tracking::Held(const std::vector<handcut::Hand> &hand
     return held;
 }
 
-void Tracking::Tick(world::World &world, const handcut::Mat *head, const std::vector<handcut::Hand> &hands, uint64_t sightings, int64_t nowNs) {
+void Tracking::Tick(world::World &world, const handcut::Mat *head, const std::vector<handcut::Hand> &hands, uint64_t sightings, int64_t nowNs,
+                    bool drawn) {
     const std::vector<world::World::Watcher> watchers = world.Watchers();
-    // seen again, or lost since, or lost for good
+    // seen again, or lost since, or lost for good; or drawn hands, moved on
     const std::vector<handcut::Hand> held = Held(hands, nowNs);
-    const bool seen = sightings != sightings_ || hands.size() != hands_ || held.size() != held_;
-    if (watchers.empty() || (!seen && nowNs - toldNs_ < kHeadNs)) return;
+    const bool due = nowNs - toldNs_ >= kHeadNs;
+    const bool seen = sightings != sightings_ || hands.size() != hands_ || held.size() != held_ || (drawn && due && !hands.empty());
+    if (watchers.empty() || (!seen && !due)) return;
     sightings_ = sightings, hands_ = hands.size(), held_ = held.size(), toldNs_ = nowNs;
     for (const world::World::Watcher &w : watchers) {
         world::M to;
@@ -78,7 +80,7 @@ void Tracking::Tick(world::World &world, const handcut::Mat *head, const std::ve
             for (const handcut::Hand &h : held) {
                 if (!h.fit) continue;   // no skeleton: nothing says which way its joints turn
                 Put(h, to, ev.hand[h.right ? 1 : 0]);
-                ev.hands_ns = std::max(ev.hands_ns, uint64_t(h.captureNs));
+                ev.hands_ns = std::max(ev.hands_ns, uint64_t(drawn ? nowNs : h.captureNs));
             }
             if (!ev.hands_ns) ev.hands_ns = uint64_t(nowNs);   // (none)
         }

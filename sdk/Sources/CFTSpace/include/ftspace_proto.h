@@ -305,7 +305,7 @@ struct ft_ev_tracked {
     uint32_t scene;
     uint32_t flags;           /* enum ft_track_flags: which of these it has */
     uint64_t head_ns;         /* CLOCK_MONOTONIC: when the headset was there */
-    uint64_t hands_ns;        /* ...and when the cameras saw the hands */
+    uint64_t hands_ns;        /* ...and when the hands were there: the cameras saw them, or (model hands) as drawn by then */
     float head[12];           /* the headset's own space (-z ahead) -> the scene's */
     struct ft_hand hand[2];   /* left, right */
     uint64_t hands_late_ns;   /* how old the hands the viewer sees are, as they see them */

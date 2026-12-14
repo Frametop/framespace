@@ -51,9 +51,9 @@ struct Rig {
     }
     void Ask(uint32_t flags) { Take(FT_TRACK, ft_track{flags}); }
     // Once, `ms` on; what the app was told (the last of it).
-    bool Tick(const std::vector<handcut::Hand> &hands, uint64_t sightings, ft_ev_tracked &out, int ms = 5) {
+    bool Tick(const std::vector<handcut::Hand> &hands, uint64_t sightings, ft_ev_tracked &out, int ms = 5, bool drawn = false) {
         now += int64_t(ms) * 1'000'000;
-        t.Tick(w, &head, hands, sightings, now);
+        t.Tick(w, &head, hands, sightings, now, drawn);
         bool told = false;
         for (const auto &msg : app->Out()) {
             ft_head h;
@@ -123,6 +123,24 @@ int main() {
         CHECK(r.Tick({Hand(0)}, 1, ev) && ev.hands_late_ns == 0);
         r.t.Late(36'000'000);
         CHECK(r.Tick({Hand(0)}, 2, ev) && ev.hands_late_ns == 36'000'000);
+    }
+    {   // drawn hands move on between sightings: told as they are each time the head is, as of then
+        Rig r;
+        r.Scene(FT_IMMERSIVE);
+        r.Ask(FT_TRACK_HANDS);
+        CHECK(r.Tick({Hand(0)}, 1, ev, 5, true) && ev.hands_ns == uint64_t(r.now));
+        const float was = ev.hand[1].joint[0].p[2];
+        CHECK(!r.Tick({Hand(0.01f)}, 1, ev, 5, true));       // too soon
+        CHECK(r.Tick({Hand(0.02f)}, 1, ev, 12, true) && (ev.flags & FT_TRACK_HANDS) && Near(std::fabs(ev.hand[1].joint[0].p[2] - was), 0.02f) &&
+              ev.hands_ns == uint64_t(r.now));
+        // as the cameras saw them: not till they're seen again
+        CHECK(!r.Tick({Hand(0.03f)}, 1, ev, 12));
+        // and drawn ones with none to draw, nothing
+        CHECK(r.Tick({}, 1, ev, 12, true) && (ev.flags & FT_TRACK_HANDS));   // (lost: once)
+        Rig q;
+        q.Scene(FT_IMMERSIVE);
+        q.Ask(FT_TRACK_HANDS);
+        CHECK(!q.Tick({}, 0, ev, 12, true));
     }
     {   // a hand with no skeleton isn't one
         Rig r;

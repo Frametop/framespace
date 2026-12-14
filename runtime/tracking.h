@@ -17,9 +17,11 @@ constexpr int64_t kCameraHandsNs = 36'000'000;
 class Tracking {
 public:
     // Once a tick. `head`: the headset's pose now, or null while it isn't known. `hands`: as the
-    // cameras last saw them, `sightings` the times they have.
+    // cameras last saw them, `sightings` the times they have; or, `drawn`, as a tracker draws them
+    // by now (handsin's drawn()), which move on between sightings: told every kHeadNs then, as of now.
     // A hand that's lost is told as where it was for kHoldNs: what lies on it stays there till it's back.
-    void Tick(world::World &world, const handcut::Mat *head, const std::vector<handcut::Hand> &hands, uint64_t sightings, int64_t nowNs);
+    void Tick(world::World &world, const handcut::Mat *head, const std::vector<handcut::Hand> &hands, uint64_t sightings, int64_t nowNs,
+              bool drawn = false);
 
     // How old the hands the viewer sees are, as they see them (ft_ev_tracked).
     void Late(int64_t ns) { lateNs_ = ns; }

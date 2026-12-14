@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../hands/frametop/handcut.h"
+#include "../hands/frametop/handhold.h"
 #include "fingers.h"
 #include "pinching.h"
 #include "steady.h"
@@ -34,7 +35,7 @@ struct Frame {
 class HandsIn {
 public:
     // `dir`: where a tracker publishes the feed.
-    explicit HandsIn(const std::string &dir = fh::RuntimeDir(), From from = From::Auto) : from_(from), feed_(dir), typing_(dir) {}
+    explicit HandsIn(const std::string &dir = fh::RuntimeDir(), From from = From::Auto);
 
     // `head`: the headset's pose now, or null while it isn't known. `steamvr`: SteamVR's hands
     // now, or null with none read (wantsSteamVR says whether they'd be used).
@@ -49,6 +50,12 @@ public:
     // The hands as the cameras last saw them, held steady, none while none are; `sightings` counts the times they did.
     const std::vector<handcut::Hand> &hands() const { return steady_.hands(); }
     uint64_t sightings() const { return feed_.frame() + own_.frame(); }
+    // The feed's hands as ft-handview draws a model of them, by this tick: moved on from when the
+    // cameras saw them, the fingers carried on and each new frame's jump faded in, and a lost one held
+    // (hands/frametop/handhold.h, with ft-handview's settings). What's held in a hand goes with these, so
+    // it stays in the hand the wearer sees; touches and pinches still go by where the cameras saw it.
+    // SteamVR's hands are another tracker's to draw: hands() for them.
+    const std::vector<handcut::Hand> &drawn() const { return steamvr_ ? steady_.hands() : drawn_; }
 
 private:
     From from_;
@@ -60,6 +67,9 @@ private:
     fingers::Typing typing_;
     pinching::Pinching pinching_;
     std::vector<fingers::Hand> seen_;
+    handhold::Params holdK_;
+    handhold::Side hold_[2];          // left, right
+    std::vector<handcut::Hand> drawn_;
 };
 
 }  // namespace handsin
