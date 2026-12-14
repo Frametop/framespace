@@ -77,6 +77,24 @@ int main() {
         assert(w.any && skips.outside == 1 && inset::Covers(h,w,rays,inset::kCore));
         assert(std::abs(inset::Density(h,w,rays)-1203) < 60);
         assert(w.out.dot((sheetplan::Look(h).between-w.centre).unit()) > .99);
+        // It lies past the sheet's plane, so the window stands nearer,
+        // wholly in front of the base, where the compositor shows it.
+        assert(inset::Ahead(h,base,w) >= 1 && w.away < hit.metres);
+    }
+    // The far pond: the gaze meets something 5 m off, well behind the base.
+    // The window still covers it, in front of the base, at full sampling.
+    {
+        const Vec pond{.3,1.1,-5};
+        const auto rays = Fixation(h,pond);
+        const inset::Depth hit{(pond-sheetplan::Look(h).between).norm(),inset::Depth::Box};
+        const auto w = inset::Choose(h,base,2048,rays,{},&skips,hit);
+        assert(w.any && inset::Ahead(h,base,w) >= 1 && inset::Covers(h,w,rays,inset::kCore));
+        assert(std::abs(inset::Density(h,w,rays)-1203) < 60 && skips.behind == 0);
+        // A window it would have kept is dropped once it sits behind.
+        auto back = w;
+        back.centre = back.centre + back.out*-.5;
+        const auto again = inset::Choose(h,base,2048,rays,back,&skips,hit);
+        assert(again.any && inset::Ahead(h,base,again) >= 1);
     }
     auto turned = base;
     turned.out = {0,0,-1};

@@ -152,7 +152,7 @@ struct Fixations {
 
 // Aggregate rejection counts only. Never retain a rejected gaze ray.
 struct Skips {
-    unsigned compact = 0, outside = 0, guard = 0, busy = 0, unseen = 0, lost = 0, overlap = 0;
+    unsigned compact = 0, outside = 0, guard = 0, busy = 0, unseen = 0, lost = 0, overlap = 0, behind = 0;
 };
 
 // A window `metres` along the mean gaze, facing back along it. Its right
@@ -172,6 +172,24 @@ inline Plan Facing(const Head &h, const gaze::Pair &rays, double metres) {
     return p;
 }
 
+// SteamVR tests overlays against each other by depth as the flat planes they
+// are, whatever their sort order (DESIGN.md). So a window behind the base,
+// even in part, is hidden there. How much to shrink `w` toward the eyes so
+// all four corners stand at least `offset` in front of the base: 1 when they
+// already do, 0 when nothing would.
+inline double Ahead(const Head &h, const Plan &base, const Plan &w) {
+    const Vec between = sheetplan::Look(h).between;
+    const double eye = (between-base.centre).dot(base.out);
+    if (!(eye > 2*offset)) return 0;
+    double k = 1;
+    for (double x : {-.5,.5})
+        for (double y : {-.5,.5}) {
+            const double f = (w.centre+w.right*(x*w.width)+w.up*(y*w.height)-base.centre).dot(base.out);
+            if (f < offset) k = std::min(k,(eye-offset)/(eye-f));
+        }
+    return k;
+}
+
 inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::Pair &rays, const Plan &old,
                    Skips *skips = nullptr, Depth depth = {1.5,Depth::Sheet}) {
     if (!rays.Valid()) { if (skips) ++skips->lost; return {}; }
@@ -183,29 +201,45 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
     if (!p.any) { if (skips) ++skips->outside; return {}; }
 
     // Keep the window while it still holds the gaze with room for the fade,
-    // at a depth close enough to keep its sampling near the target.
+    // at a depth close enough to keep its sampling near the target, and
+    // still in front of the base.
     const auto density = [&](const Plan &w) { return Density(h,w,rays); };
-    const bool stable = old.any && Covers(h,old,rays,3) &&
+    const bool stable = old.any && Covers(h,old,rays,3) && Ahead(h,base,old) >= 1 &&
         density(old) >= .85*target && density(old) <= 1.25*target &&
         old.away > .67*p.away && old.away < 1.5*p.away;
     if (stable && Mask(h,old,rays).radius >= 14*gaze::kDegree) return old;
 
     // Keep a fixed aspect ratio for the compositor. Allow the full guard
     // to trade some density for binocular coverage up close.
-    for (double guard : {kCore,3.}) {
-        sheetplan::Rect r;
-        if (!Bounds(h,p,rays,guard,r)) continue;
-        const double pitch = std::max({p.away/target,(r.x1-r.x0)/(width-2*feather-2),
-                                        (r.y1-r.y0)/(height-2*feather-2)});
-        if (pitch*900 > p.away*1.01) continue;
-        Plan w = p;
-        w.width = width*pitch;
-        w.height = height*pitch;
-        w.centre = p.centre + p.right*((r.x0+r.x1)/2) + p.up*((r.y0+r.y1)/2);
-        // Avoid chasing small sample changes with the overlay.
-        if (stable && Covers(h,old,rays,guard) &&
-            Mask(h,old,rays).radius >= .80*Mask(h,w,rays).radius) return old;
-        return w;
+    const auto size = [&](const Plan &p) -> Plan {
+        for (double guard : {kCore,3.}) {
+            sheetplan::Rect r;
+            if (!Bounds(h,p,rays,guard,r)) continue;
+            const double pitch = std::max({p.away/target,(r.x1-r.x0)/(width-2*feather-2),
+                                            (r.y1-r.y0)/(height-2*feather-2)});
+            if (pitch*900 > p.away*1.01) continue;
+            Plan w = p;
+            w.width = width*pitch;
+            w.height = height*pitch;
+            w.centre = p.centre + p.right*((r.x0+r.x1)/2) + p.up*((r.y0+r.y1)/2);
+            // Avoid chasing small sample changes with the overlay.
+            if (stable && Covers(h,old,rays,guard) &&
+                Mask(h,old,rays).radius >= .80*Mask(h,w,rays).radius) return old;
+            return w;
+        }
+        return {};
+    };
+    // Past the base, stand the window nearer along the gaze until it is all
+    // in front. Its pictures are drawn for each eye, so only its size and
+    // sampling follow the distance, not what it shows.
+    double metres = p.away;
+    for (int tries = 0; tries < 4; ++tries) {
+        const Plan w = size(Facing(h,rays,metres));
+        if (!w.any) break;
+        const double k = Ahead(h,base,w);
+        if (k >= 1) return w;
+        if (!(k > 0) || metres <= kNearestWindow) { if (skips) ++skips->behind; return {}; }
+        metres = std::max(kNearestWindow,metres*k*.98);
     }
     if (skips) ++skips->guard;
     return {};

@@ -51,9 +51,9 @@ void Layer::Hide() {
 
 std::string Layer::Status() const {
     using std::to_string;
-    return ", inset skips compact/outside/guard/busy/unseen/lost/overlap " +
+    return ", inset skips compact/outside/guard/busy/unseen/lost/overlap/behind " +
            to_string(skips_.compact)+"/"+to_string(skips_.outside)+"/"+to_string(skips_.guard)+"/"+
-           to_string(skips_.busy)+"/"+to_string(skips_.unseen)+"/"+to_string(skips_.lost)+"/"+to_string(skips_.overlap) +
+           to_string(skips_.busy)+"/"+to_string(skips_.unseen)+"/"+to_string(skips_.lost)+"/"+to_string(skips_.overlap)+"/"+to_string(skips_.behind) +
            fixations_.Status();
 }
 
