@@ -44,6 +44,7 @@ FrameSpace is an early experimental project. Expect bugs, missing features and b
 ### Samples
 
 - New FishSlop AR sample: garden fishing with tracked hands or controllers, a handheld rod, wrist casting, a side reel, music and a shop with step-by-step tips.
+- New demo pack download, `FrameSpaceDemo-v0.1.1.tar.gz`: the runtime with Blocks, Dicer and FishSlop AR, installed with its `install.sh`.
 
 ## 0.1.0 (2026-12-13)
 

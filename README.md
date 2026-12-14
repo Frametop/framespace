@@ -19,6 +19,8 @@ FrameSpace runs apps ported from Apple Vision Pro on **Steam Frame (ARM64 SteamO
 2. Open **FrameSpace Installer** and select **Install runtime**. This installs the native server and launcher. You don't need a password or the developer SDK.
 3. Start SteamVR and open a separately installed FrameSpace app. The server starts with the first app and stops ten seconds after the last one closes.
 
+**To try it with apps**, get `FrameSpaceDemo-v0.1.1.tar.gz` from the same release instead. It holds the runtime with Blocks, Dicer and FishSlop AR. Unpack it and run its `install.sh` ([install/README.md](install/README.md)).
+
 **To update**, close FrameSpace apps, wait ten seconds, install the new Flatpak and choose **Replace runtime**. Existing demo pack apps and menu entries stay in place.
 
 ## Remove FrameSpace

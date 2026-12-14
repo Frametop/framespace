@@ -7,6 +7,7 @@
 | Audience | Download | Contents |
 |---|---|---|
 | Headset owners | `FrameSpaceInstaller.flatpak` and `SHA256SUMS` | Native server, launcher, SteamVR actions and notices |
+| Demo players | `FrameSpaceDemo-vVERSION.tar.gz` and its `.sha256` | The runtime with Blocks, Dicer and FishSlop AR ([install/README.md](install/README.md)) |
 | Developers | Matching source archive or checkout | SDK, container recipe, importer, bundler and tests |
 | App users | A separate app bundle from its developer | Executable, libraries and resources |
 
@@ -45,7 +46,7 @@ Choose **Install runtime**. See [removal instructions](README.md#remove-framespa
 - [ ] Rebuild the container from a clean checkout. Run the [test suites](README.md#tests), inspect skips and run the Dicer check above.
 - [ ] [Import another project](tools/README.md). Compare target files, conditional branches, resources and dependencies with Xcode. Check text, scrolling, input and reopening on the headset.
 - [ ] On a stock Frame without the SDK, test the first GNOME download, controller input, two apps on one server, restart, idle shutdown, update and removal. Confirm separate apps survive.
-- [ ] Test the demo pack separately. Check that its uninstaller removes the bundled apps, runtime and menu entries.
+- [ ] Build the demo pack at the release commit: `samples/bundle.sh samples/Blocks`, `samples/bundle.sh samples/FishSlopAR`, `samples/Dicer/build.sh`, then `./pack.sh Blocks Dicer FishSlopAR`. Upload `build/FrameSpace-vVERSION.tar.gz` as `FrameSpaceDemo-vVERSION.tar.gz` with a `.sha256` file. Test the demo pack separately. Check that its uninstaller removes the bundled apps, runtime and menu entries.
 - [ ] Add the release's changes to [CHANGELOG.md](CHANGELOG.md). Review sources, licenses and release notes. Build `install/flatpak/build.sh 0.1.0` at the release commit. Repeat the checksum and smoke tests. Record the commit and digest.
 
 ## Publish on GitHub
