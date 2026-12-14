@@ -26,6 +26,7 @@ with() {
     drawlist) echo drawlist.cpp world.cpp intake.cpp ;;
     world) echo intake.cpp world.cpp apps.cpp $capi ;;
     tracking) echo tracking.cpp intake.cpp world.cpp ;;
+    eyehint) echo eyehint.cpp ;;
     input | touch) echo $input ;;
   esac
 }

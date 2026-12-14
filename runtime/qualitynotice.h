@@ -1,5 +1,6 @@
 // Transient messages for a visible FrameSpace app. No gaze coordinates.
 #pragma once
+#include "eyehint.h"
 #include "quality.h"
 #include <string_view>
 
@@ -41,7 +42,10 @@ public:
     void Tick(double now, const Session &s, bool visible, bool large, bool tracking, int face);
     void Shown(uint32_t id) const;
 private:
+    void Post(const char *text, int face);
     Notices notices_;
+    eyehint::Wait calibration_;
+    bool hinted_ = false;
     double next_ = 0;
     uint32_t id_ = 0;
     bool queued_ = false;

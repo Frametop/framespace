@@ -19,8 +19,18 @@ void SteamNotices::Tick(double now, const Session &s, bool visible, bool large, 
     next_ = now + .25;
     const bool ready = visible && gaze::Presence().worn;
     const auto change = notices_.Update(now, ready ? State(s,large,tracking) : Notice::Quiet);
-    if (change == Notice::Quiet) return;
-    const char *text = Message(change, Steer(s.requested));
+    if (change != Notice::Quiet) return Post(Message(change, Steer(s.requested)), face);
+    // Once per run of SteamVR's eye tracker, after steering has held a while.
+    if (!hinted_ && Steer(s.requested) && calibration_.Ready(now, ready && s.mode == Mode::Focus && tracking)) {
+        hinted_ = true;
+        const auto run = eyehint::TrackerRun(), path = eyehint::Path();
+        if (!eyehint::Due(run, path)) return;
+        eyehint::Mark(run, path);
+        Post("FrameSpace: Detail follows your eyes\nIf it misses where you look, recalibrate eye tracking in SteamVR.", face);
+    }
+}
+
+void SteamNotices::Post(const char *text, int face) {
     auto *api = vr::VRNotifications();
     auto *overlays = vr::VROverlay();
     const auto key = session::OverlayKey() + (face == 1 ? ".spare" : "");
