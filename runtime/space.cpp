@@ -208,7 +208,7 @@ int Run(const Ask &ask) {
                         hands.Tick(nullptr,now);
                         in.Suspend();
                         if (eyes) eyes->Suspend();
-                        if (shapes.publishing()) teller.Tell(shapes.session(),{},nullptr,now);
+                        if (shapes.publishing()) teller.Tell(shapes.session(),{},{},now);
                         trial.deadline = 0;
                         trial.pass = "hidden";
                         trial.insetDensity = 0;
@@ -361,9 +361,14 @@ int Run(const Ask &ask) {
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list;
                 if (valid && show->visible()) list = world.Draws(), in.AddDraws(list);
-                const sheetplan::Plan *sheet = show->plan();
-                const handfront::Plane at = sheet ? solids::PlaneOf(*sheet) : handfront::Plane{};
-                teller.Tell(shapes.session(), solids::Around(teller.hands(), list, head, shapes), sheet ? &at : nullptr, now);
+                // The detail window stands nearer than the sheet, often at what's in the hand, and
+                // SteamVR hides an overlay behind a nearer one's plane, see-through or not.
+                std::vector<handfront::Plane> planes;
+                if (const sheetplan::Plan *sheet = show->plan()) {
+                    planes.push_back(solids::PlaneOf(*sheet));
+                    if (const sheetplan::Plan *detail = show->detail()) planes.push_back(solids::PlaneOf(*detail));
+                }
+                teller.Tell(shapes.session(), solids::Around(teller.hands(), list, head, shapes), planes, now);
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {

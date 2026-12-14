@@ -15,6 +15,7 @@ public:
     bool Publish(quality::Session &trial, const gaze::Control *eyes);
     void Hide();
     std::string Status() const;
+    const Plan *shown() const { return active_ >= 0 && shown_.any ? &shown_ : nullptr; }
     // Six imported RGBA buffers, one scratch colour and its multisample depth.
     static constexpr uint64_t bytes = uint64_t(2*width)*height*4*(6+1+kSamples);
 private:

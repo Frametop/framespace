@@ -162,19 +162,47 @@ static void told() {
     check("with no hands nothing's told", !t.Due(0));
     t.See({hand(0, 1, 0)}, 0);
     check("with one it is", t.Due(0));
-    t.Tell(1, {thing}, nullptr, 0);
+    t.Tell(1, {thing}, {}, 0);
     check("...at once", heard() == 1 && !t.Due(5 * ms) && t.Due(20 * ms));
-    t.Tell(1, {thing}, nullptr, 20 * ms);
-    check("...the same again only now and then", heard() == -1 && (t.Tell(1, {thing}, nullptr, 160 * ms), heard() == 1));
+    t.Tell(1, {thing}, {}, 20 * ms);
+    check("...the same again only now and then", heard() == -1 && (t.Tell(1, {thing}, {}, 160 * ms), heard() == 1));
     thing.world[3] = 1;
-    t.Tell(1, {thing}, nullptr, 180 * ms);
+    t.Tell(1, {thing}, {}, 180 * ms);
     check("...and a change when there is one", heard() == 1);
     t.See({}, 300 * ms);
     check("a hand that's lost is there a moment yet", t.hands().size() == 1 && t.Due(300 * ms));
     t.See({}, 900 * ms);
-    check("...and then isn't: told once", t.hands().empty() && t.Due(900 * ms) && (t.Tell(1, {}, nullptr, 900 * ms), heard() == 0) && !t.Due(1000 * ms));
+    check("...and then isn't: told once", t.hands().empty() && t.Due(900 * ms) && (t.Tell(1, {}, {}, 900 * ms), heard() == 0) && !t.Due(1000 * ms));
     check("nobody to tell, nothing to do", !solids::Teller("").Due(0));
     close(fd);
+}
+
+// The sheet and the detail window both: a hand goes in front of each, and a list with the sheet
+// alone is as it was before there could be more.
+static void planes() {
+    const handfront::Plane sheet{{0, 1, -1.5f}, {0, 0, 1}}, detail{{.2f, 1, -.5f}, {0, .6f, .8f}};
+    handsolids::Thing thing;
+    thing.mesh = 1;
+    const std::string one = handsolids::Encode(7, {thing}, &sheet), both = handsolids::Encode(7, {thing}, {sheet, detail});
+    check("one plane is the old list", one == handsolids::Encode(7, {thing}, std::vector<handfront::Plane>{sheet}) &&
+          both.size() == one.size() + sizeof(handfront::Plane));
+    handsolids::List l;
+    check("two are taken", l.Take(both.data(), both.size(), 0) && l.planes(0).size() == 2 && l.planes(0)[1].at[2] == -.5f &&
+          l.things().size() == 1 && l.stands() == 1);
+    check("the same two again change nothing", l.Take(both.data(), both.size(), 1000) && l.stands() == 1 && l.planes(1000).size() == 2);
+    constexpr int64_t ms = 1'000'000;
+    check("a window that's gone stays a moment", l.Take(one.data(), one.size(), 10 * ms) && l.stands() == 2 &&
+          l.planes(20 * ms).size() == 2 && l.planes(200 * ms).size() == 1);
+    const std::string many = handsolids::Encode(7, {thing}, {sheet, detail, detail, detail, detail});
+    check("no more than kMostPlanes", handsolids::List().Take(many.data(), many.size(), 0) &&
+          many.size() == one.size() + (handsolids::kMostPlanes - 1) * sizeof(handfront::Plane));
+    std::string cut = both;
+    cut.pop_back();
+    check("a list cut short isn't taken", !handsolids::List().Take(cut.data(), cut.size(), 0));
+    handfront::Plane bad = detail;
+    bad.out[0] = NAN;
+    const std::string nan = handsolids::Encode(7, {thing}, {sheet, bad});
+    check("nor one with a plane that isn't sound", !handsolids::List().Take(nan.data(), nan.size(), 0));
 }
 
 int main() {
@@ -186,6 +214,7 @@ int main() {
     rmdir(dir);
     coarse();
     told();
+    planes();
     std::printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;
 }

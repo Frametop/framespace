@@ -258,9 +258,9 @@ void Teller::See(const std::vector<handcut::Hand> &hands, int64_t nowNs) {
     else if (nowNs - seenNs_ > kLostNs) hands_.clear();
 }
 
-void Teller::Tell(uint64_t session, const std::vector<Thing> &list, const handfront::Plane *sheet, int64_t nowNs) {
+void Teller::Tell(uint64_t session, const std::vector<Thing> &list, const std::vector<handfront::Plane> &planes, int64_t nowNs) {
     askedNs_ = nowNs;
-    std::string msg = handsolids::Encode(session, list, list.empty() ? nullptr : sheet);
+    std::string msg = handsolids::Encode(session, list, list.empty() ? std::vector<handfront::Plane>{} : planes);
     told_ = list;
     if (msg == last_ && (list.empty() || nowNs - saidNs_ < kAgainNs)) return;   // (nothing there is said once)
     if (fd_ < 0) fd_ = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);

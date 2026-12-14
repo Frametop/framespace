@@ -270,6 +270,7 @@ public:
     bool drawing() const override { return sheet_.drawing(); }
     bool visible() const override { return sheet_.visible(); }
     std::string DetailStatus() const override { return inset_ ? inset_->Status() : ""; }
+    const sheetplan::Plan *detail() const override { return inset_ ? inset_->shown() : nullptr; }
     int stood() const override { return standing_.times(); }
     int face() const override { return sheet_.face(); }
     bool changing() const override { return sheet_.changing(); }

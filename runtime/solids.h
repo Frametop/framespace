@@ -85,8 +85,8 @@ public:
     const std::vector<handcut::Hand> &hands() const { return hands_; }
     // Something's to be told: there are hands, or just were.
     bool Due(int64_t nowNs) const { return !socket_.empty() && (!hands_.empty() || !told_.empty()) && nowNs - askedNs_ >= kEveryNs; }
-    // (`sheet`: where the space's picture stands, or null)
-    void Tell(uint64_t session, const std::vector<handsolids::Thing> &list, const handfront::Plane *sheet, int64_t nowNs);
+    // (`planes`: where the space's pictures stand, the sheet first, or none)
+    void Tell(uint64_t session, const std::vector<handsolids::Thing> &list, const std::vector<handfront::Plane> &planes, int64_t nowNs);
     size_t told() const { return told_.size(); }   // things, last
 
 private:
