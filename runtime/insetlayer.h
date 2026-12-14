@@ -15,8 +15,8 @@ public:
     bool Publish(quality::Session &trial, const gaze::Control *eyes);
     void Hide();
     std::string Status() const;
-    // Six imported RGBA buffers, one scratch colour and its 4x depth.
-    static constexpr uint64_t bytes = uint64_t(2*width)*height*4*(6+1+4);
+    // Six imported RGBA buffers, one scratch colour and its multisample depth.
+    static constexpr uint64_t bytes = uint64_t(2*width)*height*4*(6+1+kSamples);
 private:
     struct Slot {
         sheet::Overlay overlay;

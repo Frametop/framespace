@@ -16,6 +16,10 @@ using sheetplan::Plan;
 // 1536 at the 1203 px/tan target spans about 64 degrees, so the eyes can
 // roam further before the window moves (1024 x 896 before 2026-12-13).
 constexpr int width = 1536, height = 1344, feather = 64;
+// Samples a pixel. The window draws at about 1.6 times the panel's
+// sharpness already, so 4 (until 2026-12-14) cost a third more GPU for edges
+// the panel can't show.
+constexpr int kSamples = 2;
 constexpr double offset = .001; // metres toward the viewer, to sort over the base
 // Full detail this far from fixation, in degrees. The Frame's tracker missed
 // by about 3 degrees on one uncalibrated wearer, and 4-6 looking down

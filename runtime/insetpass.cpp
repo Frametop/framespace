@@ -43,9 +43,9 @@ bool Pass::Make() {
     if (!gl_.all()) return false;
     GLint limit = 0;
     glGetIntegerv(GL_MAX_SAMPLES_EXT,&limit);
-    if (limit < 2 || !scratch_.Make(gl_,2*width,height,limit >= 4 ? 4 : 2)) return false;
+    if (limit < 2 || !scratch_.Make(gl_,2*width,height,kSamples)) return false;
     glGetIntegerv(GL_SAMPLES,&samples);
-    if (samples < 2 || samples > 4 || !(program_ = program::Link(vertex,fragment,"space: inset"))) return false;
+    if (samples != kSamples || !(program_ = program::Link(vertex,fragment,"space: inset"))) return false;
     glUseProgram(program_);
     glUniform1i(glGetUniformLocation(program_,"fine"),0);
     eye_ = glGetUniformLocation(program_,"eye[0]");
