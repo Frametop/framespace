@@ -2,8 +2,10 @@
 #include "bench.h"
 #include "foveation_pass.h"
 #include "gaze.h"
+#include "gputime.h"
 #include "insetpass.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 
@@ -119,6 +121,38 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
                 alpha(e,x,140) || alpha(e,0,0)) return false;
         }
         if (!render(aim) || alpha(0,160,0) || alpha(1,-160,0)) return false;
+        // Consecutive untextured frames must not leave scratch_.colour bound as
+        // a sampler in Gallium/Zink and force a renderpass split per draw call.
+        gputime::Timer timer;
+        if (timer.Open()) {
+            auto measure = [&](int count) {
+                draws.clear();
+                for (int k = 0; k < count; ++k) {
+                    rect(-600,-500,1200,1000,false);
+                    draws.back().world.m[11] = -.4f - k * .01f;
+                }
+                std::vector<double> samples;
+                for (int f = 0; f < 8; ++f) {
+                    timer.Begin();
+                    if (!render(inset::Forward())) return -1.;
+                    glBindFramebuffer(GL_FRAMEBUFFER,0);
+                    timer.End();
+                    glFinish();
+                    timer.Read([&](quality::Picture, double ms) {
+                        if (f >= 2) samples.push_back(ms);
+                    });
+                }
+                if (samples.empty()) return -1.;
+                std::sort(samples.begin(),samples.end());
+                return samples[samples.size()/2];
+            };
+            const double one = measure(1), many = measure(32);
+            if (!(one > 0 && many > 0) || many > std::max(one * 6., one + 6.)) {
+                std::fprintf(stderr,"inset: untextured reuse regression (1 draw %.2f ms, 32 draws %.2f ms)\n",one,many);
+                return false;
+            }
+        }
+        draws.clear();
         std::printf("inset: %dx stereo bars, alpha and feather passed\n",fine.samples);
     }
     // One-pixel bars occlude a translucent red panel. At the far right

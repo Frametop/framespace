@@ -74,9 +74,18 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     glUniform3fv(eye_,2,mask.eye);
     glUniform3fv(direction_,2,mask.direction);
     glUniform2f(fade_,float(std::cos(mask.radius)),float(std::cos(mask.core())));
+    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D,scratch_.colour);
     glDrawArrays(GL_TRIANGLES,0,3);
     glBindTexture(GL_TEXTURE_2D,0);
+    // Mesa Gallium/Zink only updates fragment sampler views on a draw whose
+    // shader declares a sampler. Flush unit 0 with a zero-pixel draw so the
+    // next frame's untextured draws into scratch_.fbo cannot trip a feedback
+    // loop and split the render pass per draw.
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0,0,0,0);
+    glDrawArrays(GL_TRIANGLES,0,3);
+    glDisable(GL_SCISSOR_TEST);
     return glGetError() == GL_NO_ERROR;
 }
 } // namespace inset

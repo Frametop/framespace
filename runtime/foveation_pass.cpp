@@ -144,6 +144,7 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
     glUseProgram(program_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, scratch_.colour);
+    bool sampled = false;
     for (int e : {0,1}) {
         if (!eyes[e].sees) continue;
         float boxes[kColumns * 4];
@@ -171,8 +172,16 @@ bool Pass::Draw(GLuint destination, const meshgpu::Renderer &renderer, const std
         glUniform4f(label_, text.x, text.y, text.w, text.h);
         glUniform2f(labelSlot_, 2*kTileWidth+e*kTextWidth, bh);
         glDrawArrays(GL_TRIANGLES, 0, 6 * count);
+        sampled = true;
     }
     glBindTexture(GL_TEXTURE_2D, 0);
+    if (sampled) {
+        // Flush Mesa Gallium/Zink's fragment sampler view on unit 0 so the
+        // next frame's untextured draws into scratch_.fbo cannot trip a
+        // render-target feedback loop.
+        glScissor(0, 0, 0, 0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     glDisable(GL_SCISSOR_TEST);
     glUseProgram(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
