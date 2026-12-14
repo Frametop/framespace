@@ -67,27 +67,59 @@ final class Voice {
     // Linearly interpolate into the shared 48 kHz output. Carry the fractional
     // cursor through a loop, including one that ends in the middle of a block.
     func mix(into buffer: inout [Float]) {
-        let step = rate / Double(Mixer.rate)
+        let count = buffer.count
         let left = volume * min(1, 1 - pan), right = volume * min(1, 1 + pan)
+        let fCount = frames, ch = channels
+        let ch1 = ch - 1
         samples.withUnsafeBytes { bytes in
-            let pcm = bytes.bindMemory(to: Int16.self)
-            for k in stride(from: 0, to: buffer.count, by: 2) {
-                if position >= Double(frames) {
-                    if remaining == 0 { playing = false; position = 0; return }
-                    if remaining > 0 { remaining -= 1 }
-                    position -= Double(frames)
+            guard let pcm = bytes.bindMemory(to: Int16.self).baseAddress else { return }
+            buffer.withUnsafeMutableBufferPointer { outBuf in
+                guard let dst = outBuf.baseAddress else { return }
+                let step = rate / Double(Mixer.rate)
+                // Fast path: 1:1 48 kHz or exact 2:1 24 kHz -> 48 kHz on integer/half-step cursor.
+                if step == 1.0 && position == floor(position) {
+                    var idx = Int(position)
+                    var k = 0
+                    while k < count {
+                        if idx >= fCount {
+                            if remaining == 0 { playing = false; position = 0; return }
+                            if remaining > 0 { remaining -= 1 }
+                            idx -= fCount
+                        }
+                        let off = idx * ch
+                        dst[k] += Float(pcm[off]) * left
+                        dst[k + 1] += Float(pcm[off + ch1]) * right
+                        idx += 1
+                        k += 2
+                    }
+                    position = Double(idx)
+                    return
                 }
-                let index = Int(position)
-                let next = index + 1 < frames ? index + 1 : (remaining == 0 ? index : 0)
-                let fraction = Float(position - Double(index))
-                func sample(_ channel: Int) -> Float {
-                    let a = Float(pcm[index * channels + channel])
-                    let b = Float(pcm[next * channels + channel])
-                    return a + (b - a) * fraction
+                var pos = position
+                let dFrames = Double(fCount)
+                var k = 0
+                while k < count {
+                    if pos >= dFrames {
+                        if remaining == 0 { playing = false; position = 0; return }
+                        if remaining > 0 { remaining -= 1 }
+                        pos -= dFrames
+                    }
+                    let index = Int(pos)
+                    let next = index + 1 < fCount ? index + 1 : (remaining == 0 ? index : 0)
+                    let fraction = Float(pos - Double(index))
+                    let offA = index * ch, offB = next * ch
+                    let a0 = Float(pcm[offA]), b0 = Float(pcm[offB])
+                    dst[k] += (a0 + (b0 - a0) * fraction) * left
+                    if ch1 == 0 {
+                        dst[k + 1] += (a0 + (b0 - a0) * fraction) * right
+                    } else {
+                        let a1 = Float(pcm[offA + ch1]), b1 = Float(pcm[offB + ch1])
+                        dst[k + 1] += (a1 + (b1 - a1) * fraction) * right
+                    }
+                    pos += step
+                    k += 2
                 }
-                buffer[k] += sample(0) * left
-                buffer[k + 1] += sample(channels - 1) * right
-                position += step
+                position = pos
             }
         }
     }
@@ -144,7 +176,7 @@ final class Mixer {
     private func run() {
         let name = ProcessInfo.processInfo.processName
         var stream: OpaquePointer?
-        var buffer = [Float](repeating: 0, count: Self.rate / 200 * 2)
+        var buffer = [Float](repeating: 0, count: Self.rate * 12 / 1000 * 2)
         var output = [Int16](repeating: 0, count: buffer.count)
         defer { if let stream { fta_close(stream) } }
         while true {
@@ -176,7 +208,15 @@ final class Mixer {
                 for voice in voices { voice.mix(into: &buffer) }
                 voices.removeAll { !$0.playing }
             }
-            for i in buffer.indices { output[i] = Int16(clamping: Int(buffer[i])) }
+            buffer.withUnsafeBufferPointer { src in
+                output.withUnsafeMutableBufferPointer { dst in
+                    guard let s = src.baseAddress, let d = dst.baseAddress else { return }
+                    for i in 0..<src.count {
+                        let v = s[i]
+                        d[i] = v >= 32767 ? 32767 : (v <= -32768 ? -32768 : Int16(v))
+                    }
+                }
+            }
             if fta_write(stream, &output, Int32(output.count / 2)) < 0 {
                 fta_close(stream)
                 stream = nil

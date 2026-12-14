@@ -61,9 +61,14 @@ public struct HandPartComponent: Component {
             [joint(.littleFingerKnuckle), joint(.littleFingerIntermediateBase), joint(.littleFingerIntermediateTip), joint(.littleFingerTip)],
         ]
         fingers = rows
-        pinchers = [ball(thumb), ball(joint(.thumbIntermediateTip))] + rows[0].dropFirst().map(ball)
-        let rest = [joint(.thumbIntermediateBase), rows[0][0]] + rows.dropFirst().flatMap { $0 }
-        others = rest.map(ball) + [body(.generateBox(size: [0.08, 0.02, 0.07]), on: palm)]
+        if meets.isEmpty {
+            pinchers = []
+            others = []
+        } else {
+            pinchers = [ball(thumb), ball(joint(.thumbIntermediateTip))] + rows[0].dropFirst().map(ball)
+            let rest = [joint(.thumbIntermediateBase), rows[0][0]] + rows.dropFirst().flatMap { $0 }
+            others = rest.map(ball) + [body(.generateBox(size: [0.08, 0.02, 0.07]), on: palm)]
+        }
     }
 
     func shape(apart: Float) -> PowerGrip.Shape {
@@ -83,6 +88,7 @@ public struct HandPartComponent: Component {
     /// they're about to pinch one, and would squirt it out from between them. With `all`, the
     /// whole hand does, as one that has just let a thing go.
     public func letThrough(all: Bool) {
+        guard !pinchers.isEmpty || !others.isEmpty else { return }
         let apart = simd_distance(thumb.position(relativeTo: nil), index.position(relativeTo: nil))
         let pinching = isSeen && Grip.pinches(apart: apart, before: self.pinching)
         guard all != through || pinching != self.pinching else { return }

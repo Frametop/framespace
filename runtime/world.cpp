@@ -171,8 +171,8 @@ void World::Tracked(uint64_t app, const ft_ev_tracked &ev) {
     if (a && a->out_.empty()) a->Send(FT_EV_TRACKED, &ev, sizeof ev);
 }
 
-void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights, std::vector<Draw> *draws,
-                 std::vector<Target> *targets) const {
+void World::Walk(const App &a, const App::Scene &s, const SceneFrame &sf, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights,
+                 std::vector<Draw> *draws, std::vector<Target> *targets) const {
     const App::Entity &e = a.entities_.at(id);
     if (!e.enabled) return;
     const M w = math34::Mul(parent, e.local);
@@ -191,9 +191,35 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
         Draw d;
         d.world = w, d.mesh = mesh->handle, d.parts = mesh->parts, d.opacity = opacity;
         d.app = a.id_, d.scene = s.id, d.lights = lights;
-        d.InScene(s.pose);
-        d.Clip(s.pose, s.kind, s.lo, s.hi);
+        std::memcpy(d.origin, sf.origin, sizeof d.origin);
+        std::memcpy(d.facing, sf.facing, sizeof d.facing);
+        if (sf.hasInverse) {
+            d.sceneInverse = sf.inverse;
+            std::memcpy(d.clipLo, sf.clipLo, sizeof d.clipLo);
+            std::memcpy(d.clipHi, sf.clipHi, sizeof d.clipHi);
+        }
         std::memcpy(d.lo, mesh->lo, sizeof d.lo), std::memcpy(d.hi, mesh->hi, sizeof d.hi);
+        // Classify against scene bounds once per world version.
+        if (sf.hasInverse) {
+            const M in = math34::Mul(sf.inverse, w);
+            bool inside = true;
+            int low[3] = {}, high[3] = {};
+            for (int i = 0; i < 8; ++i) {
+                float c[3] = {(i & 1) ? d.hi[0] : d.lo[0], (i & 2) ? d.hi[1] : d.lo[1], (i & 4) ? d.hi[2] : d.lo[2]};
+                math34::Apply(in, c, c);
+                for (int k = 0; k < 3; ++k) {
+                    if (!(c[k] >= sf.clipLo[k])) ++low[k], inside = false;
+                    if (!(c[k] <= sf.clipHi[k])) ++high[k], inside = false;
+                }
+            }
+            if (inside) d.clipState = 1;
+            else if (low[0] == 8 || high[0] == 8 || low[1] == 8 || high[1] == 8 || low[2] == 8 || high[2] == 8) d.clipState = 3;
+            else d.clipState = 2;
+        } else {
+            d.clipState = 1;
+        }
+        d.mats.reserve(mesh->parts.size());
+        bool anyLit = false;
         for (const ft_part &p : mesh->parts) {
             Material m;
             m.m.base[0] = m.m.base[1] = m.m.base[2] = m.m.base[3] = 1, m.m.roughness = 0.6f, m.m.cutoff = 0.5f, m.m.normal_scale = 1;
@@ -201,14 +227,25 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
                 auto it = a.materials_.find(e.mats[p.slot]);
                 if (it != a.materials_.end()) {
                     m = it->second;
-                    auto tex = [&](uint32_t id) {
-                        auto t = a.textures_.find(id);
+                    auto tex = [&](uint32_t tid) {
+                        if (!tid) return 0u;
+                        auto t = a.textures_.find(tid);
                         return t == a.textures_.end() ? 0u : t->second.handle;
                     };
                     m.base = tex(m.m.base_tex), m.emissive = tex(m.m.emissive_tex), m.normal = tex(m.m.normal_tex), m.mr = tex(m.m.mr_tex);
                 }
             }
+            if (!(m.m.flags & FT_MAT_UNLIT)) anyLit = true;
             d.mats.push_back(m);
+        }
+        if (anyLit) {
+            M inv;
+            if (math34::Inverse(w, inv)) {
+                d.normal[0] = inv.m[0], d.normal[1] = inv.m[1], d.normal[2] = inv.m[2];
+                d.normal[3] = inv.m[4], d.normal[4] = inv.m[5], d.normal[5] = inv.m[6];
+                d.normal[6] = inv.m[8], d.normal[7] = inv.m[9], d.normal[8] = inv.m[10];
+                d.hasNormal = true;
+            }
         }
         draws->push_back(std::move(d));
     }
@@ -216,7 +253,8 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
         Target t;
         t.world = w, t.app = a.id_, t.scene = s.id, t.entity = e.id, t.input = input, t.lights = lights;
         t.scenePose = s.pose;
-        Bounds(s.kind, s.lo, s.hi, t.clipLo, t.clipHi);
+        std::memcpy(t.clipLo, sf.clipLo, sizeof t.clipLo);
+        std::memcpy(t.clipHi, sf.clipHi, sizeof t.clipHi);
         const bool given = e.half[0] > 0 || e.half[1] > 0 || e.half[2] > 0;
         for (int k = 0; k < 3; ++k) {
             if (given) t.centre[k] = e.centre[k], t.half[k] = e.half[k];
@@ -227,23 +265,43 @@ void World::Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent
         if (t.shape & FT_IN_MESH) t.mesh = mesh ? mesh->hit : nullptr, t.shape = t.mesh ? FT_IN_MESH : 0;
         if (t.half[0] > 0 || t.half[1] > 0 || t.half[2] > 0) targets->push_back(t);
     }
-    for (uint32_t c : e.children) Walk(a, s, c, w, opacity, input, lights, draws, targets);
+    for (uint32_t c : e.children) Walk(a, s, sf, c, w, opacity, input, lights, draws, targets);
+}
+
+World::SceneFrame World::MakeSceneFrame(const M &pose, uint32_t kind, const float lo[3], const float hi[3]) {
+    SceneFrame sf;
+    sf.origin[0] = pose.m[3], sf.origin[1] = pose.m[7], sf.origin[2] = pose.m[11];
+    const float z[3] = {pose.m[2], pose.m[6], pose.m[10]}, len = std::sqrt(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
+    for (int k = 0; k < 3; ++k) sf.facing[k] = len > 1e-9f ? z[k] / len : 0;
+    sf.hasInverse = math34::Inverse(pose, sf.inverse);
+    Bounds(kind, lo, hi, sf.clipLo, sf.clipHi);
+    return sf;
 }
 
 std::vector<Draw> World::Draws() const {
-    std::vector<Draw> out;
-    for (const auto &a : apps_)
-        for (const auto &s : a->scenes_)
-            for (uint32_t r : s.second.roots) Walk(*a, s.second, r, s.second.pose, 1, false, 0, &out, nullptr);
-    return out;
+    if (drawsVersion_ != version_) {
+        cachedDraws_.clear();
+        for (const auto &a : apps_)
+            for (const auto &s : a->scenes_) {
+                const SceneFrame sf = MakeSceneFrame(s.second.pose, s.second.kind, s.second.lo, s.second.hi);
+                for (uint32_t r : s.second.roots) Walk(*a, s.second, sf, r, s.second.pose, 1, false, 0, &cachedDraws_, nullptr);
+            }
+        drawsVersion_ = version_;
+    }
+    return cachedDraws_;
 }
 
 std::vector<Target> World::Targets() const {
-    std::vector<Target> out;
-    for (const auto &a : apps_)
-        for (const auto &s : a->scenes_)
-            for (uint32_t r : s.second.roots) Walk(*a, s.second, r, s.second.pose, 1, false, 0, nullptr, &out);
-    return out;
+    if (targetsVersion_ != version_) {
+        cachedTargets_.clear();
+        for (const auto &a : apps_)
+            for (const auto &s : a->scenes_) {
+                const SceneFrame sf = MakeSceneFrame(s.second.pose, s.second.kind, s.second.lo, s.second.hi);
+                for (uint32_t r : s.second.roots) Walk(*a, s.second, sf, r, s.second.pose, 1, false, 0, nullptr, &cachedTargets_);
+            }
+        targetsVersion_ = version_;
+    }
+    return cachedTargets_;
 }
 
 std::vector<Placed> World::Scenes() const {

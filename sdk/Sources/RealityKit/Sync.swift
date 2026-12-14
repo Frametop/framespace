@@ -8,17 +8,55 @@ import CFTSpace
 import FTSpaceRuntime
 import simd
 
+/// Inline 3x4 row-major transform for the wire: avoids heap-allocating [Float] per move.
+package struct Matrix34: Equatable {
+    var m: (Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float, Float) = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+    init() {}
+    init(_ s: simd_float4x4) {
+        m = (s.columns.0.x, s.columns.1.x, s.columns.2.x, s.columns.3.x,
+             s.columns.0.y, s.columns.1.y, s.columns.2.y, s.columns.3.y,
+             s.columns.0.z, s.columns.1.z, s.columns.2.z, s.columns.3.z)
+    }
+    package static func == (a: Matrix34, b: Matrix34) -> Bool {
+        a.m.0 == b.m.0 && a.m.1 == b.m.1 && a.m.2 == b.m.2 && a.m.3 == b.m.3 &&
+        a.m.4 == b.m.4 && a.m.5 == b.m.5 && a.m.6 == b.m.6 && a.m.7 == b.m.7 &&
+        a.m.8 == b.m.8 && a.m.9 == b.m.9 && a.m.10 == b.m.10 && a.m.11 == b.m.11
+    }
+    func send(_ c: OpaquePointer, id: UInt32) -> Int32 {
+        var copy = m
+        return withUnsafeBytes(of: &copy) { fts_transform(c, id, $0.baseAddress!.assumingMemoryBound(to: Float.self)) }
+    }
+}
+
+package struct InputWire: Equatable {
+    var flags: UInt32 = 0
+    var cx: Float = 0, cy: Float = 0, cz: Float = 0
+    var hx: Float = 0, hy: Float = 0, hz: Float = 0
+    func send(_ c: OpaquePointer, id: UInt32) -> Int32 {
+        var centre = (cx, cy, cz), half = (hx, hy, hz)
+        return withUnsafeBytes(of: &centre) { cp in
+            withUnsafeBytes(of: &half) { hp in
+                fts_input(c, id, flags, cp.baseAddress!.assumingMemoryBound(to: Float.self),
+                          hp.baseAddress!.assumingMemoryBound(to: Float.self))
+            }
+        }
+    }
+}
+
 /// What the sync last sent of an entity.
 package struct Wire {
     let id: UInt32
     var scene: UInt32 = 0
     var parent: UInt32 = 0
     var name = ""
-    var matrix: [Float] = []
+    var matrix = Matrix34()
+    var hasMatrix = false
     var mesh: MeshResource?
     var meshVersion = 0
     var mats: [_MaterialWire] = []
-    var input: [Float] = []
+    var input = InputWire()
+    var hasInput = false
     var enabled = true
     var opacity: Float = 1
 }
@@ -43,6 +81,7 @@ package struct Wire {
 
     private var needsWalk = false
     private var moves: Set<Entity> = []
+    private var toggles: Set<Entity> = []
     /// The root the walk is under is in an immersive space, where anchors follow the viewer.
     private var immersive = false
     private var installed = false
@@ -66,6 +105,15 @@ package struct Wire {
         // will send its initial transform when it joins a visible tree.
         guard !shared.needsWalk, entity.wire != nil else { return }
         if shared.moves.insert(entity).inserted { Space.shared.needsCommit() }
+    }
+    /// An entity's enabled flag changed, and nothing else.
+    package static func toggled(_ entity: Entity) {
+        Physics.shared.touch()
+        guard !shared.needsWalk, entity.wire != nil, !(entity is ViewAttachmentEntity) else {
+            if entity.wire != nil || shared.needsWalk { shared.markChanged() }
+            return
+        }
+        if shared.toggles.insert(entity).inserted { Space.shared.needsCommit() }
     }
 
     private func markChanged() {
@@ -93,6 +141,7 @@ package struct Wire {
         for (_, e) in sent { e.wire = nil }
         needsWalk = false
         moves = []
+        toggles = []
         installed = false
         roots = []
         sent = [:]
@@ -112,18 +161,30 @@ package struct Wire {
             // parent does not change any child's local transform.
             for e in moves {
                 guard Space.shared.conn == c, let w = e.wire else { continue }
-                let m = rows34(e.local.matrix)
-                if m != w.matrix {
-                    Space.shared.call(fts_transform(c, w.id, m))
+                let m = Matrix34(e.local.matrix)
+                if !w.hasMatrix || m != w.matrix {
+                    Space.shared.call(m.send(c, id: w.id))
                     e.wire?.matrix = m
+                    e.wire?.hasMatrix = true
+                }
+            }
+            for e in toggles {
+                guard Space.shared.conn == c, let w = e.wire else { continue }
+                let enabled = e.isEnabled && e.following?.found != false
+                if enabled != w.enabled {
+                    Space.shared.call(fts_enabled(c, w.id, enabled ? 1 : 0))
+                    e.wire?.enabled = enabled
                 }
             }
             moves.removeAll(keepingCapacity: true)
+            toggles.removeAll(keepingCapacity: true)
             return
         }
         needsWalk = false
         moves.removeAll(keepingCapacity: true)
+        toggles.removeAll(keepingCapacity: true)
         var seen = Set<ObjectIdentifier>()
+        seen.reserveCapacity(sent.count)
         for r in roots where r.sceneId != 0 {
             immersive = r.host?.window?.isImmersive ?? false
             visit(r, scene: r.sceneId, parent: 0, c, &seen)
@@ -152,17 +213,18 @@ package struct Wire {
             w.parent = parent
             w.name = e.name
         }
-        let m = rows34(e.local.matrix)
-        if fresh || m != w.matrix {
-            space.call(fts_transform(c, w.id, m))
+        let m = Matrix34(e.local.matrix)
+        if fresh || !w.hasMatrix || m != w.matrix {
+            space.call(m.send(c, id: w.id))
             w.matrix = m
+            w.hasMatrix = true
         }
         syncModel(e, &w, fresh, c)
         let input = inputOf(e)
-        if fresh || input != w.input {
-            let centre = [input[1], input[2], input[3]], half = [input[4], input[5], input[6]]
-            space.call(fts_input(c, w.id, UInt32(input[0]), centre, half))
+        if fresh || !w.hasInput || input != w.input {
+            space.call(input.send(c, id: w.id))
             w.input = input
+            w.hasInput = true
         }
         let enabled = e.isEnabled && e.following?.found != false
         if fresh || enabled != w.enabled {
@@ -199,7 +261,7 @@ package struct Wire {
     }
 
     /// Flags, then the box's centre and half size, as ft_input has them.
-    private func inputOf(_ e: Entity) -> [Float] {
+    private func inputOf(_ e: Entity) -> InputWire {
         var flags: UInt32 = 0
         if let t = e.components[InputTargetComponent.self], t.isEnabled { flags |= FT_IN_TARGET.rawValue }
         if e.components.has(HoverEffectComponent.self) { flags |= FT_IN_HOVER.rawValue }
@@ -218,7 +280,7 @@ package struct Wire {
             }
         }
         let centre = box.isEmpty ? .zero : box.center, half = box.isEmpty ? .zero : box.extents / 2
-        return [Float(flags), centre.x, centre.y, centre.z, half.x, half.y, half.z]
+        return InputWire(flags: flags, cx: centre.x, cy: centre.y, cz: centre.z, hx: half.x, hy: half.y, hz: half.z)
     }
 
     private func gone(_ e: Entity, _ c: OpaquePointer) {

@@ -11,12 +11,12 @@ import simd
     private static var counter: UInt64 = 0
 
     public nonisolated let id: UInt64
-    public var name: String = "" { didSet { RealitySync.touch() } }
+    public var name: String = "" { didSet { if name != oldValue { RealitySync.touch() } } }
     public private(set) weak var parent: Entity?
     package var kids: [Entity] = []
     package var store: [ObjectIdentifier: any Component] = [:]
-    package var local = Transform() { didSet { RealitySync.moved(self) } }
-    public var isEnabled = true { didSet { RealitySync.touch() } }
+    package var local = Transform() { didSet { if local != oldValue { RealitySync.moved(self) } } }
+    public var isEnabled = true { didSet { if isEnabled != oldValue { RealitySync.toggled(self) } } }
     /// What the sync last sent of it (Sync.swift).
     package var wire: Wire?
     /// What it follows, when it follows the viewer (Anchors.swift).

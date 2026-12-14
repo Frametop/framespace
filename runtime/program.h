@@ -15,7 +15,10 @@ enum : int {
     kCut = 2,    // each pixel may be left out: outside the thing's scene, or cut out by its picture. Not for
                  // everything: with it the GPU can't tell what's hidden before it has worked the pixels out
     kMaps = 4,   // pictures for more than its colour: what it gives off, its bumps, its metal and roughness
-    kKinds = 8,
+    kTex = 8,    // has a base colour texture (tBase); untextured solid colours skip texture fetch and sRGB decode
+    kKinds = 16,
+    kFlat = 16,  // unlit, untextured, uncut, no maps, no glow: final gamma-encoded colour computed once on CPU
+    kTotal = 17,
 };
 
 struct Program {

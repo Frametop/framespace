@@ -57,8 +57,8 @@ struct fta_stream *fta_open(const char *name, int rate) {
         s->release = dlsym(lib, "pa_simple_free");
         enum { PA_SAMPLE_S16LE = 3, PA_STREAM_PLAYBACK = 1 };
         struct spec spec = { PA_SAMPLE_S16LE, rate, 2 };
-        // Request 30 ms of sound, in 5 ms writes.
-        struct attr attr = { UINT32_MAX, rate * 4 * 30 / 1000, UINT32_MAX, rate * 4 / 200, UINT32_MAX };
+        // Request 36 ms of sound, in 12 ms writes to keep PipeWire wakeups low.
+        struct attr attr = { UINT32_MAX, rate * 4 * 36 / 1000, UINT32_MAX, rate * 4 * 12 / 1000, UINT32_MAX };
         if (create && s->write && s->drain && s->release)
             s->pulse = create(NULL, name, PA_STREAM_PLAYBACK, NULL, "Game audio", &spec, NULL, &attr, NULL);
         if (s->pulse) return s;

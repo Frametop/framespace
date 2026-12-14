@@ -15,26 +15,50 @@ void Corner(const world::Draw &d, int i, float out[3]) {
 
 // Whether the eye can't see a thing: its box is past one side of the picture, whole.
 bool OutOfSight(const world::Draw &d, const viewmath::Mat4 &clip) {
-    float at[8][4];
-    for (int i = 0; i < 8; ++i) {
-        float c[3];
-        Corner(d, i, c);
-        math34::Apply(d.world, c, c);
-        for (int r = 0; r < 4; ++r) at[i][r] = clip.m[r] * c[0] + clip.m[4 + r] * c[1] + clip.m[8 + r] * c[2] + clip.m[12 + r];
+    // Premultiply clip * d.world into columns c0..c3, then step across the 8 box corners.
+    const float *m = d.world.m;
+    float c0[4], c1[4], c2[4], c3[4];
+    for (int r = 0; r < 4; ++r) {
+        const float k0 = clip.m[r], k1 = clip.m[4 + r], k2 = clip.m[8 + r], k3 = clip.m[12 + r];
+        c0[r] = k0 * m[0] + k1 * m[4] + k2 * m[8];
+        c1[r] = k0 * m[1] + k1 * m[5] + k2 * m[9];
+        c2[r] = k0 * m[2] + k1 * m[6] + k2 * m[10];
+        c3[r] = k0 * m[3] + k1 * m[7] + k2 * m[11] + k3;
     }
-    for (int k = 0; k < 3; ++k)
-        for (float side : {1.f, -1.f}) {
-            bool past = true;
-            for (int i = 0; i < 8 && past; ++i) past = side * at[i][k] > at[i][3];
-            if (past) return true;
-        }
-    return false;
+    const float sx = d.hi[0] - d.lo[0], sy = d.hi[1] - d.lo[1], sz = d.hi[2] - d.lo[2];
+    float base[4], dx[4], dy[4], dz[4];
+    for (int r = 0; r < 4; ++r) {
+        base[r] = c3[r] + c0[r] * d.lo[0] + c1[r] * d.lo[1] + c2[r] * d.lo[2];
+        dx[r] = c0[r] * sx;
+        dy[r] = c1[r] * sy;
+        dz[r] = c2[r] * sz;
+    }
+    unsigned out = 0x3fu;
+    for (int i = 0; i < 8 && out; ++i) {
+        const float px = base[0] + ((i & 1) ? dx[0] : 0.f) + ((i & 2) ? dy[0] : 0.f) + ((i & 4) ? dz[0] : 0.f);
+        const float py = base[1] + ((i & 1) ? dx[1] : 0.f) + ((i & 2) ? dy[1] : 0.f) + ((i & 4) ? dz[1] : 0.f);
+        const float pz = base[2] + ((i & 1) ? dx[2] : 0.f) + ((i & 2) ? dy[2] : 0.f) + ((i & 4) ? dz[2] : 0.f);
+        const float pw = base[3] + ((i & 1) ? dx[3] : 0.f) + ((i & 2) ? dy[3] : 0.f) + ((i & 4) ? dz[3] : 0.f);
+        unsigned m6 = 0;
+        if (px > pw) m6 |= 1u;
+        if (-px > pw) m6 |= 2u;
+        if (py > pw) m6 |= 4u;
+        if (-py > pw) m6 |= 8u;
+        if (pz > pw) m6 |= 16u;
+        if (-pz > pw) m6 |= 32u;
+        out &= m6;
+    }
+    return out != 0;
 }
 
 enum class Where { kInside, kAcross, kOutside };
 
 // A thing against its scene's bounds.
 Where InScene(const world::Draw &d) {
+    if (d.clipState == 1) return Where::kInside;
+    if (d.clipState == 2) return Where::kAcross;
+    if (d.clipState == 3) return Where::kOutside;
+    if (d.clipLo[0] <= -1e29f) return Where::kInside;
     const math34::M in = math34::Mul(d.sceneInverse, d.world);
     bool inside = true;
     int low[3] = {}, high[3] = {};   // corners past each side
@@ -53,16 +77,20 @@ Where InScene(const world::Draw &d) {
     return Where::kAcross;
 }
 
-float Away(const float a[3], const float b[3]) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+float Away(const float a[3], const float b[3]) {
+    const float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
 
 }  // namespace
 
 std::vector<Item> For(const std::vector<world::Draw> &draws, const viewmath::Mat4 &clip, const float eye[3]) {
     std::vector<Item> items;
+    items.reserve(draws.size());
     for (const world::Draw &d : draws) {
-        if (OutOfSight(d, clip)) continue;
         const Where where = InScene(d);
         if (where == Where::kOutside) continue;
+        if (OutOfSight(d, clip)) continue;
         float mid[3] = {(d.lo[0] + d.hi[0]) / 2, (d.lo[1] + d.hi[1]) / 2, (d.lo[2] + d.hi[2]) / 2};
         math34::Apply(d.world, mid, mid);
         const float away = Away(mid, eye);

@@ -8,7 +8,7 @@ namespace program {
 
 namespace {
 
-// What each kind leaves out or takes in: LIT, CUT, MAPS (program.h).
+// What each kind leaves out or takes in: LIT, CUT, MAPS, TEX (program.h).
 const char *kVertex = R"(
 precision highp float;
 attribute vec3 aPos;
@@ -25,7 +25,9 @@ varying vec3 vPos;
 uniform mat3 uNormal;
 varying vec3 vNrm;
 #endif
+#if defined(TEX) || defined(MAPS)
 varying vec2 vUv;
+#endif
 void main() {
     vec4 p = uWorld * vec4(aPos, 1.0);
     vPos = p.xyz;
@@ -35,7 +37,9 @@ void main() {
 #ifdef LIT
     vNrm = uNormal * aNrm;
 #endif
+#if defined(TEX) || defined(MAPS)
     vUv = aUv;
+#endif
     gl_Position = uClip * p;
 }
 )";
@@ -48,7 +52,9 @@ const char *kFragment = R"(
 #endif
 precision highp float;
 varying vec3 vPos;
+#if defined(TEX) || defined(MAPS)
 varying vec2 vUv;
+#endif
 #ifdef LIT
 varying vec3 vNrm;
 uniform vec3 uEye;
@@ -65,7 +71,9 @@ uniform vec4 uPbr;
 uniform vec4 uLook;
 uniform vec3 uGlow;
 uniform vec3 uSpot;
+#ifdef TEX
 uniform sampler2D tBase;
+#endif
 #ifdef MAPS
 uniform sampler2D tEmissive;
 uniform sampler2D tNormal;
@@ -78,12 +86,16 @@ void main() {
     // only what's inside its scene's bounds (world::Bounds)
     if (any(lessThan(vScene, uSceneLo)) || any(greaterThan(vScene, uSceneHi))) discard;
 #endif
+#ifdef TEX
 #ifdef LIT
     vec4 bt = texture2D(tBase, vUv);
 #else
     vec4 bt = texture2D(tBase, vUv, uLook.x);
 #endif
     vec4 base = uBase * vec4(lin(bt.rgb), bt.a);
+#else
+    vec4 base = uBase;
+#endif
     float alpha = uLook.w > 0.5 ? base.a * uLook.z : 1.0;   // what's solid is solid, whatever its picture's alpha
 #ifdef CUT
     if (uLook.y > 0.5 && base.a < uPbr.w) discard;
@@ -95,9 +107,9 @@ void main() {
 #ifndef LIT
     vec3 colour = base.rgb + emissive;
 #else
-    vec3 n = normalize(vNrm);
+    vec3 nRaw = normalize(vNrm);
+    vec3 n = gl_FrontFacing ? nRaw : -nRaw;
     vec3 v = normalize(uEye - vPos);
-    if (!gl_FrontFacing) n = -n;
     float metal = uPbr.x, rough = uPbr.y;
 #ifdef MAPS
     // a normal map, on a frame worked out from the screen-space derivatives
@@ -113,15 +125,17 @@ void main() {
     metal *= mr.b, rough *= mr.g;
 #endif
     metal = clamp(metal, 0.0, 1.0), rough = clamp(rough, 0.04, 1.0);
-    vec3 l = normalize(uLight);
+    vec3 l = uLight;
     vec3 h = normalize(l + v);
     float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 1e-3), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
     vec3 f0 = mix(vec3(0.04), base.rgb, metal);
     float a = rough * rough, a2 = a * a;
-    float d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    float denom = nh * nh * (a2 - 1.0) + 1.0;
+    float d = a2 / (PI * denom * denom);
+    float k = (rough + 1.0) * (rough + 1.0) * 0.125;
     float g = nv / (nv * (1.0 - k) + k) * nl / (nl * (1.0 - k) + k);
-    vec3 f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+    float ivh = 1.0 - vh, ivh2 = ivh * ivh;
+    vec3 f = f0 + (1.0 - f0) * (ivh2 * ivh2 * ivh);
     vec3 spec = d * g * f / (4.0 * nl * nv + 1e-4);
     vec3 diffuse = base.rgb * (1.0 - metal);
     // the room's light from above, a little warmer from below
@@ -129,7 +143,8 @@ void main() {
     vec3 ambient = mix(ground, sky, n.y * 0.5 + 0.5);
     vec3 r = reflect(-v, n);
     vec3 env = mix(ground, sky, r.y * 0.5 + 0.5) * mix(1.0, 0.35, rough);
-    vec3 fa = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
+    float inv = 1.0 - nv, inv2 = inv * inv;
+    vec3 fa = f0 + (max(vec3(1.0 - rough), f0) - f0) * (inv2 * inv2 * inv);
     vec3 colour = ambient * diffuse + env * fa + (diffuse + spec * PI) * nl * 1.6 + emissive;
 #endif
     // pointed at: brighter round the pointer, more so pressed, with a rim on what's lit. What's
@@ -138,7 +153,8 @@ void main() {
         vec3 from = (vPos - uSpot) / uGlow.z;
         float spot = exp(-dot(from, from));
 #ifdef LIT
-        float rim = pow(1.0 - max(dot(normalize(vNrm), normalize(uEye - vPos)), 0.0), 2.0);
+        float rim1 = 1.0 - max(dot(nRaw, v), 0.0);
+        float rim = rim1 * rim1;
 #else
         float rim = 0.0;
 #endif
@@ -189,11 +205,37 @@ GLuint Link(const std::string &vertex, const std::string &fragment, const char *
     return prog;
 }
 
+const char *kFlatVertex = R"(
+precision highp float;
+attribute vec3 aPos;
+uniform mat4 uWorld;
+uniform mat4 uClip;
+void main() {
+    gl_Position = uClip * (uWorld * vec4(aPos, 1.0));
+}
+)";
+
+const char *kFlatFragment = R"(
+precision mediump float;
+uniform vec4 uBase;
+void main() {
+    gl_FragColor = uBase;
+}
+)";
+
 bool Program::Make(int kind, const char *who) {
+    if (kind == kFlat) {
+        id = Link(kFlatVertex, kFlatFragment, who);
+        if (!id) return false;
+        auto at = [&](const char *name) { return glGetUniformLocation(id, name); };
+        uWorld = at("uWorld"), uClip = at("uClip"), uBase = at("uBase");
+        return true;
+    }
     std::string has;
     if (kind & kLit) has += "#define LIT\n";
     if (kind & kCut) has += "#define CUT\n";
     if (kind & kMaps) has += "#define MAPS\n";
+    if (kind & kTex) has += "#define TEX\n";
     id = Link(has + kVertex, has + kFragment, who);
     if (!id) return false;
     auto at = [&](const char *name) { return glGetUniformLocation(id, name); };
@@ -201,7 +243,8 @@ bool Program::Make(int kind, const char *who) {
     uBase = at("uBase"), uEmissive = at("uEmissive"), uPbr = at("uPbr"), uLook = at("uLook"), uGlow = at("uGlow"), uSpot = at("uSpot");
     uScene = at("uScene"), uSceneLo = at("uSceneLo"), uSceneHi = at("uSceneHi");
     glUseProgram(id);
-    glUniform1i(at("tBase"), 0), glUniform1i(at("tEmissive"), 1), glUniform1i(at("tNormal"), 2), glUniform1i(at("tMr"), 3);
+    if (kind & kTex) glUniform1i(at("tBase"), 0);
+    if (kind & kMaps) glUniform1i(at("tEmissive"), 1), glUniform1i(at("tNormal"), 2), glUniform1i(at("tMr"), 3);
     return true;
 }
 

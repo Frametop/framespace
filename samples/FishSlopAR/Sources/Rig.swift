@@ -30,18 +30,16 @@ import Fishery
         Garden.plant(root, game.gear.pond)
         school = water.fish.map { Garden.fish(root, $0) }
         shadows = school.map { _ in
-            Garden.form(root, Garden.cylinder, .zero, .one, 0x062946, glow: true, alpha: 0.5)
+            Garden.form(root, Garden.shadowDisc, .zero, .one, 0x062946, glow: true, alpha: 0.5)
         }
         headings = school.map { _ in simd_quatf(angle: 0, axis: up) }
-        foam = Garden.form(root, Garden.arc(inner: 0.84, sweep: 2 * .pi), .zero, .one, 0xf6ffff, glow: true)
+        foam = Garden.form(root, Garden.foamRing, .zero, .one, 0xf6ffff, glow: true)
         spray = (0..<12).map { i in
-            Garden.form(root, Garden.sphere, .zero, [0.047, 0.093, 0.047],
+            Garden.form(root, Garden.sprayDrop, .zero, .one,
                         i % 2 == 0 ? 0xdfffff : 0x5be8ff, glow: true)
         }
-        float = Garden.form(root, Garden.sphere, .zero, V(repeating: 0.059), game.gear.lure.color, glow: true)
-        Garden.form(float, Garden.sphere, up * 0.32, [0.81, 0.68, 0.81], 0xfffae6)
-        Garden.form(float, Garden.cylinder, up * 0.84, [0.14, 0.66, 0.14], 0xff492a)
-        ripple = Garden.form(root, Garden.arc(inner: 0.96, sweep: .pi * 2), .zero, .one, 0xaaffee, glow: true)
+        float = Garden.bobber(root, lure: game.gear.lure)
+        ripple = Garden.form(root, Garden.rippleRing, .zero, .one, 0xaaffee, glow: true)
         root.addChild(catchBox)
         catchBox.components.set(InputTargetComponent())
         catchBox.components.set(CollisionComponent(shapes: [.generateBox(size: [0.32, 0.16, 0.15])]))
@@ -158,7 +156,7 @@ import Fishery
                 default: break
                 }
                 catchBox.isEnabled = water.phase == .reachable || water.phase == .held
-                catchBox.position = p
+                if catchBox.isEnabled { catchBox.position = p }
             }
             if i == index && water.phase == .fighting {
                 // The hooked fish gives a little when the line pulls sideways.
@@ -174,14 +172,14 @@ import Fishery
             p.y += roll * (0.05 + 0.15 * sin(beat * .pi))
             let side = simd_quatf(angle: 1.25 * roll + 0.51 * slap, axis: [1, 0, 0])
             let arch = simd_quatf(angle: 0.44 * slap, axis: forward)
-            body.orientation = headings[i] * arch * side
             let shadow = shadows[i]
             shadow.isEnabled = p.y < 0.23
-            shadow.position = [p.x + 0.02, 0.045, p.z + 0.018]
-            shadow.orientation = headings[i]
-            shadow.scale = [size * 0.85, 0.001, size * 0.34]
-            body.position = p
-            body.scale = V(repeating: size)
+            if shadow.isEnabled {
+                shadow.transform = Transform(scale: [size * 0.85, 1, size * 0.34],
+                                             rotation: headings[i],
+                                             translation: [p.x + 0.02, 0.045, p.z + 0.018])
+            }
+            body.transform = Transform(scale: V(repeating: size), rotation: headings[i] * arch * side, translation: p)
             tail.orientation = simd_quatf(angle: sin(time * 9 + Float(i)) * 0.52 * (1 - roll) + slap * 0.97, axis: up)
         }
         var bob = location(water.splash) + up * 0.056
@@ -220,11 +218,15 @@ import Fishery
             drop.orientation = simd_quatf(from: up, to: normalize(outward * 0.38 + up * (1 - 2 * t)))
         }
         foam.isEnabled = active
-        foam.position = [bob.x, 0.165, bob.z]
-        foam.scale = V(repeating: (0.12 + pulse * 0.24) * strength)
+        if active {
+            foam.position = [bob.x, 0.165, bob.z]
+            foam.scale = V(repeating: (0.12 + pulse * 0.24) * strength)
+        }
         ripple.isEnabled = active || bob.y < 0.25
-        ripple.position = [bob.x, 0.161, bob.z]
-        let radius = active ? (0.28 + pulse * 0.30) * strength : 0.055 + 0.12 * time.truncatingRemainder(dividingBy: 1)
-        ripple.scale = V(repeating: radius)
+        if ripple.isEnabled {
+            ripple.position = [bob.x, 0.161, bob.z]
+            let radius = active ? (0.28 + pulse * 0.30) * strength : 0.055 + 0.12 * time.truncatingRemainder(dividingBy: 1)
+            ripple.scale = V(repeating: radius)
+        }
     }
 }

@@ -17,12 +17,64 @@ import Fishery
     private var crankStart: V?
     private var winding = Crank()
     private var line: [Entity] = []
+    private var lastLine: (V, V, Float, Float, Bool)?
     private var motion = RodMotion()
     private var wasHeld = false
     var held: Bool { laserOffset != nil || hands.holds(grip) }
     var steer: Float { held ? motion.steering : 0 }
     var twitch: Float { held ? motion.twitch : 0 }
     var tip: V { grip.position + grip.orientation.act([0, 0.015, -1.24]) }
+
+    private static let rodMesh: MeshResource = {
+        let right: V = [1, 0, 0]
+        let rotX = simd_quatf(angle: .pi / 2, axis: right)
+        let rotZ = simd_quatf(angle: .pi / 2, axis: forward)
+        var corkMesh = GardenMesh(), foreMesh = GardenMesh(), graphite = GardenMesh()
+        var brass = GardenMesh(), spool = GardenMesh(), thread = GardenMesh()
+        func tube(_ target: inout GardenMesh, _ z: Float, _ length: Float, _ diameter: Float, sides: Int = 10) {
+            target.cylinder(forward * z, [diameter, length, diameter], rotX, sides: sides)
+        }
+        tube(&corkMesh, 0, 0.23, 0.043, sides: 12)
+        tube(&graphite, 0.124, 0.022, 0.048, sides: 12)
+        for z: Float in [-0.11, -0.098, 0.09, 0.108] { tube(&brass, z, 0.005, 0.045, sides: 12) }
+        tube(&graphite, -0.17, 0.115, 0.034, sides: 10)
+        tube(&foreMesh, -0.25, 0.058, 0.033, sides: 10)
+        tube(&brass, -0.284, 0.012, 0.032, sides: 10)
+
+        // Raised baitcasting spool, side plates, drive shaft and offset handle.
+        let hub: V = [0, 0.052, -0.166]
+        graphite.box([0, 0.019, hub.z], [0.062, 0.028, 0.076])
+        func spindle(_ target: inout GardenMesh, _ x: Float, _ width: Float, _ diameter: Float, sides: Int = 12) {
+            target.cylinder(hub + right * x, [diameter, width, diameter], rotZ, sides: sides)
+        }
+        spindle(&spool, 0, 0.068, 0.065, sides: 12)
+        for x: Float in [-0.035, 0.035] {
+            spindle(&brass, x, 0.011, 0.092, sides: 14)
+            spindle(&graphite, x * 1.2, 0.009, 0.077, sides: 14)
+        }
+        spindle(&brass, -0.054, 0.024, 0.022, sides: 10)
+
+        var through = hub + up * 0.032
+        var from: Float = 0.29
+        for (i, z) in [Float(0.52), 0.76, 0.96, 1.12, 1.24].enumerated() {
+            let width = 0.017 - Float(i) * 0.0026
+            tube(&graphite, -(from + z) / 2, z - from, width, sides: 8)
+            tube(&brass, -z, 0.014, width + 0.004, sides: 8)
+            let eye = V(0, width + 0.008, -z)
+            brass.arc(eye, inner: 0.78, sweep: 2 * .pi, V(repeating: width + 0.004), rotX, segments: 12)
+            thread.span(through, eye, diameter: 0.002, sides: 6, capped: false)
+            through = eye
+            from = z
+        }
+        return GardenMesh.combine([corkMesh, foreMesh, graphite, brass, spool, thread])
+    }()
+
+    private static let axleMesh: MeshResource = {
+        var arm = GardenMesh(), counter = GardenMesh()
+        arm.box([0, 0, 0.022], [0.011, 0.016, 0.091])
+        counter.oval([0, 0, -0.022], V(repeating: 0.024), sides: 8)
+        return GardenMesh.combine([arm, counter])
+    }()
 
     private func target(_ e: Entity, _ size: V) {
         e.components.set(InputTargetComponent())
@@ -40,58 +92,30 @@ import Fishery
         target(grip, [0.112, 0.112, 0.255])
         root.addChild(lineTarget)
         target(lineTarget, [0.085, 1, 0.085])
-        let brass = [Reel.pine: 0xc98542, .brass: 0xf9b94b, .tide: 0x55ebd8][reel]!
-        let graphite = 0x183442
-        func tube(_ z: Float, _ length: Float, _ diameter: Float, _ color: Int) {
-            let piece = Garden.form(grip, Garden.cylinder, forward * z, [diameter, length, diameter], color)
-            piece.orientation = simd_quatf(angle: .pi / 2, axis: right)
-        }
-        tube(0, 0.23, 0.043, 0xe8ad6e)
-        tube(0.124, 0.022, 0.048, graphite)
-        for z: Float in [-0.11, -0.098, 0.09, 0.108] { tube(z, 0.005, 0.045, brass) }
-        tube(-0.17, 0.115, 0.034, graphite)
-        tube(-0.25, 0.058, 0.033, 0xd49151)
-        tube(-0.284, 0.012, 0.032, brass)
+        let brassColor = [Reel.pine: 0xc98542, .brass: 0xf9b94b, .tide: 0x55ebd8][reel]!
+        let graphiteColor = 0x183442
+        let brassMat = Garden.material(brassColor)
+        let graphiteMat = Garden.material(graphiteColor)
+        let rodModel = ModelEntity(mesh: Self.rodMesh,
+                                   materials: [Garden.material(0xe8ad6e), Garden.material(0xd49151),
+                                               graphiteMat, brassMat, Garden.material(0x79cfc9),
+                                               Garden.material(0xdffffa, glow: true)])
+        grip.addChild(rodModel)
 
-        // Raised baitcasting spool, side plates, drive shaft and offset handle.
         let hub: V = [0, 0.052, -0.166]
-        Garden.form(grip, Garden.cube, [0, 0.019, hub.z], [0.062, 0.028, 0.076], graphite)
-        func spindle(_ x: Float, _ width: Float, _ diameter: Float, _ color: Int) {
-            let piece = Garden.form(grip, Garden.cylinder, hub + right * x, [diameter, width, diameter], color)
-            piece.orientation = simd_quatf(angle: .pi / 2, axis: forward)
-        }
-        spindle(0, 0.068, 0.065, 0x79cfc9)
-        for x: Float in [-0.035, 0.035] {
-            spindle(x, 0.011, 0.092, brass)
-            spindle(x * 1.2, 0.009, 0.077, graphite)
-        }
-        spindle(-0.054, 0.024, 0.022, brass)
         grip.addChild(axle)
         axle.position = hub - right * 0.067
-        Garden.form(axle, Garden.cube, [0, 0, 0.022], [0.011, 0.016, 0.091], brass)
-        Garden.form(axle, Garden.sphere, [0, 0, -0.022], V(repeating: 0.024), graphite)
+        axle.addChild(ModelEntity(mesh: Self.axleMesh, materials: [brassMat, graphiteMat]))
         axle.addChild(knob)
         knob.position = [-0.029, 0, 0.067]
         target(knob, V(repeating: 0.078))
-        Garden.form(knob, Garden.sphere, .zero, [0.061, 0.038, 0.038], 0xffbd35, glow: true)
+        Garden.form(knob, Garden.knobMesh, .zero, .one, 0xffbd35, glow: true)
 
-        let guide = Garden.arc(inner: 0.78, sweep: 2 * .pi)
-        var through = hub + up * 0.032
-        var from: Float = 0.29
-        for (i, z) in [Float(0.52), 0.76, 0.96, 1.12, 1.24].enumerated() {
-            let width = 0.017 - Float(i) * 0.0026
-            tube(-(from + z) / 2, z - from, width, graphite)
-            tube(-z, 0.014, width + 0.004, brass)
-            let eye = V(0, width + 0.008, -z)
-            let ring = Garden.form(grip, guide, eye, V(repeating: width + 0.004), brass)
-            ring.orientation = simd_quatf(angle: .pi / 2, axis: right)
-            let thread = Garden.form(grip, Garden.cylinder, .zero, [0.002, 1, 0.002], 0xdffffa, glow: true)
-            Garden.span(thread, through, eye)
-            through = eye
-            from = z
-        }
+        let lineMat = Garden.material(0xe1fff8, glow: true)
         line = (0..<9).map { _ in
-            Garden.form(root, Garden.cylinder, .zero, [0.003, 1, 0.003], 0xe1fff8, glow: true)
+            let seg = ModelEntity(mesh: Garden.lineTube, materials: [lineMat])
+            root.addChild(seg)
+            return seg
         }
     }
 
@@ -147,9 +171,20 @@ import Fishery
         if !held {
             // Holding the crank alone braces the rod where it was released.
             if crankStart == nil {
-                let t = min(1, dt * 12)
-                grip.position += (rest - grip.position) * t
-                grip.orientation = simd_slerp(grip.orientation, parked, t)
+                let d = rest - grip.position
+                if length_squared(d) > 1e-7 {
+                    let t = min(1, dt * 12)
+                    grip.position = length_squared(d) < 1e-6 ? rest : grip.position + d * t
+                } else if grip.position != rest {
+                    grip.position = rest
+                }
+                let align = abs(simd_dot(grip.orientation.vector, parked.vector))
+                if align < 0.999999 {
+                    let t = min(1, dt * 12)
+                    grip.orientation = align > 0.99999 ? parked : simd_slerp(grip.orientation, parked, t)
+                } else if grip.orientation != parked {
+                    grip.orientation = parked
+                }
             }
             return nil
         }
@@ -161,8 +196,13 @@ import Fishery
         let start = tip
         // One continuous target along the paid-out line. The other hand
         // remains free to grab the crank or the catch while the rod is held.
-        lineTarget.isEnabled = !held || activeTarget === lineTarget
-        if lineTarget.isEnabled { Garden.span(lineTarget, start, bob) }
+        let targetOn = !held || activeTarget === lineTarget
+        lineTarget.isEnabled = targetOn
+        if let last = lastLine, last.0 == start && last.1 == bob && last.2 == slack && last.3 == pull && last.4 == targetOn {
+            return
+        }
+        lastLine = (start, bob, slack, pull, targetOn)
+        if targetOn { Garden.span(lineTarget, start, bob) }
         var a = start
         for (i, segment) in line.enumerated() {
             let t = Float(i + 1) / Float(line.count)

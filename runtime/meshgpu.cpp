@@ -4,6 +4,7 @@
 #include <GLES2/gl2ext.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -53,7 +54,7 @@ bool Renderer::Init(const char *who, float textBias) {
         return std::fprintf(stderr, "%s: the GPU has no GL_OES_element_index_uint\n", who), false;
     anyMips_ = std::strstr(ext, "GL_OES_texture_npot") != nullptr;
     if (std::strstr(ext, "GL_EXT_texture_filter_anisotropic")) glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &aniso_), aniso_ = std::min(aniso_, 4.f);
-    for (int kind = 0; kind < program::kKinds; ++kind)
+    for (int kind = 0; kind < program::kTotal; ++kind)
         if (!programs_[kind].Make(kind, who)) return false;
     const uint8_t white[4] = {255, 255, 255, 255}, flat[4] = {128, 128, 255, 255};
     white_ = Pixel(white), flat_ = Pixel(flat);
@@ -159,7 +160,9 @@ void Renderer::FreeTexture(uint32_t handle) {
 int Renderer::Kind(const drawlist::Item &it) const {
     const world::Material &m = it.draw->mats[it.part];
     const bool lit = !(m.m.flags & FT_MAT_UNLIT), maps = m.emissive || (lit && (m.normal || m.mr));
-    return (lit ? program::kLit : 0) | (it.cut ? program::kCut : 0) | (maps ? program::kMaps : 0);
+    const int k = (lit ? program::kLit : 0) | (it.cut ? program::kCut : 0) | (maps ? program::kMaps : 0) | (m.base ? program::kTex : 0);
+    if (k == 0 && it.draw->hover + it.draw->press <= 0.f) return program::kFlat;
+    return k;
 }
 
 void Renderer::Place(const program::Program &p, const world::Draw &d) const {
@@ -167,11 +170,15 @@ void Renderer::Place(const program::Program &p, const world::Draw &d) const {
     math34::ToGL(d.world, w);
     glUniformMatrix4fv(p.uWorld, 1, GL_FALSE, w);
     if (p.uNormal >= 0) {
-        math34::M inv;
-        math34::Inverse(d.world, inv);
-        // the inverse's transpose, column-major
-        const float nm[9] = {inv.m[0], inv.m[1], inv.m[2], inv.m[4], inv.m[5], inv.m[6], inv.m[8], inv.m[9], inv.m[10]};
-        glUniformMatrix3fv(p.uNormal, 1, GL_FALSE, nm);
+        if (d.hasNormal) {
+            glUniformMatrix3fv(p.uNormal, 1, GL_FALSE, d.normal);
+        } else {
+            math34::M inv;
+            math34::Inverse(d.world, inv);
+            // the inverse's transpose, column-major
+            const float nm[9] = {inv.m[0], inv.m[1], inv.m[2], inv.m[4], inv.m[5], inv.m[6], inv.m[8], inv.m[9], inv.m[10]};
+            glUniformMatrix3fv(p.uNormal, 1, GL_FALSE, nm);
+        }
     }
     if (p.uScene >= 0) {
         float sc[16];
@@ -179,32 +186,63 @@ void Renderer::Place(const program::Program &p, const world::Draw &d) const {
         glUniformMatrix4fv(p.uScene, 1, GL_FALSE, sc);
         glUniform3fv(p.uSceneLo, 1, d.clipLo), glUniform3fv(p.uSceneHi, 1, d.clipHi);
     }
-    glUniform3f(p.uGlow, d.hover, d.press, std::max(d.reach, 1e-3f)), glUniform3fv(p.uSpot, 1, d.spot);
+    if (p.uGlow >= 0) glUniform3f(p.uGlow, d.hover, d.press, std::max(d.reach, 1e-3f)), glUniform3fv(p.uSpot, 1, d.spot);
 }
 
-void Renderer::Dress(const program::Program &p, int kind, const drawlist::Item &it) const {
+void Renderer::Dress(const program::Program &p, int kind, const drawlist::Item &it, State &state) const {
     const world::Material &m = it.draw->mats[it.part];
-    glUniform4fv(p.uBase, 1, m.m.base);
-    glUniform3fv(p.uEmissive, 1, m.m.emissive);
-    glUniform4f(p.uPbr, m.m.metallic, m.m.roughness, m.normal ? m.m.normal_scale : 0.f, m.m.cutoff);
-    glUniform4f(p.uLook, (m.m.flags & FT_MAT_TEXT) ? textBias_ : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, it.draw->opacity, it.blend ? 1.f : 0.f);
-    auto tex = [&](GLenum unit, uint32_t h, GLuint fallback) {
-        const auto t = textures_.find(h);
-        glActiveTexture(unit), glBindTexture(GL_TEXTURE_2D, t == textures_.end() ? fallback : t->second);
-    };
-    tex(GL_TEXTURE0, m.base, white_);
-    if (kind & program::kMaps) tex(GL_TEXTURE1, m.emissive, white_), tex(GL_TEXTURE2, m.normal, flat_), tex(GL_TEXTURE3, m.mr, white_);
-    if (m.m.flags & FT_MAT_DOUBLE_SIDED) glDisable(GL_CULL_FACE);
-    else glEnable(GL_CULL_FACE);
-    if (it.blend) {
-        glEnable(GL_BLEND), glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
+    if (kind == program::kFlat) {
+        float flat[4];
+        for (int k = 0; k < 3; ++k) {
+            float c = m.m.base[k] + m.m.emissive[k];
+            c = c / (c + 0.9f) * 1.9f;
+            c = std::min(std::max(c, 0.f), 1.f);
+            flat[k] = std::pow(c, 1.f / 2.2f);
+        }
+        flat[3] = it.blend ? m.m.base[3] * it.draw->opacity : 1.f;
+        glUniform4fv(p.uBase, 1, flat);
     } else {
-        glDisable(GL_BLEND), glDepthMask(GL_TRUE);
+        glUniform4fv(p.uBase, 1, m.m.base);
+        glUniform3fv(p.uEmissive, 1, m.m.emissive);
+        glUniform4f(p.uPbr, m.m.metallic, m.m.roughness, m.normal ? m.m.normal_scale : 0.f, m.m.cutoff);
+        glUniform4f(p.uLook, (m.m.flags & FT_MAT_TEXT) ? textBias_ : 0.f, (m.m.flags & FT_MAT_MASK) ? 1.f : 0.f, it.draw->opacity, it.blend ? 1.f : 0.f);
+        auto resolve = [&](uint32_t h, GLuint fallback) {
+            if (!h) return fallback;
+            const auto t = textures_.find(h);
+            return t == textures_.end() ? fallback : t->second;
+        };
+        if (kind & program::kTex) {
+            const GLuint t0 = resolve(m.base, white_);
+            if (state.tex0 != t0) {
+                glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, t0);
+                state.tex0 = t0;
+            }
+        }
+        if (kind & program::kMaps) {
+            glActiveTexture(GL_TEXTURE1), glBindTexture(GL_TEXTURE_2D, resolve(m.emissive, white_));
+            glActiveTexture(GL_TEXTURE2), glBindTexture(GL_TEXTURE_2D, resolve(m.normal, flat_));
+            glActiveTexture(GL_TEXTURE3), glBindTexture(GL_TEXTURE_2D, resolve(m.mr, white_));
+            glActiveTexture(GL_TEXTURE0);
+        }
+    }
+    const int wantCull = (m.m.flags & FT_MAT_DOUBLE_SIDED) ? 0 : 1;
+    if (state.cull != wantCull) {
+        if (wantCull) glEnable(GL_CULL_FACE);
+        else glDisable(GL_CULL_FACE);
+        state.cull = wantCull;
+    }
+    const int wantBlend = it.blend ? 1 : 0;
+    if (state.blend != wantBlend) {
+        if (wantBlend) glEnable(GL_BLEND), glDepthMask(GL_FALSE);
+        else glDisable(GL_BLEND), glDepthMask(GL_TRUE);
+        state.blend = wantBlend;
     }
 }
 
 void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int count, const float light[3]) const {
+    float unitLight[3] = {light[0], light[1], light[2]};
+    const float llen = std::sqrt(unitLight[0] * unitLight[0] + unitLight[1] * unitLight[1] + unitLight[2] * unitLight[2]);
+    if (llen > 1e-9f) unitLight[0] /= llen, unitLight[1] /= llen, unitLight[2] /= llen;
     glClearColor(0, 0, 0, 0), glClearDepthf(1);
     glDepthMask(GL_TRUE);
     // clear what's drawn to and a little round it (a sheet's picture is sampled to its edge)
@@ -224,14 +262,16 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
 #endif
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     for (GLuint a = 0; a < 3; ++a) glEnableVertexAttribArray(a);
     glCullFace(GL_BACK);
+    State state;
     for (int e = 0; e < count; ++e) {
         const Eye &eye = eyes[e];
         if (!eye.sees) continue;
         View(eye);
         glFrontFace(eye.topFirst ? GL_CW : GL_CCW);
-        bool told[program::kKinds] = {};   // which programs know this eye
+        bool told[program::kTotal] = {};   // which programs know this eye
         const program::Program *current = nullptr;
         const world::Draw *placed = nullptr;
         uint32_t bound = 0;
@@ -243,7 +283,8 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
             if (current != &p) glUseProgram(p.id), current = &p, placed = nullptr;
             if (!told[kind]) {
                 glUniformMatrix4fv(p.uClip, 1, GL_FALSE, eye.clip.m);
-                glUniform3fv(p.uEye, 1, eye.at), glUniform3fv(p.uLight, 1, light);
+                if (p.uEye >= 0) glUniform3fv(p.uEye, 1, eye.at);
+                if (p.uLight >= 0) glUniform3fv(p.uLight, 1, unitLight);
                 told[kind] = true;
             }
             if (bound != it.draw->mesh) {
@@ -255,7 +296,7 @@ void Renderer::Draw(const std::vector<world::Draw> &draws, const Eye *eyes, int 
                 bound = it.draw->mesh;
             }
             if (placed != it.draw) Place(p, *it.draw), placed = it.draw;
-            Dress(p, kind, it);
+            Dress(p, kind, it, state);
             const ft_part &part = it.draw->parts[it.part];
             glDrawElements(GL_TRIANGLES, GLsizei(part.count), GL_UNSIGNED_INT, reinterpret_cast<void *>(uintptr_t(part.first) * 4));
         }

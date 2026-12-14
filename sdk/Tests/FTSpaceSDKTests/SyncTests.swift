@@ -150,6 +150,18 @@ final class SyncTests: XCTestCase {
             Space.shared.flush()
             XCTAssertEqual(fake.take().map(\.type), [FT_TRANSFORM.rawValue, FT_OPACITY.rawValue, FT_COMMIT.rawValue])
             XCTAssertEqual(probe.calls, 2, "component changes still visit the tree")
+
+            // Redundant writes and enabled toggles skip a full tree walk.
+            box.isEnabled = true
+            box.position = box.position
+            Space.shared.flush()
+            XCTAssertEqual(fake.take().count, 0, "no-op writes send nothing")
+            XCTAssertEqual(probe.calls, 2)
+
+            box.isEnabled = false
+            Space.shared.flush()
+            XCTAssertEqual(fake.take().map(\.type), [FT_ENABLED.rawValue, FT_COMMIT.rawValue])
+            XCTAssertEqual(probe.calls, 2, "toggling isEnabled should not walk the tree")
         }
     }
 

@@ -11,7 +11,7 @@
 
 #include <GLES2/gl2.h>
 
-#include <map>
+#include <unordered_map>
 
 namespace meshgpu {
 
@@ -50,18 +50,23 @@ private:
     struct GpuMesh {
         GLuint vbo = 0, ibo = 0;
     };
+    struct State {
+        int cull = -1;
+        int blend = -1;
+        GLuint tex0 = 0;
+    };
     int Kind(const drawlist::Item &it) const;                            // which program draws it
     void Place(const program::Program &p, const world::Draw &d) const;   // where a thing is, and how lit up
-    void Dress(const program::Program &p, int kind, const drawlist::Item &it) const;   // a part's material
+    void Dress(const program::Program &p, int kind, const drawlist::Item &it, State &state) const;   // a part's material
 
-    program::Program programs_[program::kKinds];
+    program::Program programs_[program::kTotal];
     GLuint white_ = 0, flat_ = 0;
     bool anyMips_ = false;   // makes mipmaps for a texture of any size
     float textBias_ = 0;  // unlit text layers only
     float aniso_ = 1;        // samples along the slant of a texture seen on one
     uint32_t next_ = 1;
-    std::map<uint32_t, GpuMesh> meshes_;
-    std::map<uint32_t, GLuint> textures_;
+    std::unordered_map<uint32_t, GpuMesh> meshes_;
+    std::unordered_map<uint32_t, GLuint> textures_;
     const char *who_ = "space";
 };
 

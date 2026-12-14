@@ -15,6 +15,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace world {
@@ -97,6 +98,10 @@ struct Draw {
     float clipLo[3] = {-1e30f, -1e30f, -1e30f}, clipHi[3] = {1e30f, 1e30f, 1e30f};
     // Cut to an app's scene: its Bounds, from its pose, kind and box.
     void Clip(const M &pose, uint32_t kind, const float lo[3], const float hi[3]);
+    // Precomputed per world version by World::Draws(): 3x3 inverse-transpose of world, and scene clip state (0 unknown, 1 inside, 2 across, 3 outside).
+    float normal[9] = {};
+    bool hasNormal = false;
+    uint8_t clipState = 0;
 };
 
 // What of a scene's content shows and takes input: its box, as visionOS cuts a volume's content
@@ -214,12 +219,12 @@ private:
     void Activity(bool active);
     uint32_t tracks_ = 0;
     size_t bytes_ = 0;
-    std::map<uint32_t, Mesh> meshes_;
+    std::unordered_map<uint32_t, Mesh> meshes_;
     // A committed material can name an ID before its texture arrives.
     // Only textures_ is visible to the renderer, even while peers redraw.
-    std::map<uint32_t, Tex> textures_, incomingTextures_;
-    std::map<uint32_t, Material> materials_;
-    std::map<uint32_t, Entity> entities_;
+    std::unordered_map<uint32_t, Tex> textures_, incomingTextures_;
+    std::unordered_map<uint32_t, Material> materials_;
+    std::unordered_map<uint32_t, Entity> entities_;
     // Scenes the viewer closed, until the app hears and sends SCENE_GONE, and the entities that
     // went with them, until the app takes their ids back: what the app sends them meanwhile is
     // late, not wrong (it can't have heard yet), so it's ignored rather than hung up on.
@@ -286,13 +291,23 @@ public:
 
 private:
     friend class App;
+    struct SceneFrame {
+        M inverse;
+        bool hasInverse = false;
+        float origin[3] = {}, facing[3] = {};
+        float clipLo[3] = {-1e30f, -1e30f, -1e30f}, clipHi[3] = {1e30f, 1e30f, 1e30f};
+    };
+    static SceneFrame MakeSceneFrame(const M &pose, uint32_t kind, const float lo[3], const float hi[3]);
     M PlaceNew(uint32_t kind, const float size[3]);
-    void Walk(const App &a, const App::Scene &s, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights, std::vector<Draw> *draws,
-              std::vector<Target> *targets) const;
+    void Walk(const App &a, const App::Scene &s, const SceneFrame &sf, uint32_t id, const M &parent, float opacity, bool input, uint32_t lights,
+              std::vector<Draw> *draws, std::vector<Target> *targets) const;
 
     Gpu &gpu_;
     bool active_ = true;
     uint64_t next_ = 1, version_ = 0;
+    mutable uint64_t drawsVersion_ = ~0ull, targetsVersion_ = ~0ull;
+    mutable std::vector<Draw> cachedDraws_;
+    mutable std::vector<Target> cachedTargets_;
     std::vector<std::unique_ptr<App>> apps_;
     Placer placer_ = nullptr;
     void *placerCtx_ = nullptr;
