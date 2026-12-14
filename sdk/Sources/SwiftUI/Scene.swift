@@ -164,15 +164,20 @@ public struct ImmersiveSpace<Content: View>: Scene, PrimitiveScene {
     public typealias Body = Never
     let id: String?
     let make: @MainActor (BuildContext) -> Node
-    public init(id: String, @ViewBuilder content: () -> Content) { self.init(id, content()) }
-    public init(@ViewBuilder content: () -> Content) { self.init(nil, content()) }
+    public init(id: String, @ViewBuilder content: @escaping @MainActor () -> Content) { self.init(id, content) }
+    public init(@ViewBuilder content: @escaping @MainActor () -> Content) { self.init(nil, content) }
     public init<D: Codable & Hashable, C: View>(id: String, for type: D.Type, @ViewBuilder content: @escaping (Binding<D?>) -> C)
     where Content == PresentedWindowContent<D, C> {
-        self.init(id, PresentedWindowContent(content: content))
+        self.init(id) { PresentedWindowContent(content: content) }
     }
-    init(_ id: String?, _ content: Content) {
+    init(_ id: String?, _ content: @escaping @MainActor () -> Content) {
         self.id = id
-        make = { $0.build(content) }
+        // The scene spec lives for the whole app. Its root view (including
+        // reference-valued @State) belongs to just one presentation.
+        make = { ctx in
+            let root = ctx.window.keep(ctx.path + "#immersive", content)
+            return ctx.build(root)
+        }
     }
     package func specs() -> [SceneSpec] {
         let s = SceneSpec(id: id, title: nil, make: make)

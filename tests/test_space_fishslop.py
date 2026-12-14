@@ -73,6 +73,32 @@ class FishingTest(hands.SpaceHandsTest):
         self.assertEqual(prefs['FishSlopAR.music'], 'Off')
         self.assertEqual(prefs['FishSlopAR.effects'], 'Soft')
 
+    def test_reopening_pond_leaves_no_lure_at_rest_when_grabbed(self):
+        # Look at the solids by the hanging float with a stationary open hand.
+        def at_tip(x=0.09, z=-1.606):
+            self.show(0.32, left=([x, 1.29, z], [9], 'open'))
+            return [p for _, p, _ in self.around()
+                    if abs(p[0] - x) < 0.03 and abs(p[2] - z) < 0.04 and 1.23 < p[1] < 1.54]
+
+        original = at_tip()
+        self.assertTrue(original)
+        self.show(0.12)
+        for y in (1.5, 1.41):  # Pack up, then Go fishing again.
+            self.point(0, y, True)
+            self.point(0, y, False)
+            self.ask('point 1 off')
+            time.sleep(0.25)
+        self.assertIn('immersive', self.ask('scenes'))
+        reopened = at_tip()
+        self.show(0.12)
+        for x in (0.09, 0.18, 0.28, 0.38, 0.45):
+            self.assertEqual(self.ask(f'point 1 {x} 1.17 -0.24 0 0 -1 down'), 'ok')
+            time.sleep(0.06)
+        self.assertEqual(at_tip(), [], 'the old float and line are still hanging at the parked tip')
+        self.assertEqual(len(reopened), len(original))
+        # The controller took the grip 36 cm right and 19 cm closer.
+        self.assertEqual(len(at_tip(0.45, -1.416)), len(original))
+
     def test_controller_cast(self):
         # Keep the trigger held, tip the wrist down without moving the
         # controller. A point-only drag at this distance cannot cast.

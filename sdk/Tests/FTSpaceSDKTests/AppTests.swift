@@ -94,6 +94,37 @@ final class AppTests: XCTestCase {
         }
     }
 
+    func testImmersiveRootStateLivesForOnePresentation() {
+        struct Room: View {
+            @State private var root = Entity()
+            let visit: (Entity) -> Void
+
+            var body: some View {
+                let _ = visit(root)
+                return EmptyView()
+            }
+        }
+        MainActor.assumeIsolated {
+            let fake = FakeSpace()
+            defer { _ = fake.take() }
+            var visits: [Entity] = []
+            let rt = AppRuntime(app: (), specs: sceneSpecs(WindowGroup(id: "main") { Text("Shop") })
+                + sceneSpecs(ImmersiveSpace(id: "room") { Room { visits.append($0) } }))
+            AppRuntime.shared = rt
+            rt.open(id: "main")
+            XCTAssertEqual(rt.openImmersive(id: "room"), .opened)
+            rt.flush()
+            rt.windows.last?.invalidate()
+            rt.flush()
+            rt.dismissImmersive()
+            XCTAssertEqual(rt.openImmersive(id: "room"), .opened)
+            rt.flush()
+            guard visits.count == 3 else { return XCTFail("Expected two draws and a reopen") }
+            XCTAssertTrue(visits[0] === visits[1])
+            XCTAssertFalse(visits[0] === visits[2])
+        }
+    }
+
     func testAnImmersiveSpaceOpensAndCloses() {
         MainActor.assumeIsolated {
             let fake = FakeSpace()
