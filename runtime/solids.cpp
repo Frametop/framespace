@@ -150,23 +150,37 @@ Shape ShapeOf(const world::MeshData &m) {
     return Shape{};
 }
 
-Shapes::Shapes(world::Gpu &gpu, const std::string &dir) : gpu_(gpu), dir_(dir) {
+Shapes::Shapes(world::Gpu &gpu, const std::string &dir) : gpu_(gpu), want_(dir) {
     timespec t;
     clock_gettime(CLOCK_REALTIME, &t);
     session_ = uint64_t(t.tv_sec) * 1'000'000'000 + uint64_t(t.tv_nsec);
-    if (dir_.empty()) return;
-    mkdir(dir_.c_str(), 0700);
-    // Handview consumes one stream. A second server can still take hand
-    // input, but must neither replace that stream nor remove its mesh files.
-    owner_ = open(dir_.c_str(), O_DIRECTORY | O_RDONLY | O_CLOEXEC);
-    if (owner_ < 0 || flock(owner_, LOCK_EX | LOCK_NB) != 0) {
-        if (owner_ >= 0) close(owner_);
-        owner_ = -1;
-        dir_.clear();
-        std::fprintf(stderr, "space: hand mesh directory unavailable or already in use, disabling hand occlusion for this session\n");
-        return;
+    if (want_.empty()) return;
+    mkdir(want_.c_str(), 0700);
+    if (!Lock())
+        std::fprintf(stderr, "space: hand mesh directory unavailable or already in use, hand occlusion waits for it\n");
+}
+
+// Handview consumes one stream. A second server can still take hand input, but must neither replace
+// that stream nor remove its mesh files while the first has them. Until 2026-12-14 it gave up for
+// good, and a server started while the last was in its idle exit had no hand occlusion all session.
+bool Shapes::Lock() {
+    const int fd = open(want_.c_str(), O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        if (fd >= 0) close(fd);
+        return false;
     }
+    owner_ = fd, dir_ = want_;
     Empty(dir_);
+    return true;
+}
+
+bool Shapes::Own(int64_t nowNs) {
+    if (owner_ >= 0 || want_.empty()) return owner_ >= 0;
+    if (nowNs - triedNs_ < 1'000'000'000) return false;
+    triedNs_ = nowNs;
+    if (!Lock()) return false;
+    std::fprintf(stderr, "space: hand mesh directory free now, hand occlusion on\n");
+    return true;
 }
 
 Shapes::~Shapes() {
@@ -177,7 +191,7 @@ Shapes::~Shapes() {
 
 uint32_t Shapes::Mesh(const world::MeshData &m) {
     const uint32_t handle = gpu_.Mesh(m);
-    if (handle && !dir_.empty()) kept_[handle].shape = ShapeOf(m);
+    if (handle && !want_.empty()) kept_[handle].shape = ShapeOf(m);   // kept while waiting for the folder too
     return handle;
 }
 
@@ -190,6 +204,7 @@ void Shapes::FreeMesh(uint32_t handle) {
 }
 
 bool Shapes::Part(uint32_t mesh, const ft_part &part, Run *run) {
+    if (owner_ < 0) return false;   // (no folder of its own to write to yet)
     const auto it = kept_.find(mesh);
     if (it == kept_.end()) return false;
     Kept &k = it->second;

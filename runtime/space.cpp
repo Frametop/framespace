@@ -356,7 +356,7 @@ int Run(const Ask &ask) {
 
             // what's round the hands, for ft-handview to hide them behind
             teller.See(valid && show->visible() ? hands.hands() : std::vector<handcut::Hand>(), now);
-            if (shapes.publishing() && teller.Due(now)) {
+            if (shapes.Own(now) && teller.Due(now)) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list;

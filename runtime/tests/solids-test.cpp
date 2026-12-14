@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include <cmath>
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -177,6 +178,22 @@ static void told() {
     close(fd);
 }
 
+// A server started while the last one still holds the folder (in its idle exit) takes it once it's
+// free, and has every mesh shape it was given meanwhile.
+static void takeover(const std::string &dir) {
+    CountingGpu gpu;
+    auto first = std::make_unique<solids::Shapes>(gpu, dir);
+    solids::Shapes second(gpu, dir);
+    const uint32_t mesh = second.Mesh(cube());
+    check("a second server waits for the folder", first->Own(0) && !second.publishing() && !second.Own(2'000'000'000));
+    check("...and writes nothing there", solids::Around({hand(0, 1.6f, -0.4f)}, {box(mesh, 0, 1.6f, -0.6f, 0.05f)}, head, second).empty());
+    first.reset();
+    check("...trying no more than once a second", !second.Own(2'500'000'000));
+    check("...then takes it", second.Own(3'000'000'000) && second.publishing());
+    const auto got = solids::Around({hand(0, 1.6f, -0.4f)}, {box(mesh, 0, 1.6f, -0.6f, 0.05f)}, head, second);
+    check("...with the shapes it was given before", got.size() == 1 && files(dir) == 1);
+}
+
 // The sheet and the detail window both: a hand goes in front of each, and a list with the sheet
 // alone is as it was before there could be more.
 static void planes() {
@@ -213,6 +230,7 @@ int main() {
     check("nothing's left behind", files(dir) == 0);
     rmdir(dir);
     coarse();
+    takeover(dir);
     told();
     planes();
     std::printf("%s\n", failed ? "FAILED" : "all ok");

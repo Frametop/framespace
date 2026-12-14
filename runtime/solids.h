@@ -33,7 +33,8 @@ Shape ShapeOf(const world::MeshData &m);
 // then has it in a file until the mesh is gone.
 class Shapes : public world::Gpu {
 public:
-    // `dir`: where the files go, locked for the sole publisher. Empty: none are kept.
+    // `dir`: where the files go, locked for the sole publisher. Empty: none are kept. Another server
+    // holding it (one still closing, say) leaves this one taking hand input only, until Own takes it.
     Shapes(world::Gpu &gpu, const std::string &dir);
     ~Shapes() override;
 
@@ -44,6 +45,8 @@ public:
     void FreeTexture(uint32_t handle) override { gpu_.FreeTexture(handle); }
 
     bool publishing() const { return owner_ >= 0; }
+    // Takes the folder once it's free, trying at most once a second: whether this one publishes.
+    bool Own(int64_t nowNs);
     uint64_t session() const { return session_; }
     // Where a part of a mesh is in its file, writing that first if it's yet to be. False when it can't be had.
     bool Part(uint32_t mesh, const ft_part &part, Run *run);
@@ -55,9 +58,12 @@ private:
     };
     std::string File(uint32_t mesh) const { return dir_ + "/" + handsolids::MeshName(session_, mesh); }
 
+    bool Lock();
+
     world::Gpu &gpu_;
-    std::string dir_;
+    std::string want_, dir_;   // the folder asked for, and the one written to while it's held
     int owner_ = -1;
+    int64_t triedNs_ = 0;
     uint64_t session_ = 0;
     std::map<uint32_t, Kept> kept_;
 };

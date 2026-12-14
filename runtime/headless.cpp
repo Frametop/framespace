@@ -88,7 +88,7 @@ int Run(const space::Ask &ask, const std::string &out) {
             tickedAt = now;
             listener.Flush();
             teller.See(hands.hands(), MonoNs());
-            if (shapes.publishing() && teller.Due(MonoNs())) {
+            if (shapes.Own(MonoNs()) && teller.Due(MonoNs())) {
                 std::vector<world::Draw> draws = world.Draws();
                 in.AddDraws(draws);
                 teller.Tell(shapes.session(), solids::Around(teller.hands(), draws, head, shapes), {}, MonoNs());
