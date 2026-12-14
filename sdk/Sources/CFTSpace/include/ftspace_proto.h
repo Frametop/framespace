@@ -62,6 +62,7 @@ enum ft_type {
     FT_TRACK = 17,
     FT_WATCH_ACTIVITY = 18,  /* no body, only with FT_CAP_ACTIVITY */
     FT_DRAG_POSES = 19,      /* no body, opt into controller poses on immersive drags */
+    FT_HANDS_STOP = 20,      /* struct ft_hands_stop, only with FT_CAP_HANDS_STOP */
     /* server -> app */
     FT_EV_WELCOME = 101,
     FT_EV_PLACED = 102,
@@ -227,12 +228,20 @@ struct ft_track {
     uint32_t flags;           /* enum ft_track_flags */
 };
 
+/* Whether the wearer's drawn hands stop at the app's solid things (a fingertip resting on a block,
+ * a fist round a handle) or go through them as tracked. On until an app says otherwise; it may say
+ * so again at any time. Only the drawn hands: input goes by the tracked hand either way. */
+struct ft_hands_stop {
+    uint32_t on;              /* 1 or 0 */
+};
+
 /* ---- server -> app ---- */
 
 /* Version 1 readers ignore the header padding. A capability never changes the body size. */
 #define FT_CAP_TEXT 1u
 #define FT_CAP_ACTIVITY 2u
 #define FT_CAP_DRAG_POSES 4u
+#define FT_CAP_HANDS_STOP 8u
 
 /* Sent once on subscription and on transitions. No identity or scene details. */
 struct ft_ev_activity {

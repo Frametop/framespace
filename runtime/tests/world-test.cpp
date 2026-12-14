@@ -814,7 +814,49 @@ static void TestActivity() {
     fts_disconnect(c);
 }
 
+// FT_HANDS_STOP: an app's word on whether drawn hands stop at its things, on till it says, on its
+// draws at once; a word that isn't 0 or 1 is refused.
+static void TestHandsStop() {
+    int sv[2];
+    socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv);
+    Server s(sv[1]);
+    char err[256] = "";
+    fts_conn *c = fts_adopt(sv[0], "Hands", err, sizeof err);
+    CHECK(c != nullptr);
+    if (!c) return;
+    const float size[3] = {0.6f, 0.4f, 0.6f};
+    struct fts_shape box;
+    CHECK(fts_shape_box(&box, 0.2f, 0.2f, 0.2f) == 0);
+    struct ft_material m;
+    fts_material_default(&m, 3);
+    const uint32_t mats[1] = {3};
+    CHECK(fts_scene(c, 1, FT_VOLUME, size, "Box") == 0 && fts_send_shape(c, 7, &box) == 0 && fts_material(c, &m) == 0 &&
+          fts_entity(c, 10, 1, 0, "box") == 0 && fts_model(c, 10, 7, 1, mats) == 0 && fts_commit(c) == 0);
+    fts_shape_free(&box);
+    auto stops = [&] {
+        s.Settle();
+        std::lock_guard<std::mutex> g(s.lock);
+        const auto d = s.w.Draws();
+        return d.size() == 1 ? int(d[0].handsStop) : -1;
+    };
+    CHECK(stops() == 1);   // on till the app says
+    CHECK(fts_hands_stop(c, 0) == 0);
+    CHECK(stops() == 0);   // its draws say so at once, no commit needed
+    CHECK(fts_hands_stop(c, 1) == 0);
+    CHECK(stops() == 1);
+    fts_disconnect(c);
+
+    Refused("a HANDS_STOP that isn't 0 or 1", [](fts_conn *c) {
+        struct {
+            ft_head h;
+            ft_hands_stop b;
+        } p{{FT_HANDS_STOP, 0, sizeof(ft_hands_stop)}, {2}};
+        send(fts_fd(c), &p, sizeof p, MSG_NOSIGNAL);
+    }, "a bad HANDS_STOP");
+}
+
 int main() {
+    TestHandsStop();
     TestActivity();
     TestUpload();
     TestMath();

@@ -37,7 +37,7 @@ bool FiniteAll(const float *v, int n) {
 void App::Send(uint16_t type, const void *body, size_t size) {
     std::vector<uint8_t> msg(sizeof(ft_head) + size);
     ft_head h{type, 0, uint32_t(size)};
-    if (type == FT_EV_WELCOME) h.pad = FT_CAP_TEXT | FT_CAP_ACTIVITY | FT_CAP_DRAG_POSES;
+    if (type == FT_EV_WELCOME) h.pad = FT_CAP_TEXT | FT_CAP_ACTIVITY | FT_CAP_DRAG_POSES | FT_CAP_HANDS_STOP;
     std::memcpy(msg.data(), &h, sizeof h);
     std::memcpy(msg.data() + sizeof h, body, size);
     out_.push_back(std::move(msg));
@@ -173,6 +173,14 @@ std::string App::Take(uint16_t type, const void *body, size_t size, int fd, Uplo
             if (size || fd >= 0) return refuse("a bad DRAG_POSES");
             dragPoses_ = true;
             return "";
+        case FT_HANDS_STOP: {
+            ft_hands_stop h;
+            if (size != sizeof h || fd >= 0) return refuse("a bad HANDS_STOP");
+            std::memcpy(&h, body, sizeof h);
+            if (h.on > 1) return refuse("a bad HANDS_STOP");
+            if (handsStop_ != (h.on == 1)) handsStop_ = h.on == 1, ++world_.version_;   // its draws say so (Draw::handsStop)
+            return "";
+        }
         case FT_WATCH_ACTIVITY:
             if (size || fd >= 0) return refuse("a bad WATCH_ACTIVITY");
             if (!watchesActivity_) {

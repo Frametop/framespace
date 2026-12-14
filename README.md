@@ -60,6 +60,8 @@ flatpak uninstall --user --delete-data io.github.frametop.FrameSpaceInstaller
 
 Controllers work without a hand tracker. Compatible trackers can provide hands through the [open feed](hands/README.md). The optional [hands kit](kit/README.md) lets apps push, hold and pick up objects.
 
+Drawn hands stop at an app's solid things instead of going through them. An app that wants them to pass through sets `FrameSpace.handsStopAtThings = false`. This is FrameSpace-only, so wrap it in `#if os(Linux)` when the app also builds for Apple Vision Pro. See [DESIGN.md](DESIGN.md#hands-and-depth).
+
 [SteamVR eye tracking](runtime/README.md#steamvr-eye-tracking) sharpens the view when available and permitted. Apps receive no gaze coordinates. Screenshots and mirrors may show the sharp area.
 
 ### Current limits

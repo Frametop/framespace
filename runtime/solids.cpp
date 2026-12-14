@@ -237,8 +237,8 @@ std::vector<Thing> Around(const std::vector<handcut::Hand> &hands, const std::ve
         for (size_t p = 0; p < d.parts.size(); ++p) {
             Run run;
             if (!shapes.Part(d.mesh, d.parts[p], &run)) continue;
-            const uint32_t closed = d.mats[p].m.flags & FT_MAT_DOUBLE_SIDED ? 0u : uint32_t(handsolids::kClosed);
-            t.flags = cut | (Solid(d, p) ? handsolids::kSolid | closed : 0u);
+            const uint32_t stops = d.handsStop && !(d.mats[p].m.flags & FT_MAT_DOUBLE_SIDED) ? uint32_t(handsolids::kStops) : 0u;
+            t.flags = cut | (Solid(d, p) ? handsolids::kSolid | stops : 0u);
             if (!out.empty() && p > 0 && out.back().mesh == t.mesh && out.back().flags == t.flags && out.back().first + out.back().count == run.first &&
                 !std::memcmp(out.back().world, t.world, sizeof t.world)) {
                 out.back().count += run.count;   // the parts of one thing, one after another

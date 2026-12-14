@@ -34,7 +34,7 @@ struct Params {
 // A mesh by its number, as the things' files have it; null when it isn't known.
 using MeshOf = std::function<const handsolids::Mesh *(uint32_t mesh)>;
 
-// How each hand's to bend round `things` (kSolid ones, kClosed: their triangles face out): one a
+// How each hand's to bend round `things` (kSolid ones that are kStops too): one a
 // hand, its moves zero where it meets nothing.
 std::vector<handpose::Hand> Solve(const std::vector<handcut::Hand> &hands, const std::vector<handsolids::Thing> &things, const MeshOf &meshes,
                                   const Params &k = {});

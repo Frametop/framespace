@@ -83,6 +83,7 @@ struct Draw {
     // none), or a part of framespace's own (chrome::Part, 0: none).
     uint64_t app = 0;
     uint32_t scene = 0, lights = 0, part = 0;
+    bool handsStop = true;   // its app lets a drawn hand stop at it (FT_HANDS_STOP, solids.cpp)
     // How lit up it is (glow.h): pointed at, and pressed, 0 to 1 each, brightest round `spot` (in
     // the room) within `reach` metres.
     float hover = 0, press = 0, spot[3] = {}, reach = 0.1f;
@@ -216,6 +217,7 @@ private:
     uint64_t id_;
     std::string name_;
     bool greeted_ = false, watchesActivity_ = false, dragPoses_ = false;
+    bool handsStop_ = true;   // FT_HANDS_STOP
     void Activity(bool active);
     uint32_t tracks_ = 0;
     size_t bytes_ = 0;

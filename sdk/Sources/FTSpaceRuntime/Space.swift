@@ -27,6 +27,11 @@ import Glibc
     package private(set) var active = true
     package var audioActivityChanged: (@MainActor (Bool) -> Void)?
     package var activityChanged: (@MainActor () -> Void)?
+    /// The wearer's drawn hands stop at this app's things (FT_HANDS_STOP): sent when it changes, and
+    /// on connecting when it's off.
+    package var handsStop = true {
+        didSet { if handsStop != oldValue, let c = conn { call(fts_hands_stop(c, handsStop ? 1 : 0)) } }
+    }
     private var source: DispatchSourceRead?
     private var nextId: UInt32 = 1
     private var freeIds: [UInt32] = []
@@ -72,7 +77,7 @@ import Glibc
 
     private func start(_ c: OpaquePointer) {
         conn = c
-        guard fts_watch_activity(c) == 0, fts_drag_poses(c) == 0 else { return hungUp() }
+        guard fts_watch_activity(c) == 0, fts_drag_poses(c) == 0, handsStop || fts_hands_stop(c, 0) == 0 else { return hungUp() }
         let s = DispatchSource.makeReadSource(fileDescriptor: fts_fd(c), queue: .main)
         s.setEventHandler { MainActor.assumeIsolated { Space.shared.pump() } }
         s.resume()
@@ -91,6 +96,7 @@ import Glibc
         scheduled = false
         sent = false
         active = true
+        handsStop = true
         Tracking.shared.reset()
     }
 

@@ -278,6 +278,11 @@ int fts_drag_poses(fts_conn *c) {
     return c->capabilities & FT_CAP_DRAG_POSES ? send_msg(c, FT_DRAG_POSES, NULL, 0, -1) : 0;
 }
 
+int fts_hands_stop(fts_conn *c, int on) {
+    struct ft_hands_stop h = {on ? 1u : 0u};
+    return c->capabilities & FT_CAP_HANDS_STOP ? send_msg(c, FT_HANDS_STOP, &h, sizeof h, -1) : 0;
+}
+
 int fts_watch_activity(fts_conn *c) {
     return c->capabilities & FT_CAP_ACTIVITY ? send_msg(c, FT_WATCH_ACTIVITY, NULL, 0, -1) : 0;
 }

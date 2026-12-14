@@ -39,7 +39,7 @@ static handsolids::Mesh Box(const float lo[3], const float hi[3]) {
     return m;
 }
 
-static handsolids::Thing Placed(uint32_t mesh, const handsolids::Mesh &m, uint32_t flags = handsolids::kSolid | handsolids::kClosed) {
+static handsolids::Thing Placed(uint32_t mesh, const handsolids::Mesh &m, uint32_t flags = handsolids::kSolid | handsolids::kStops) {
     handsolids::Thing t;
     t.mesh = mesh, t.first = 0, t.count = uint32_t(m.idx.size()), t.flags = flags;
     t.world[0] = t.world[5] = t.world[10] = 1;
@@ -168,7 +168,7 @@ static void passed() {
     CHECK(handcontact::Solve({h}, {Placed(5, meshes[5])}, of)[0].contacts == 0);
     h.v[0] = 0;
     CHECK(handcontact::Solve({h}, {Placed(5, meshes[5], handsolids::kSolid)}, of)[0].contacts == 0);
-    CHECK(handcontact::Solve({h}, {Placed(5, meshes[5], handsolids::kClosed)}, of)[0].contacts == 0);
+    CHECK(handcontact::Solve({h}, {Placed(5, meshes[5], handsolids::kStops)}, of)[0].contacts == 0);
     for (auto &j : h.p) j[1] -= 0.1f;
     CHECK(handcontact::Solve({h}, {Placed(5, meshes[5])}, of)[0].contacts == 0);
     // an unknown mesh, likewise

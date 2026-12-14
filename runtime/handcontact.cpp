@@ -82,7 +82,7 @@ double Push(const std::vector<Tri> &tris, const V &p, double r, double deep, V &
 // The triangles of `things` that could reach a ball round `mid` of radius `reach`.
 std::vector<Tri> Near(const std::vector<handsolids::Thing> &things, const MeshOf &meshes, const V &mid, double reach, size_t most) {
     std::vector<Tri> out;
-    constexpr uint32_t kWant = handsolids::kSolid | handsolids::kClosed;
+    constexpr uint32_t kWant = handsolids::kSolid | handsolids::kStops;
     for (const handsolids::Thing &t : things) {
         if ((t.flags & kWant) != kWant) continue;
         if ((V(t.mid) - mid).len() > t.radius + reach) continue;

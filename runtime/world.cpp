@@ -190,7 +190,7 @@ void World::Walk(const App &a, const App::Scene &s, const SceneFrame &sf, uint32
     if (draws && mesh && opacity > 0.001f) {
         Draw d;
         d.world = w, d.mesh = mesh->handle, d.parts = mesh->parts, d.opacity = opacity;
-        d.app = a.id_, d.scene = s.id, d.lights = lights;
+        d.app = a.id_, d.scene = s.id, d.lights = lights, d.handsStop = a.handsStop_;
         std::memcpy(d.origin, sf.origin, sizeof d.origin);
         std::memcpy(d.facing, sf.facing, sizeof d.facing);
         if (sf.hasInverse) {
