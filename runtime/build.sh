@@ -23,7 +23,7 @@ stb_fetch build/include stb_image_write.h
 cxx="g++ -std=c++17 -O2 -Wall -Wno-missing-field-initializers -Ibuild/include $(pkg-config --cflags egl glesv2 gbm libdrm)"
 objs=""
 for f in commands intake world apps meshgpu program eyeconsent eyehint eyelive latchvr qualitynotice insetpass insetlayer foveation_pass drawlist twosheets backend bench qualitychart focuschart modelscene admin chrome glow shape \
-         pick reach hold touch fingers steady pinching solids handsin skeletons tracking input panes grips laser space headless picture main; do
+         pick reach hold touch fingers steady pinching solids handcontact handsin skeletons tracking input panes grips laser space headless picture main; do
   obj $cxx -Wextra -c -o build/$f.o $f.cpp
   objs="$objs build/$f.o"
 done

@@ -79,7 +79,7 @@ static void around(const std::string &dir) {
     check("nothing's written till it's wanted", files(dir) == 0);
     auto got = of({box(mesh, 0, 1.6f, -0.6f, 0.05f)});
     check("a thing by a hand is told, as one", got.size() == 1 && got[0].mesh == mesh && got[0].first == 0 && got[0].count == 36);
-    check("...solid, whole, where it is", !got.empty() && got[0].flags == handsolids::kSolid && got[0].world[11] == -0.6f && std::fabs(got[0].radius - 0.0433f) < 1e-3);
+    check("...solid, whole, where it is, closed", !got.empty() && got[0].flags == (handsolids::kSolid | handsolids::kClosed) && got[0].world[11] == -0.6f && std::fabs(got[0].radius - 0.0433f) < 1e-3);
     handsolids::Mesh back;
     check("...and its shape is in its file", files(dir) == 1 && handsolids::DecodeMesh(text(dir + "/" + handsolids::MeshName(shapes.session(), mesh)), &back) &&
                                                   back.pos == cube().pos && back.idx == cube().idx);
@@ -99,15 +99,19 @@ static void around(const std::string &dir) {
     world::Draw glass = box(mesh, 0, 1.6f, -0.6f, 0.05f);
     glass.mats[1].m.flags = FT_MAT_BLEND;
     got = of({glass});
-    check("what's see-through hides no hand, but is told", got.size() == 2 && got[0].flags == handsolids::kSolid && got[0].count == 12 && got[1].flags == 0 && got[1].first == 12);
+    check("what's see-through hides no hand, but is told", got.size() == 2 && got[0].flags == (handsolids::kSolid | handsolids::kClosed) && got[0].count == 12 && got[1].flags == 0 && got[1].first == 12);
     glass = box(mesh, 0, 1.6f, -0.6f, 0.05f), glass.opacity = 0.5f;
     got = of({glass});
     check("...and so does what's fading", got.size() == 1 && got[0].flags == 0);
+    world::Draw sheet = box(mesh, 0, 1.6f, -0.6f, 0.05f);
+    sheet.mats[0].m.flags = sheet.mats[1].m.flags = FT_MAT_DOUBLE_SIDED;
+    got = of({sheet});
+    check("what's drawn two-sided has no known inside: solid, not closed", got.size() == 1 && got[0].flags == handsolids::kSolid);
     world::Draw cut = box(mesh, 0, 1.6f, -0.6f, 0.05f);
     const float lo[3] = {-0.1f, -0.1f, -0.1f}, hi[3] = {0.1f, 0.1f, 0.1f};
     cut.Clip(math34::YawAt(0, 1, 0, 1.6, -0.6), FT_VOLUME, lo, hi);
     got = of({cut});
-    check("one in a volume goes with the volume's box", got.size() == 1 && got[0].flags == (handsolids::kSolid | handsolids::kCut) && std::fabs(got[0].hi[0] - 0.101f) < 1e-4);
+    check("one in a volume goes with the volume's box", got.size() == 1 && got[0].flags == (handsolids::kSolid | handsolids::kClosed | handsolids::kCut) && std::fabs(got[0].hi[0] - 0.101f) < 1e-4);
     std::vector<world::Draw> many(handsolids::kMost + 30, box(mesh, 0.05f, 1.6f, -0.6f, 0.05f));
     many.push_back(box(mesh, 0, 1.6f, -0.4f, 0.05f));
     got = of(many);

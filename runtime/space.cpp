@@ -12,6 +12,7 @@
 #include "exclusive.h"
 #include "latch.h"
 #include "qualitynotice.h"
+#include "handcontact.h"
 #include "handsin.h"
 #include "input.h"
 #include "laser.h"
@@ -374,6 +375,11 @@ int Run(const Ask &ask) {
                     if (const sheetplan::Plan *detail = show->detail()) planes.push_back(solids::PlaneOf(*detail));
                 }
                 teller.Tell(shapes.session(), solids::Around(teller.hands(), list, head, shapes), planes, now);
+                // model hands bend round what's there, as ft-handview draws them (camera hands can't)
+                if (hands.fromFeed() && !cameraLook)
+                    teller.Bend(shapes.session(), now,
+                                handcontact::Solve(valid && show->visible() ? hands.drawn() : std::vector<handcut::Hand>(), teller.list(),
+                                                   [&](uint32_t mesh) { return shapes.Held(mesh); }));
             }
 
             if (now - lastStatus >= int64_t((ask.status > 0 ? ask.status : 2) * 1e9)) {
@@ -381,8 +387,8 @@ int Run(const Ask &ask) {
                 tracking.Late(HandsLate(hands, cameraLook));
                 const double dt = double(now - lastStatus) / 1e9, cpu1 = CpuSeconds();
                 char text[400];
-                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands", listener.count(), sceneCount,
-                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told());
+                std::snprintf(text, sizeof text, "%zu apps, %zu scenes; %s, %dx%d an eye; %.1f draws/s; CPU %.1f%%, GPU %.1f ms a draw; stood %d times, %.0f ms a picture at most; hands from %s%s; %zu things round the hands, %d joints bent", listener.count(), sceneCount,
+                              show->visible() ? "shown" : "hidden", show->size().w, show->size().h, draws / dt, 100 * (cpu1 - cpu0) / dt, gpu.Take(), show->stood(), show->Longest(), hands.source(), hands.fromFeed() ? "" : (" (" + skeletons.Seen() + ")").c_str(), teller.told(), teller.bent());
                 line = text;
                 if (ask.backend == "sheet") line += "; " + trial.Status();
                 const bool report = now-lastEyes >= 30'000'000'000;

@@ -5,6 +5,7 @@
 
 #include "../lib/sys/ftsock.h"
 #include "../hands/frametop/handcut.h"
+#include "../hands/solids/handpose.h"
 #include "../hands/solids/handsolids.h"
 #include "sheetplan.h"
 #include "world.h"
@@ -29,8 +30,8 @@ struct Shape {
 };
 Shape ShapeOf(const world::MeshData &m);
 
-// Stands between a world and its Gpu, and keeps each mesh's shape until ft-handview wants it,
-// then has it in a file until the mesh is gone.
+// Stands between a world and its Gpu, and keeps each mesh's shape, and once ft-handview wants it
+// has it in a file too, until the mesh is gone (the hands bend round it: handcontact.h).
 class Shapes : public world::Gpu {
 public:
     // `dir`: where the files go, locked for the sole publisher. Empty: none are kept. Another server
@@ -50,6 +51,11 @@ public:
     uint64_t session() const { return session_; }
     // Where a part of a mesh is in its file, writing that first if it's yet to be. False when it can't be had.
     bool Part(uint32_t mesh, const ft_part &part, Run *run);
+    // A mesh's shape as its file has it, once Part has had it; null otherwise (handcontact.h).
+    const handsolids::Mesh *Held(uint32_t mesh) const {
+        const auto it = kept_.find(mesh);
+        return it == kept_.end() || it->second.file != Kept::kWritten ? nullptr : &it->second.shape.mesh;
+    }
 
 private:
     struct Kept {
@@ -94,6 +100,10 @@ public:
     // (`planes`: where the space's pictures stand, the sheet first, or none)
     void Tell(uint64_t session, const std::vector<handsolids::Thing> &list, const std::vector<handfront::Plane> &planes, int64_t nowNs);
     size_t told() const { return told_.size(); }   // things, last
+    // How the drawn hands are to bend round what was told (handpose.h): after each Tell.
+    void Bend(uint64_t session, int64_t ns, const std::vector<handpose::Hand> &hands);
+    const std::vector<handsolids::Thing> &list() const { return told_; }
+    int bent() const { return bent_; }   // joints moved, last
 
 private:
     static constexpr int64_t kEveryNs = 14'000'000;    // at most this often: for each of the hands' frames
@@ -106,6 +116,7 @@ private:
     std::vector<handcut::Hand> hands_;
     std::vector<handsolids::Thing> told_;
     std::string last_;
+    int bent_ = 0;
     int64_t seenNs_ = INT64_MIN / 2, askedNs_ = INT64_MIN / 2, saidNs_ = INT64_MIN / 2;
 };
 

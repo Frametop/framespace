@@ -23,4 +23,4 @@ Any tracker that shows its hands to SteamVR as controllers with a skeleton (Fram
 
 ## What a tracker is told
 
-`hands/solids/handsolids.h`: each time what's near a hand changes, FrameSpace sends the tracker's drawing program the shapes round that hand, in the room. A tracker that draws hands leaves out the parts behind them (`hands/solids/handfront.h` is the test Frametop's ft-handview uses). A tracker that ignores it draws its hands over everything.
+`hands/solids/handsolids.h`: each time what's near a hand changes, FrameSpace sends the tracker's drawing program the shapes round that hand, in the room. A tracker that draws hands leaves out the parts behind them (`hands/solids/handfront.h` is the test Frametop's ft-handview uses). A tracker that ignores it draws its hands over everything. With each list comes `hands/solids/handpose.h`: how each hand's picture is to bend so it stops at those things, as moves of its joints in the palm's own frame. A tracker lays them on its own pose, or draws its hands as tracked.

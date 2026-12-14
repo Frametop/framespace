@@ -213,7 +213,6 @@ bool Shapes::Part(uint32_t mesh, const ft_part &part, Run *run) {
     if (k.file == Kept::kNot) {
         k.file = Write(File(mesh), handsolids::EncodeMesh(k.shape.mesh)) ? Kept::kWritten : Kept::kFailed;
         if (k.file == Kept::kFailed) std::fprintf(stderr, "space: can't write %s: the hands won't go behind what's drawn from it\n", File(mesh).c_str());
-        k.shape.mesh = handsolids::Mesh{};
     }
     *run = at->second;
     return k.file == Kept::kWritten;
@@ -238,7 +237,8 @@ std::vector<Thing> Around(const std::vector<handcut::Hand> &hands, const std::ve
         for (size_t p = 0; p < d.parts.size(); ++p) {
             Run run;
             if (!shapes.Part(d.mesh, d.parts[p], &run)) continue;
-            t.flags = cut | (Solid(d, p) ? uint32_t(handsolids::kSolid) : 0u);
+            const uint32_t closed = d.mats[p].m.flags & FT_MAT_DOUBLE_SIDED ? 0u : uint32_t(handsolids::kClosed);
+            t.flags = cut | (Solid(d, p) ? handsolids::kSolid | closed : 0u);
             if (!out.empty() && p > 0 && out.back().mesh == t.mesh && out.back().flags == t.flags && out.back().first + out.back().count == run.first &&
                 !std::memcmp(out.back().world, t.world, sizeof t.world)) {
                 out.back().count += run.count;   // the parts of one thing, one after another
@@ -266,6 +266,14 @@ handfront::Plane PlaneOf(const sheetplan::Plan &p) {
 
 Teller::~Teller() {
     if (fd_ >= 0) close(fd_);
+}
+
+void Teller::Bend(uint64_t session, int64_t ns, const std::vector<handpose::Hand> &hands) {
+    std::string msg = handpose::Encode(session, ns, hands);
+    if (fd_ < 0) fd_ = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    ft_sock_send_logged(fd_, &to_, msg.data(), msg.size(), MSG_DONTWAIT);
+    bent_ = 0;
+    for (const handpose::Hand &h : hands) bent_ += h.contacts;
 }
 
 void Teller::See(const std::vector<handcut::Hand> &hands, int64_t nowNs) {
