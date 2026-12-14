@@ -84,7 +84,7 @@ int main() {
     check("a burst buys bounded extra lead with the same prediction",
           delta > .001 && delta <= .001501 && stressed.Photons(1) == normal.Photons(1)
           && stressed.Deadline(1) == normal.Deadline(1));
-    for (int i = 0; i < 65; ++i) stressed.Up(.004);
+    for (int i = 0; i < 440; ++i) stressed.Up(.004);
     check("normal lead returns after timely frames", std::abs(normal.Sleep(1,.011) - stressed.Sleep(1,.011)) < 1e-8);
     for (const double hz : {72.0, 90.0, 120.0}) {
         const Ran r = run(hz, 0.004, 0.0006, 1);

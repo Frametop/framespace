@@ -13,6 +13,10 @@ namespace pace {
 
 constexpr double kSpareS = 0.0015;   // how much sooner than it needs to be a picture is begun
 constexpr double kEarlyS = 0.002;    // a tick this near to when one should begin begins it
+// After a late picture the next begin this much sooner, and an on-time one gives back kGiveS. The
+// lead settles where kGiveS / (kLateS + kGiveS) of pictures are late, whatever the GPU's spread:
+// 0.025 ms gave back (until 2026-12-14) held it at 6.7%, and a wearer's sessions saw 7-10%.
+constexpr double kLateS = 0.00035, kGiveS = 0.0000035, kMostLeadS = 0.0015;   // about 1% late
 
 class Pace {
 public:
@@ -36,14 +40,14 @@ public:
         ready_.Add(took);
         // Start earlier after a missed deadline without moving the pose
         // prediction or the compositor's deadline to a later refresh.
-        lead_ = std::clamp(lead_ + (late ? .00035 : -.000025), 0., .0015);
+        lead_ = std::clamp(lead_ + (late ? kLateS : -kGiveS), 0., kMostLeadS);
     }
     // A delayed signal can only adjust the latest on-time picture once.
     // Use the same lead and decay as the local deadline controller.
     void Behind(uint64_t revision, double now) {
         if (!known_ || !revision || revision != eligible_ || now < drawnAt_ || now-drawnAt_ > .05) return;
         eligible_ = 0;
-        lead_ = std::min(lead_ + .0002, .0015);
+        lead_ = std::min(lead_ + .0002, kMostLeadS);
         ++advances_;
     }
     uint64_t advances() const { return advances_; }
