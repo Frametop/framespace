@@ -94,9 +94,9 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
                 const auto pixel = read(e,x,0);
                 if (pixel[0] || pixel[1] != 255 || pixel[2]) return false;
             }
-            const int mid = alpha(e,250,0);
-            if (mid <= 0 || mid >= 255 || std::abs(mid-alpha(e,0,250)) > 2 ||
-                alpha(e,300,300) || alpha(e,0,450) || alpha(e,-450,0)) return false;
+            const int mid = alpha(e,350,0);
+            if (mid <= 0 || mid >= 255 || std::abs(mid-alpha(e,0,350)) > 2 ||
+                alpha(e,400,400) || alpha(e,0,550) || alpha(e,-550,0)) return false;
         }
         for (int sign : {-1,1}) {
             gaze::Pair rays;
@@ -117,9 +117,9 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         if (!render(aim,true)) return false;
         for (int e : {0,1}) {
             int x = e ? -160 : 160;
-            // The disc is the 9 degree core: about 160 samples here.
-            if (read(e,x,0) != Pixel{0,255,255,255} || alpha(e,x,140) != 255 ||
-                alpha(e,x,180) || alpha(e,0,0)) return false;
+            // The disc is the 14 degree core: about 265 samples here.
+            if (read(e,x,0) != Pixel{0,255,255,255} || alpha(e,x,230) != 255 ||
+                alpha(e,x,300) || alpha(e,-x,0)) return false;
         }
         if (!render(aim) || alpha(0,160,0) || alpha(1,-160,0)) return false;
         // Consecutive untextured frames must not leave scratch_.colour bound as

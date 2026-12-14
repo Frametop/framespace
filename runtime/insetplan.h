@@ -18,11 +18,11 @@ using sheetplan::Plan;
 constexpr int width = 1536, height = 1344, feather = 64;
 constexpr double offset = .001; // metres toward the viewer, to sort over the base
 // Full detail this far from fixation, in degrees. The Frame's tracker missed
-// by about 3 degrees on one uncalibrated wearer (fs-gazecheck), 7 left too
-// little room for that and the fade.
-constexpr double kCore = 9;
-// Where the fade to the base ends, at most, in degrees (19 before the larger window).
-constexpr double kFade = 22;
+// by about 3 degrees on one uncalibrated wearer, and 4-6 looking down
+// (fs-gazecheck); 9 left too little room for that.
+constexpr double kCore = 14;
+// Where the fade to the base ends, at most, in degrees.
+constexpr double kFade = 26;
 
 inline gaze::Pair Forward() { return {{{0,0,-1},{0,0,-1}}}; }
 
@@ -207,7 +207,7 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
     const bool stable = old.any && Covers(h,old,rays,3) && Ahead(h,base,old) >= 1 &&
         density(old) >= .85*target && density(old) <= 1.25*target &&
         old.away > .67*p.away && old.away < 1.5*p.away;
-    if (stable && Mask(h,old,rays).radius >= 14*gaze::kDegree) return old;
+    if (stable && Mask(h,old,rays).radius >= 20*gaze::kDegree) return old;
 
     // Keep a fixed aspect ratio for the compositor. Allow the full guard
     // to trade some density for binocular coverage up close.
