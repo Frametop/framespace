@@ -100,7 +100,8 @@ public:
     const std::vector<handcut::Hand> &hands() const { return hands_; }
     // Something's to be told: there are hands, or just were.
     bool Due(int64_t nowNs) const { return !socket_.empty() && (!hands_.empty() || !told_.empty()) && nowNs - askedNs_ >= kEveryNs; }
-    // (`planes`: where the space's pictures stand, the sheet first, or none)
+    // (`planes`: where the space's pictures stand, the sheet first, or none: told while there are
+    // hands, near things or not, and again every kAgainNs)
     void Tell(uint64_t session, const std::vector<handsolids::Thing> &list, const std::vector<handfront::Plane> &planes, int64_t nowNs);
     size_t told() const { return told_.size(); }   // things, last
     // How the drawn hands are to bend round what was told (handpose.h): after each Tell.

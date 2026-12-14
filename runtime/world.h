@@ -20,6 +20,10 @@
 
 namespace world {
 
+// What this server offers an app beyond the protocol (FT_CAP_*), told in its welcome, and by
+// `framespace --protocol` to a launcher choosing a server (samples/runtime.sh).
+constexpr uint16_t kCapabilities = FT_CAP_TEXT | FT_CAP_ACTIVITY | FT_CAP_DRAG_POSES | FT_CAP_HANDS_STOP;
+
 using math34::M;
 
 // A mesh's data as the protocol carries it, checked.

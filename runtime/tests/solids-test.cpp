@@ -183,6 +183,27 @@ static void told() {
     t.See({}, 900 * ms);
     check("...and then isn't: told once", t.hands().empty() && t.Due(900 * ms) && (t.Tell(1, {}, {}, 900 * ms), heard() == 0) && !t.Due(1000 * ms));
     check("nobody to tell, nothing to do", !solids::Teller("").Due(0));
+
+    // the planes go with the hands, near things or not (a hand in the gap between two apps)
+    auto planes = [&] {
+        char buf[handsolids::kMaxBytes];
+        const ssize_t n = recv(fd, buf, sizeof buf, 0);
+        handsolids::List l;
+        return n > 0 && l.Take(buf, size_t(n), 0) ? int(l.planes(0).size()) : -1;
+    };
+    handfront::Plane sheet, detail;
+    sheet.at[2] = -1, sheet.out[2] = 1, detail.at[2] = -0.4f, detail.out[2] = 1;
+    solids::Teller p(name);
+    p.See({hand(0, 1, 0)}, 0);
+    p.Tell(1, {}, {sheet, detail}, 0);
+    check("near nothing, a hand still has the planes", planes() == 2);
+    p.Tell(1, {}, {sheet, detail}, 20 * ms);
+    check("...again only now and then", planes() == -1 && (p.Tell(1, {}, {sheet, detail}, 160 * ms), planes() == 2));
+    p.Tell(1, {}, {}, 180 * ms);
+    check("...and none when the space is out of sight: said once", planes() == 0 && (p.Tell(1, {}, {}, 400 * ms), planes() == -1));
+    p.See({}, 1000 * ms);
+    p.Tell(1, {}, {sheet}, 1000 * ms);
+    check("no hands, no planes: nothing more to say", planes() == -1);
     close(fd);
 }
 

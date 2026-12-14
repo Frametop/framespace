@@ -42,6 +42,14 @@ case ${2:-open} in
   close)
     systemctl --user stop "$unit" ;;
   server)
+    # Another runtime's server up too: two pictures, depth-tested against each other as flat
+    # planes, and the hands go behind one server's things only (DESIGN.md, "Hands and depth").
+    others=$(systemctl --user list-units --plain --no-legend --state=active,activating,reloading 'framespace-*-server.service' 2>/dev/null |
+             awk '{print $1}' | grep -E '^framespace-[0-9a-f]{16}-[0-9a-f]{16}-server\.service$' | grep -vxF "$group-server.service" || true)
+    if [[ -n $others ]]; then
+        echo "framespace-open: another FrameSpace runtime's space is open too ($(echo $others)): their apps don't hide each other properly, and hands go behind one of them only. Open both apps from one runtime (samples/runtime.sh)." >&2
+        notify-send -a FrameSpace "Two FrameSpace spaces are open" "Apps from different FrameSpace runtimes don't hide each other properly, and your hands go behind one of them only. Close one, or open both from the same runtime." 2>/dev/null || true
+    fi
     trace=$XDG_RUNTIME_DIR/frametop-space$suffix/trace
     mkdir -p -m 700 "${trace%/*}"
     if [[ -f $trace ]]; then mv "$trace" "$trace.before"; fi

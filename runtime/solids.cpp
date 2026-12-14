@@ -294,9 +294,13 @@ void Teller::See(const std::vector<handcut::Hand> &hands, int64_t nowNs) {
 
 void Teller::Tell(uint64_t session, const std::vector<Thing> &list, const std::vector<handfront::Plane> &planes, int64_t nowNs) {
     askedNs_ = nowNs;
-    std::string msg = handsolids::Encode(session, list, list.empty() ? std::vector<handfront::Plane>{} : planes);
+    // The planes go with the hands, things near them or not: a hand in the gap between two apps, near
+    // nothing, still has to come in front of the detail window standing at what's looked at (until
+    // 2026-12-14 an empty list dropped them, and ft-handview's went stale).
+    const bool none = list.empty() && (hands_.empty() || planes.empty());
+    std::string msg = handsolids::Encode(session, list, hands_.empty() ? std::vector<handfront::Plane>{} : planes);
     told_ = list;
-    if (msg == last_ && (list.empty() || nowNs - saidNs_ < kAgainNs)) return;   // (nothing there is said once)
+    if (msg == last_ && (none || nowNs - saidNs_ < kAgainNs)) return;   // (nothing there is said once)
     if (fd_ < 0) fd_ = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     ft_sock_send_logged(fd_, &to_, msg.data(), msg.size(), MSG_DONTWAIT);
     last_ = std::move(msg), saidNs_ = nowNs;

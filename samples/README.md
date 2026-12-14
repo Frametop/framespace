@@ -29,6 +29,8 @@ samples/run.sh HelloWorld close
 samples/run.sh HelloWorld menu     # add a desktop and SteamVR shortcut if the sample has a menu.desktop
 ```
 
+It opens on the installed runtime's server when that speaks this checkout's protocol, so the sample shares one space with the menu's apps: their things hide each other properly, and the hands go behind both. Otherwise, or with `FRAMESPACE_OWN=1`, it starts this checkout's own server. `samples/runtime.sh` prints which, and why.
+
 ## Building and running one
 
 In the SDK container (build it once: [../runtime/README.md](../runtime/README.md#building-apps)), from the app's folder:

@@ -8,6 +8,7 @@
 #include "headless.h"
 #include "picture.h"
 #include "space.h"
+#include "world.h"
 
 #include <cstdio>
 #include <cstring>
@@ -20,6 +21,7 @@ int Usage() {
                  "usage: framespace [--backend sheet|projection] [--quality baseline|fitted|uniform|focus|shadow|gaze|inset|inset-head] [--demo] [--debug-inset] [--latch-stats] [--side PX] [--order N] [--seconds S] [--idle S] [--status S] [--socket NAME] [--apps NAME] [--trace FILE] [--hands-from auto|feed|steamvr]\n"
                  "       framespace --headless OUT.png [--quality baseline|fitted|uniform|focus|inset-head] [--demo] [--size PX] [--seconds S] [--idle S] [--socket NAME] [--apps NAME] [--hands DIR] [--solids NAME] [--bench N|--bench-motion N]\n"
                  "       framespace --eye-consent status|steam|shadow|steer|off\n"
+                 "       framespace --protocol\n"
                  "       framespace --quality-test\n"
                  "       framespace --snapshot OUT.png MODEL [--away METRES] [--round DEGREES] [--yaw DEGREES] [--scale S] [--size PX]\n");
     return 2;
@@ -30,6 +32,10 @@ int Usage() {
 int main(int argc, char **argv) {
     if (argc == 3 && !std::strcmp(argv[1], "--eye-consent")) return eyeconsent::Command(argv[2]);
     if (argc == 2 && !std::strcmp(argv[1], "--quality-test")) return bench::Chart();
+    if (argc == 2 && !std::strcmp(argv[1], "--protocol")) {   // what it speaks: "<FT_PROTO_VERSION> <FT_CAP_* bits>"
+        std::printf("%u %u\n", unsigned(FT_PROTO_VERSION), unsigned(world::kCapabilities));
+        return 0;
+    }
     if (argc == 3 && !std::strcmp(argv[1], "--ready")) {
         char why[256]{};
         fts_conn *c = fts_connect("Launcher", argv[2], why, sizeof why);

@@ -1,5 +1,7 @@
 """Drive the actual launcher with a private headless server and a stand-in unit manager."""
+import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -135,6 +137,86 @@ class LauncherTest(unittest.TestCase):
             # Don't use readiness probes during the idle grace period.
             time.sleep(2)
             self.assertNotEqual(subprocess.call([apps.SPACE, '--ready', (root / 'socket').read_text().strip()]), 0)
+
+    def test_protocol_says_version_and_capabilities(self):
+        apps.built()
+        header = (apps.REPO / 'sdk/Sources/CFTSpace/include/ftspace_proto.h').read_text()
+        version = re.search(r'#define FT_PROTO_VERSION (\d+)', header).group(1)
+        hands_stop = int(re.search(r'#define FT_CAP_HANDS_STOP (\d+)u', header).group(1))
+        said = subprocess.check_output([apps.SPACE, '--protocol'], text=True).split()
+        self.assertEqual(said[0], version)
+        self.assertTrue(int(said[1]) & hands_stop)
+
+    def test_samples_join_the_installed_runtime_when_it_speaks_theirs(self):
+        """samples/runtime.sh: the installed launcher when its server speaks this checkout's
+        protocol and offers at least its capabilities; the checkout's own otherwise."""
+        apps.built()
+        ours = subprocess.check_output([apps.SPACE, '--protocol'], text=True).split()
+        version, caps = int(ours[0]), int(ours[1])
+        checkout = str((apps.REPO / 'runtime/framespace-open').resolve())
+        with tempfile.TemporaryDirectory() as tmp:
+            installed = Path(tmp) / '.local/share/framespace/bin'
+            installed.mkdir(parents=True)
+            (installed / 'framespace-open').write_text('#!/bin/bash\n')
+            (installed / 'framespace-open').chmod(0o755)
+
+            def pick(said=None, **extra):
+                server = installed / 'framespace'
+                if said is None:
+                    server.unlink(missing_ok=True)
+                else:
+                    server.write_text('#!/bin/bash\n' + said + '\n')
+                    server.chmod(0o755)
+                env = dict(os.environ, HOME=tmp, **extra)
+                env.pop('FRAMESPACE_SERVER', None)
+                env.pop('FRAMESPACE_OWN', None)
+                env.update(extra)
+                return subprocess.check_output([apps.REPO / 'samples/runtime.sh'], env=env, text=True,
+                                               stderr=subprocess.DEVNULL).strip()
+
+            same = f'echo {version} {caps}'
+            self.assertEqual(pick(same), str(installed / 'framespace-open'))
+            self.assertEqual(pick(f'echo {version} {caps | 1024}'), str(installed / 'framespace-open'))   # more is fine
+            self.assertEqual(pick(same, FRAMESPACE_OWN='1'), checkout)
+            self.assertEqual(pick(same, FRAMESPACE_SERVER='/x/framespace'), checkout)
+            self.assertEqual(pick(f'echo {version + 1} {caps}'), checkout)
+            self.assertEqual(pick(f'echo {version} {caps & ~(caps & -caps)}'), checkout)   # one capability short
+            self.assertEqual(pick('exit 2'), checkout)   # older: no --protocol
+            self.assertEqual(pick('echo nonsense'), checkout)
+            self.assertEqual(pick(None), checkout)       # nothing installed
+
+    def test_a_second_runtime_server_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def script(name, body):
+                p = root / name
+                p.write_text('#!/bin/bash\n' + body)
+                p.chmod(0o755)
+                return p
+
+            server = script('framespace', 'exit 0\n')
+            script('notify-send', 'echo "$@" >> "$TEST/notified"\n')
+            # the launcher keeps this server's trace in a folder of its own under /run/user: take it away after
+            here, there = (hashlib.sha256(str(p).encode()).hexdigest()[:16] for p in ((apps.REPO / 'runtime').resolve(), server.resolve()))
+            self.addCleanup(shutil.rmtree, f'/run/user/{os.getuid()}/frametop-space.{here}-{there}', True)
+
+            def start(units):
+                script('systemctl', 'printf "%s\\n" ' + ' '.join(f"'{u} loaded active running x'" for u in units) + '\n')
+                (root / 'notified').unlink(missing_ok=True)
+                env = dict(os.environ, PATH=tmp + ':' + os.environ['PATH'], TEST=tmp, FRAMESPACE_SERVER=str(server))
+                done = subprocess.run([apps.REPO / 'runtime/framespace-open', root / 'App', 'server'], env=env,
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                return done.stderr, (root / 'notified').exists()
+
+            other = 'framespace-0123456789abcdef-0123456789abcdef-server.service'
+            said, notified = start([other, 'active'])
+            self.assertIn('another FrameSpace runtime', said)
+            self.assertIn(other, said)
+            self.assertTrue(notified)
+            self.assertEqual(start([]), ('', False))
+            self.assertEqual(start(['active', 'framespace-x-server.service']), ('', False))   # not a server's unit
 
 
 if __name__ == '__main__':

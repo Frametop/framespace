@@ -381,7 +381,7 @@ int Run(const Ask &ask) {
                 // The detail window stands nearer than the sheet, often at what's in the hand, and
                 // SteamVR hides an overlay behind a nearer one's plane, see-through or not.
                 std::vector<handfront::Plane> planes;
-                if (const sheetplan::Plan *sheet = show->plan()) {
+                if (const sheetplan::Plan *sheet = valid && show->visible() ? show->plan() : nullptr) {
                     planes.push_back(solids::PlaneOf(*sheet));
                     if (const sheetplan::Plan *detail = show->detail()) planes.push_back(solids::PlaneOf(*detail));
                 }

@@ -37,7 +37,7 @@ bool FiniteAll(const float *v, int n) {
 void App::Send(uint16_t type, const void *body, size_t size) {
     std::vector<uint8_t> msg(sizeof(ft_head) + size);
     ft_head h{type, 0, uint32_t(size)};
-    if (type == FT_EV_WELCOME) h.pad = FT_CAP_TEXT | FT_CAP_ACTIVITY | FT_CAP_DRAG_POSES | FT_CAP_HANDS_STOP;
+    if (type == FT_EV_WELCOME) h.pad = kCapabilities;
     std::memcpy(msg.data(), &h, sizeof h);
     std::memcpy(msg.data() + sizeof h, body, size);
     out_.push_back(std::move(msg));
