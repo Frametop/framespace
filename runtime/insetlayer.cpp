@@ -59,13 +59,17 @@ std::string Layer::Status() const {
 bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, const Plan &base,
                  int baseWidth, gaze::Control *eyes, quality::Session &trial) {
     pending_ = -1;
-    if (trial.last.overlap) {
+    // Keep detail through a base handoff, planned on the incoming sheet.
+    // After two late pictures in one handoff shed it, as the focus renderer does.
+    if (trial.last.overlap && !trial.Detail(true)) {
         ++skips_.overlap;
         trial.pending = true;
         return true;
     }
     const bool steering = eyes && eyes->tracking();
-    const auto rays = eyes ? eyes->InsetRays() : Forward();
+    const auto mean = eyes ? eyes->InsetRays() : Forward();
+    const double fixation = Fixation(p.head,base,mean,p.draws);
+    const auto rays = gaze::Converge(p.head,mean,fixation);
     const Plan previous = steered_ == steering ? shown_ : Plan{};
     next_ = Choose(p.head,base,baseWidth,rays,previous,&skips_);
     // A second large glance can arrive before the spare is reusable.
@@ -76,7 +80,7 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
         next_ = previous;
     }
     steered_ = steering;
-    if (eyes) eyes->InsetPlan(p.head,next_);
+    if (eyes) eyes->InsetPlan(p.head,next_,rays,fixation);
     if (!next_.any) return true;
     const bool reuse = active_ >= 0 && (next_.centre-shown_.centre).norm() < 1e-7 &&
                        std::abs(next_.width-shown_.width) < 1e-7 && (next_.out-shown_.out).norm() < 1e-7;

@@ -10,6 +10,10 @@ using sheetplan::Head;
 using sheetplan::Plan;
 constexpr int width = 1024, height = 896, feather = 64;
 constexpr double offset = .001; // metres toward the viewer, to sort over the base
+// Full detail this far from fixation, in degrees. The Frame's tracker missed
+// by about 3 degrees on one uncalibrated wearer (fs-gazecheck), 7 left too
+// little room for that and the fade.
+constexpr double kCore = 9;
 
 inline gaze::Pair Forward() { return {{{0,0,-1},{0,0,-1}}}; }
 
@@ -70,7 +74,8 @@ struct Mask {
                 radius = std::min(radius,std::asin(std::clamp(n.unit().dot(ray),0.,1.)));
         }
     }
-    double core() const { return std::min(7*gaze::kDegree,radius*.52); }
+    // Leave at least two fifths of the radius for the fade.
+    double core() const { return std::min(kCore*gaze::kDegree,radius*.6); }
 };
 
 inline double Density(const Head &h, const Plan &p, const gaze::Pair &rays) {
@@ -89,6 +94,17 @@ inline bool Useful(const Head &h, const Plan &p, int baseWidth) {
     const double away = (sheetplan::Look(h).between-p.centre).dot(p.out)-offset;
     return p.any && baseWidth > 0 && away > .06 &&
            std::clamp(h.sharp,900.,1203.)*p.width > 1.1*baseWidth*away;
+}
+
+// Where along the mean gaze the eyes meet: the nearest drawn surface, else
+// the sheet, which stands round the content (gaze::Converge).
+inline double Fixation(const Head &h, const Plan &p, const gaze::Pair &rays, const std::vector<world::Draw> &draws) {
+    const sheetplan::Look look(h);
+    const Vec ray = gaze::Rotate(h.pose,gaze::Mean(rays));
+    const double hit = focus::Distance(look.between,ray,draws,true);
+    if (hit < sheetplan::kFar) return hit;
+    const double into = -ray.dot(p.out), away = (look.between-p.centre).dot(p.out);
+    return p.any && into > .1 && away > 0 ? away/into : sheetplan::kFar;
 }
 
 // Aggregate rejection counts only. Never retain a rejected gaze ray.
@@ -118,7 +134,7 @@ inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::P
 
     // Keep a fixed aspect ratio for the compositor. Allow the full guard
     // to trade some density for binocular coverage on slanted sheets.
-    for (double guard : {7.,3.}) {
+    for (double guard : {kCore,3.}) {
         sheetplan::Rect r;
         if (!Bounds(h,p,rays,guard,r)) continue;
         const double pitch = std::max({away/target,(r.x1-r.x0)/(width-2*feather-2),

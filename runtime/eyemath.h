@@ -12,6 +12,12 @@ inline Vec Rotate(const sheetplan::Pose &p, Vec v) {
     return {row(0),row(1),row(2)};
 }
 
+// Back from the room into the pose's own axes.
+inline Vec Unrotate(const sheetplan::Pose &p, Vec v) {
+    auto col = [&](int j) { return p.m[0][j]*v.x + p.m[1][j]*v.y + p.m[2][j]*v.z; };
+    return {col(0),col(1),col(2)};
+}
+
 // Solve the first two perspective equations at eye z = -1. NDC y is
 // positive up. The sheet clip matrix does the one required vertical flip.
 inline Vec Unproject(const float (&m)[4][4], double x, double y, const sheetplan::Pose &eye) {
@@ -38,6 +44,25 @@ struct Pair {
         return dir[0].dot(other.dir[0]) >= limit && dir[1].dot(other.dir[1]) >= limit;
     }
 };
+
+// SteamVR draws one gaze direction into both lenses: its two rays come out
+// parallel whatever the eyes converge on. On one Frame (fs-gazecheck) the
+// right eye's error minus the left's matched the true convergence at 0.6, 1.5
+// and 5 m. Read as two fixations, each eye's detail lands outward by half the
+// convergence, 3 to 4 degrees on something held in the hand. Aim both eyes at
+// one point at `metres` along their mean instead.
+constexpr double kNearestFixation = .25;   // about 15 degrees of convergence
+
+inline Vec Mean(const Pair &pair) { return (pair.dir[0] + pair.dir[1]).unit(); }
+
+inline Pair Converge(const sheetplan::Head &h, const Pair &pair, double metres) {
+    if (!pair.Valid() || !(metres < sheetplan::kFar)) return pair;
+    const sheetplan::Look look(h);
+    const Vec at = look.between + Rotate(h.pose,Mean(pair))*std::max(metres,kNearestFixation);
+    Pair aimed = pair;
+    for (int e : {0,1}) aimed.dir[e] = Unrotate(h.pose,at-look.eye[e]).unit();
+    return aimed.Valid() ? aimed : pair;
+}
 
 // The last rendered geometry is enough for shadow coverage and eye-only
 // redraw decisions. Never retain app draws, an action handle or a raw frame.

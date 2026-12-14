@@ -70,16 +70,41 @@ int main() {
     turned.out = {0,0,-1};
     assert(!inset::Choose(h,turned,2048,inset::Forward(),old).any);
 
+    // SteamVR's pair is parallel: aimed at the right depth it becomes each
+    // eye's own fixation, on the object in both eyes.
+    for (Vec target : {Vec{.05,1.47,-.36},Vec{-.31,1.48,-.85},Vec{.03,.16,-1.78}}) {
+        const auto truth = Fixation(h,target);
+        const sheetplan::Look look(h);
+        const Vec way = (target-look.between).unit();
+        const Vec mean{way.dot(look.right),way.dot(look.up),-way.dot(look.ahead)};
+        const gaze::Pair parallel{{mean,mean}};
+        const double metres = (target-look.between).norm();
+        const auto aimed = gaze::Converge(h,parallel,metres);
+        // within a hundredth of a degree, where the parallel pair is off by half the convergence
+        assert(aimed.Near(truth,.01) && !parallel.Near(truth,.25));
+        // A drawn box along the gaze gives that depth; with none, the sheet's.
+        world::Draw box;
+        for (int i : {0,1,2}) box.lo[i] = -.02f, box.hi[i] = .02f;
+        box.world.m[3] = float(target.x), box.world.m[7] = float(target.y), box.world.m[11] = float(target.z);
+        const double steepest = std::max({std::abs(mean.x),std::abs(mean.y),std::abs(mean.z)});
+        assert(std::abs(inset::Fixation(h,base,parallel,{box})-(metres-.02/steepest)) < 1e-3);
+        const double sheet = inset::Fixation(h,base,parallel,{});
+        assert(std::abs(sheet*-gaze::Rotate(h.pose,mean).z-1.5) < 1e-6);
+    }
+    // Nothing nearer than a quarter metre, and no depth leaves the pair alone.
+    assert(gaze::Converge(h,inset::Forward(),sheetplan::kFar).Near(inset::Forward(),1e-6));
+    assert(gaze::Converge(h,inset::Forward(),.01).Valid());
+
     gaze::Control g(true);
     g.Begin();
-    g.InsetPlan(h,old);
+    g.InsetPlan(h,old,inset::Forward(),sheetplan::kFar);
     g.Presented();
     for (int i=0;i<3;++i) g.Sample(i*.01,{0,0,-1},Fixation(h,{.50+.001*i,1.6,-1}));
     assert(g.tracking() && g.Due() && g.Urgent());
     g.Begin();
     auto moved = inset::Choose(h,base,2048,g.InsetRays(),old);
     assert(moved.any && (moved.centre-old.centre).norm() > .3);
-    g.InsetPlan(h,moved);
+    g.InsetPlan(h,moved,g.InsetRays(),sheetplan::kFar);
     g.Presented(.03);
     assert(!g.Due() && g.stats.guarded == 1);
     g.Sample(.04,{0,0,-1},Fixation(h,{.51,1.6,-1}));
@@ -92,7 +117,7 @@ int main() {
     glance.Sample(.05,{0,0,-1},smallMove);
     assert(glance.Due() && !glance.Urgent());
     glance.Begin();
-    glance.InsetPlan(h,moved);
+    glance.InsetPlan(h,moved,glance.InsetRays(),sheetplan::kFar);
     glance.Presented(.051);
     assert(!glance.Due());
     const auto largerMove = Fixation(h,{.40,1.6,-1});
@@ -108,7 +133,7 @@ int main() {
         glance.Begin(now);
         moved = inset::Choose(h,base,2048,glance.InsetRays(),moved);
         assert(moved.any && glance.InsetRays().Near(rays,.01));
-        glance.InsetPlan(h,moved);
+        glance.InsetPlan(h,moved,glance.InsetRays(),sheetplan::kFar);
         glance.Presented(now+.003);
         assert(!glance.Due());
     }

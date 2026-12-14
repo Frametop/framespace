@@ -111,7 +111,8 @@ public:
             // A stationary head still needs a new mask after an eye-only
             // glance, even when the old texture covers both new rays.
             const bool moved = !examined_.Near(pair,.6);
-            const bool outside = !examined_.Near(pair,5) || !inset::Covers(insetHead_,inset_,pair,0);
+            const bool outside = !examined_.Near(pair,5) ||
+                                 !inset::Covers(insetHead_,inset_,Converge(insetHead_,pair,fixation_),0);
             if (outside && !outside_) gapAt_ = now, ++stats.gaps;
             if (!outside) gapAt_ = 0;
             outside_ = outside;
@@ -162,15 +163,18 @@ public:
 
     // Use the actual independent overlay for scheduling. The base grid
     // can be far coarser and would mask a missed fixation.
-    void InsetPlan(const sheetplan::Head &h, const sheetplan::Plan &p) {
+    // `rays` are what the window was planned for: the samples aimed at
+    // `fixation` metres along their mean (Converge).
+    void InsetPlan(const sheetplan::Head &h, const sheetplan::Plan &p, const Pair &rays, double fixation) {
         insetMode_ = true;
         insetHead_ = h;
         inset_ = p;
+        fixation_ = fixation;
         if (!active_ || !steer_) return;
         examined_ = pair_;
         steeredNow_ = p.any;
-        const bool guarded = inset::Mask(h,p,pair_).core() >= 7*kDegree;
-        planned_ = {true,p.any,inset::Covers(h,p,pair_,0),guarded,last_};
+        const bool guarded = inset::Mask(h,p,rays).core() >= inset::kCore*kDegree;
+        planned_ = {true,p.any,inset::Covers(h,p,rays,0),guarded,last_};
     }
 
     focus::Centres Choose(const View &v, const std::vector<world::Draw> &draws) {
@@ -229,6 +233,7 @@ private:
     bool insetMode_ = false;
     sheetplan::Head insetHead_{};
     sheetplan::Plan inset_{};
+    double fixation_ = sheetplan::kFar;
     const char *reason_ = "waiting";
     uint64_t revision_ = 0, published_ = 0, submitted_ = 0;
 };

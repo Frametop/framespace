@@ -117,8 +117,9 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         if (!render(aim,true)) return false;
         for (int e : {0,1}) {
             int x = e ? -160 : 160;
-            if (read(e,x,0) != Pixel{0,255,255,255} || alpha(e,x,110) != 255 ||
-                alpha(e,x,140) || alpha(e,0,0)) return false;
+            // The disc is the 9 degree core: about 160 samples here.
+            if (read(e,x,0) != Pixel{0,255,255,255} || alpha(e,x,140) != 255 ||
+                alpha(e,x,180) || alpha(e,0,0)) return false;
         }
         if (!render(aim) || alpha(0,160,0) || alpha(1,-160,0)) return false;
         // Consecutive untextured frames must not leave scratch_.colour bound as
