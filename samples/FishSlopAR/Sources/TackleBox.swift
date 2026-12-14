@@ -50,13 +50,16 @@ struct TackleBox: View {
                     levels("Music", game.audio.music) { game.audio.music = $0 }
                     levels("Effects", game.audio.effects) { game.audio.effects = $0 }
                 } else if page == "Tips" {
-                    VStack(spacing: 9) {
-                        Text("Hold a fist or squeeze grip near the cork.")
-                        Text("Flick forward to cast. Keep holding.")
-                        Text("A small twitch tempts a cautious fish.")
-                        Text("Turn your wrist with the fish to ease the line.")
-                        Text("When it flops, circle the gold crank.")
-                        Text("Grab the catch and let go to collect gold.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("1. Close a fist or squeeze the grip near the cork.")
+                        Text("2. Raise the rod, then flick it forward to cast.")
+                        Text("3. Bold fish bite at once. Wary ones need a gentle twitch.")
+                        Text("4. In the fight, point the rod the way the fish darts.")
+                        Text("5. The wrong way strains the line. Listen for the splash.")
+                        Text("6. When it flops, circle the gold crank to reel it in.")
+                        Text("7. Reel fast: it fights again after a few seconds.")
+                        Text("8. Grab the fish beside you and let go for gold.")
+                        Text("9. Each fish has a favourite lure. Gold buys gear and ponds.")
                     }
                     .font(.subheadline)
                 } else {
