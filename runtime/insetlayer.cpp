@@ -73,7 +73,7 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
     const auto rays = gaze::Converge(p.head,mean,fixation.metres);
     if (steering) fixations_.Add(fixation,mean,rays);
     const Plan previous = steered_ == steering ? shown_ : Plan{};
-    next_ = Choose(p.head,base,baseWidth,rays,previous,&skips_);
+    next_ = Choose(p.head,base,baseWidth,rays,previous,&skips_,fixation);
     // A second large glance can arrive before the spare is reusable.
     // Keep steering inside the current window if it still has room.
     if (active_ >= 0 && previous.any && next_.any && slots_[1-active_].available > p.seconds &&

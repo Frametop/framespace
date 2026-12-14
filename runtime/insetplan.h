@@ -1,5 +1,8 @@
-// A stereo window parallel to the room sheet. Keep its transform fixed until
-// either eye runs out of guard space. Only the per-eye frusta change each draw.
+// A stereo window facing the gaze at the fixation depth. Keep its transform
+// fixed until either eye runs out of guard space. Only the per-eye frusta
+// change each draw. It used to lie flat on the room sheet, which missed every
+// look at a grazing angle to that sheet or past its edge: 36% of steered
+// pictures in a FishSlop AR session, whose sheet tilts toward the floor.
 #pragma once
 
 #include "eyemath.h"
@@ -10,12 +13,16 @@ namespace inset {
 using avatar::Vec;
 using sheetplan::Head;
 using sheetplan::Plan;
-constexpr int width = 1024, height = 896, feather = 64;
+// 1536 at the 1203 px/tan target spans about 64 degrees, so the eyes can
+// roam further before the window moves (1024 x 896 before 2026-12-13).
+constexpr int width = 1536, height = 1344, feather = 64;
 constexpr double offset = .001; // metres toward the viewer, to sort over the base
 // Full detail this far from fixation, in degrees. The Frame's tracker missed
 // by about 3 degrees on one uncalibrated wearer (fs-gazecheck), 7 left too
 // little room for that and the fade.
 constexpr double kCore = 9;
+// Where the fade to the base ends, at most, in degrees (19 before the larger window).
+constexpr double kFade = 22;
 
 inline gaze::Pair Forward() { return {{{0,0,-1},{0,0,-1}}}; }
 
@@ -53,7 +60,7 @@ inline bool Covers(const Head &h, const Plan &p, const gaze::Pair &rays, double 
 // move the circular region inside a stationary window on every draw.
 struct Mask {
     float eye[6]{}, direction[6]{};
-    double radius = 19*gaze::kDegree;
+    double radius = kFade*gaze::kDegree;
 
     Mask(const Head &h, const Plan &p, const gaze::Pair &rays) {
         if (!p.any || !(p.width > 0) || !rays.Valid()) { radius = 0; return; }
@@ -148,43 +155,57 @@ struct Skips {
     unsigned compact = 0, outside = 0, guard = 0, busy = 0, unseen = 0, lost = 0, overlap = 0;
 };
 
+// A window `metres` along the mean gaze, facing back along it. Its right
+// keeps to the head's, so it doesn't roll as the eyes move.
+constexpr double kNearestWindow = .3, kFarthestWindow = 10;
+inline Plan Facing(const Head &h, const gaze::Pair &rays, double metres) {
+    const sheetplan::Look look(h);
+    const Vec way = gaze::Rotate(h.pose,gaze::Mean(rays)).unit();
+    const double d = std::clamp(metres,kNearestWindow,kFarthestWindow);
+    Plan p;
+    p.out = way*-1;
+    p.right = look.up.cross(p.out).unit();
+    p.up = p.out.cross(p.right);
+    p.centre = look.between + way*d;
+    p.away = d;
+    p.any = p.right.norm() > .5;
+    return p;
+}
+
 inline Plan Choose(const Head &h, const Plan &base, int baseWidth, const gaze::Pair &rays, const Plan &old,
-                   Skips *skips = nullptr) {
+                   Skips *skips = nullptr, Depth depth = {1.5,Depth::Sheet}) {
     if (!rays.Valid()) { if (skips) ++skips->lost; return {}; }
     if (!Useful(h,base,baseWidth)) { if (skips) ++skips->compact; return {}; }
-    Plan p = base;
-    p.centre = p.centre + p.out*offset;
-    const double away = (sheetplan::Look(h).between-p.centre).dot(p.out);
+    // Nothing drawn along the gaze, and the sheet not under it either.
+    if (depth.from == Depth::None) { if (skips) ++skips->outside; return {}; }
     const double target = std::clamp(h.sharp,900.,1203.);
-    // A moving eye can leave the original aperture completely.
-    sheetplan::Rect centre;
-    if (!Bounds(h,p,rays,0,centre) || centre.x0 < -base.width/2 || centre.x1 > base.width/2 ||
-        centre.y0 < -base.height/2 || centre.y1 > base.height/2) {
-        if (skips) ++skips->outside;
-        return {};
-    }
-    const bool stable = old.any && (old.out-p.out).norm() < 1e-7 && (old.right-p.right).norm() < 1e-7 && std::abs((old.centre-p.centre).dot(p.out)) < 1e-5 &&
-        away*width/old.width >= .85*target && base.width*width > 1.1*old.width*baseWidth && away*width/old.width <= 1.2*target &&
-        Covers(h,old,rays,3);
+    Plan p = Facing(h,rays,depth.metres);
+    if (!p.any) { if (skips) ++skips->outside; return {}; }
+
+    // Keep the window while it still holds the gaze with room for the fade,
+    // at a depth close enough to keep its sampling near the target.
+    const auto density = [&](const Plan &w) { return Density(h,w,rays); };
+    const bool stable = old.any && Covers(h,old,rays,3) &&
+        density(old) >= .85*target && density(old) <= 1.25*target &&
+        old.away > .67*p.away && old.away < 1.5*p.away;
     if (stable && Mask(h,old,rays).radius >= 14*gaze::kDegree) return old;
 
     // Keep a fixed aspect ratio for the compositor. Allow the full guard
-    // to trade some density for binocular coverage on slanted sheets.
+    // to trade some density for binocular coverage up close.
     for (double guard : {kCore,3.}) {
         sheetplan::Rect r;
         if (!Bounds(h,p,rays,guard,r)) continue;
-        const double pitch = std::max({away/target,(r.x1-r.x0)/(width-2*feather-2),
+        const double pitch = std::max({p.away/target,(r.x1-r.x0)/(width-2*feather-2),
                                         (r.y1-r.y0)/(height-2*feather-2)});
-        if (pitch*baseWidth*1.1 >= base.width || pitch*900 > away*1.01) continue;
-        p.width = width*pitch;
-        p.height = height*pitch;
-        p.centre = p.centre + p.right*((r.x0+r.x1)/2) + p.up*((r.y0+r.y1)/2);
-        p.away = away;
-        // On a steeply slanted plane a fresh window may be just as
-        // narrow. Avoid chasing small sample changes with the overlay.
+        if (pitch*900 > p.away*1.01) continue;
+        Plan w = p;
+        w.width = width*pitch;
+        w.height = height*pitch;
+        w.centre = p.centre + p.right*((r.x0+r.x1)/2) + p.up*((r.y0+r.y1)/2);
+        // Avoid chasing small sample changes with the overlay.
         if (stable && Covers(h,old,rays,guard) &&
-            Mask(h,old,rays).radius >= .80*Mask(h,p,rays).radius) return old;
-        return p;
+            Mask(h,old,rays).radius >= .80*Mask(h,w,rays).radius) return old;
+        return w;
     }
     if (skips) ++skips->guard;
     return {};

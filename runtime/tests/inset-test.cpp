@@ -31,7 +31,7 @@ int main() {
     h.sharp = 1203;
     sheetplan::Plan base{{0,1.6,-1.5},{1,0,0},{0,1,0},{0,0,1},6.9,5,1.5,true};
     auto old = inset::Choose(h,base,2048,inset::Forward(),{});
-    assert(old.any && old.width < base.width/4);
+    assert(old.any && old.width < base.width/3);
     assert(std::abs(inset::Density(h,old,inset::Forward())-1203) < .01);
     for (Vec target : {Vec{.05,1.47,-.36},Vec{-.31,1.48,-.85},Vec{.03,.16,-1.78}}) {
         const auto rays = Fixation(h,target);
@@ -63,9 +63,21 @@ int main() {
     small.width = 2.5;
     inset::Skips skips;
     assert(!inset::Choose(h,small,2048,inset::Forward(),old,&skips).any);
-    assert(!inset::Choose(h,base,2048,Fixation(h,{0,-2,-1}),old,&skips).any);
+    // Nothing drawn along the gaze and no sheet under it: no window.
+    assert(!inset::Choose(h,base,2048,Fixation(h,{0,-2,-1}),old,&skips,{}).any);
     assert(inset::Choose(h,base,2048,inset::Forward(),old,&skips).any);
     assert(skips.compact == 1 && skips.outside == 1 && skips.guard == 0);
+    // Something drawn past the sheet's edge still gets a window facing the
+    // gaze. Lying flat on the sheet, it had none (an "outside" skip).
+    {
+        const Vec past{4,1.3,-1.6};
+        const auto rays = Fixation(h,past);
+        const inset::Depth hit{(past-sheetplan::Look(h).between).norm(),inset::Depth::Box};
+        const auto w = inset::Choose(h,base,2048,rays,{},&skips,hit);
+        assert(w.any && skips.outside == 1 && inset::Covers(h,w,rays,inset::kCore));
+        assert(std::abs(inset::Density(h,w,rays)-1203) < 60);
+        assert(w.out.dot((sheetplan::Look(h).between-w.centre).unit()) > .99);
+    }
     auto turned = base;
     turned.out = {0,0,-1};
     assert(!inset::Choose(h,turned,2048,inset::Forward(),old).any);

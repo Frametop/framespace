@@ -60,7 +60,7 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
         rect(400,-10,200,20,false);
         const float sun[] = {0,0,1};
         const auto head = sheetplan::HeadAt({},{0,0,-1},0);
-        const sheetplan::Plan window{{0,0,-1},{1,0,0},{0,1,0},{0,0,1},1.024,.896,1,true};
+        const sheetplan::Plan window{{0,0,-1},{1,0,0},{0,1,0},{0,0,1},1.536,1.344,1,true};
         auto render = [&](gaze::Pair rays, bool debug = false) {
             return fine.Draw(layer.fbo,renderer,draws,pair,sun,{head,window,rays},debug);
         };
@@ -96,17 +96,17 @@ static bool CheckGrid(meshgpu::Renderer &renderer, int w) {
             }
             const int mid = alpha(e,250,0);
             if (mid <= 0 || mid >= 255 || std::abs(mid-alpha(e,0,250)) > 2 ||
-                alpha(e,250,250) || alpha(e,0,400) || alpha(e,-400,0)) return false;
+                alpha(e,300,300) || alpha(e,0,450) || alpha(e,-450,0)) return false;
         }
         for (int sign : {-1,1}) {
             gaze::Pair rays;
             for (int e : {0,1})
-                rays.dir[e] = avatar::Vec{e ? -.09 : .09,sign*.16,-1}.unit();
+                rays.dir[e] = avatar::Vec{e ? -.12 : .12,sign*.25,-1}.unit();
             if (!render(rays)) return false;
             for (int e : {0,1}) {
-                int x = e ? -90 : 90, y = -sign*160;
+                int x = e ? -120 : 120, y = -sign*250;
                 if (alpha(e,x,y) != 255 || alpha(e,x,-y) || alpha(e,-x,y) >= 250 ||
-                    alpha(e,0,sign*447) || alpha(e,0,-sign*447)) return false;
+                    alpha(e,0,sign*660) || alpha(e,0,-sign*660)) return false;
             }
         }
         draws.clear();
