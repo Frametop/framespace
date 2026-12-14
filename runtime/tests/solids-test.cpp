@@ -202,6 +202,24 @@ static void takeover(const std::string &dir) {
     check("...with the shapes it was given before", got.size() == 1 && files(dir) == 1);
 }
 
+// A server out of sight lets the folder go (Release) for another runtime's server in view, which
+// takes it; and back again, under a new session, its files written again.
+static void handoff(const std::string &dir) {
+    CountingGpu gpu;
+    solids::Shapes hidden(gpu, dir), shown(gpu, dir);
+    const uint32_t a = hidden.Mesh(cube()), b = shown.Mesh(cube());
+    auto near = [&](solids::Shapes &s, uint32_t mesh) { return solids::Around({hand(0, 1.6f, -0.4f)}, {box(mesh, 0, 1.6f, -0.6f, 0.05f)}, head, s); };
+    check("the first one up has the folder", hidden.publishing() && !shown.publishing() && near(hidden, a).size() == 1 && files(dir) == 1);
+    const uint64_t before = hidden.session();
+    hidden.Release();
+    hidden.Release();   // (twice: nothing more)
+    check("out of sight, it lets it go and its files with it", !hidden.publishing() && files(dir) == 0 && near(hidden, a).empty());
+    check("the one in view takes it", shown.Own(2'000'000'000) && near(shown, b).size() == 1 && files(dir) == 1);
+    shown.Release();
+    check("back again, under a new session, its files written again",
+          hidden.Own(2'000'000'000) && hidden.session() != before && near(hidden, a).size() == 1 && files(dir) == 1 && hidden.Held(a));
+}
+
 // The sheet and the detail window both: a hand goes in front of each, and a list with the sheet
 // alone is as it was before there could be more.
 static void planes() {
@@ -239,6 +257,7 @@ int main() {
     rmdir(dir);
     coarse();
     takeover(dir);
+    handoff(dir);
     told();
     planes();
     std::printf("%s\n", failed ? "FAILED" : "all ok");

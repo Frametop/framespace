@@ -48,6 +48,9 @@ public:
     bool publishing() const { return owner_ >= 0; }
     // Takes the folder once it's free, trying at most once a second: whether this one publishes.
     bool Own(int64_t nowNs);
+    // Lets the folder go, its files with it, for another server to take: a space out of sight
+    // gives it to one in view. Own takes it back, under a new session, its files written again.
+    void Release();
     uint64_t session() const { return session_; }
     // Where a part of a mesh is in its file, writing that first if it's yet to be. False when it can't be had.
     bool Part(uint32_t mesh, const ft_part &part, Run *run);

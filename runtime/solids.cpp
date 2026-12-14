@@ -151,9 +151,6 @@ Shape ShapeOf(const world::MeshData &m) {
 }
 
 Shapes::Shapes(world::Gpu &gpu, const std::string &dir) : gpu_(gpu), want_(dir) {
-    timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
-    session_ = uint64_t(t.tv_sec) * 1'000'000'000 + uint64_t(t.tv_nsec);
     if (want_.empty()) return;
     mkdir(want_.c_str(), 0700);
     if (!Lock())
@@ -163,6 +160,8 @@ Shapes::Shapes(world::Gpu &gpu, const std::string &dir) : gpu_(gpu), want_(dir) 
 // Handview consumes one stream. A second server can still take hand input, but must neither replace
 // that stream nor remove its mesh files while the first has them. Until 2026-12-14 it gave up for
 // good, and a server started while the last was in its idle exit had no hand occlusion all session.
+// And one out of sight lets it go (Release), so another runtime's server in view has it: on
+// 2026-12-14 a hidden Blocks held it while FishSlop, from the checkout's runtime, had none.
 bool Shapes::Lock() {
     const int fd = open(want_.c_str(), O_DIRECTORY | O_RDONLY | O_CLOEXEC);
     if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB) != 0) {
@@ -171,7 +170,19 @@ bool Shapes::Lock() {
     }
     owner_ = fd, dir_ = want_;
     Empty(dir_);
+    timespec t;   // a new session each time it's had: ft-handview never mixes up two holds' files
+    clock_gettime(CLOCK_REALTIME, &t);
+    session_ = uint64_t(t.tv_sec) * 1'000'000'000 + uint64_t(t.tv_nsec);
     return true;
+}
+
+void Shapes::Release() {
+    if (owner_ < 0) return;
+    for (auto &k : kept_) {
+        if (k.second.file == Kept::kWritten) unlink(File(k.first).c_str());
+        k.second.file = Kept::kNot;
+    }
+    close(owner_), owner_ = -1;
 }
 
 bool Shapes::Own(int64_t nowNs) {

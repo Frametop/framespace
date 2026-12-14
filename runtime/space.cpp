@@ -175,6 +175,8 @@ int Run(const Ask &ask) {
         tracking.Late(HandsLate(hands, cameraLook));
         panes::Panes panes;
         solids::Teller teller;
+        int64_t hiddenNs = 0;   // when the space went out of sight (0: in view), for the mesh folder's hand-off
+        constexpr int64_t kYieldNs = 2'000'000'000;
         trace::Trace trace;
         if (!eyes && status == 0 && !trace.Open(ask.trace)) std::fprintf(stderr, "space: can't write %s\n", ask.trace.c_str());
         int64_t listedAt = 0;   // what's drawn, in the trace
@@ -362,7 +364,16 @@ int Run(const Ask &ask) {
 
             // what's round the hands, for ft-handview to hide them behind
             teller.See(valid && show->visible() ? hands.hands() : std::vector<handcut::Hand>(), now);
-            if (shapes.Own(now) && teller.Due(now)) {
+            // Out of sight a while, it lets the hand mesh folder go for a server in view to have
+            // (another runtime's: each has its own), its things taken back from ft-handview first.
+            hiddenNs = show->visible() ? 0 : hiddenNs ? hiddenNs : now;
+            const bool yield = hiddenNs && now - hiddenNs >= kYieldNs;
+            if (yield && shapes.publishing()) {
+                teller.Tell(shapes.session(), {}, {}, now);
+                shapes.Release();
+                std::fprintf(stderr, "space: out of sight, hand mesh directory let go\n");
+            }
+            if (!yield && shapes.Own(now) && teller.Due(now)) {
                 head.pose = PoseOf(hp.mDeviceToAbsoluteTracking);
                 for (int e = 0; e < 2; ++e) head.eyeToHead[e] = PoseOf(vr::VRSystem()->GetEyeToHeadTransform(vr::EVREye(e)));
                 std::vector<world::Draw> list;
