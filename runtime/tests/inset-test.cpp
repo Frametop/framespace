@@ -87,9 +87,14 @@ int main() {
         for (int i : {0,1,2}) box.lo[i] = -.02f, box.hi[i] = .02f;
         box.world.m[3] = float(target.x), box.world.m[7] = float(target.y), box.world.m[11] = float(target.z);
         const double steepest = std::max({std::abs(mean.x),std::abs(mean.y),std::abs(mean.z)});
-        assert(std::abs(inset::Fixation(h,base,parallel,{box})-(metres-.02/steepest)) < 1e-3);
-        const double sheet = inset::Fixation(h,base,parallel,{});
-        assert(std::abs(sheet*-gaze::Rotate(h.pose,mean).z-1.5) < 1e-6);
+        const auto hit = inset::Fixation(h,base,parallel,{box});
+        assert(hit.from == inset::Depth::Box && std::abs(hit.metres-(metres-.02/steepest)) < 1e-3);
+        const auto sheet = inset::Fixation(h,base,parallel,{});
+        assert(sheet.from == inset::Depth::Sheet && std::abs(sheet.metres*-gaze::Rotate(h.pose,mean).z-1.5) < 1e-6);
+        inset::Fixations counts;
+        counts.Add(hit,parallel,aimed);
+        assert(counts.from[inset::Depth::Box] == 1 && counts.most > .25 &&
+               counts.Status().find("none/box/sheet 0/1/0") != std::string::npos);
     }
     // Nothing nearer than a quarter metre, and no depth leaves the pair alone.
     assert(gaze::Converge(h,inset::Forward(),sheetplan::kFar).Near(inset::Forward(),1e-6));

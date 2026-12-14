@@ -53,7 +53,8 @@ std::string Layer::Status() const {
     using std::to_string;
     return ", inset skips compact/outside/guard/busy/unseen/lost/overlap " +
            to_string(skips_.compact)+"/"+to_string(skips_.outside)+"/"+to_string(skips_.guard)+"/"+
-           to_string(skips_.busy)+"/"+to_string(skips_.unseen)+"/"+to_string(skips_.lost)+"/"+to_string(skips_.overlap);
+           to_string(skips_.busy)+"/"+to_string(skips_.unseen)+"/"+to_string(skips_.lost)+"/"+to_string(skips_.overlap) +
+           fixations_.Status();
 }
 
 bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, const Plan &base,
@@ -68,8 +69,9 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
     }
     const bool steering = eyes && eyes->tracking();
     const auto mean = eyes ? eyes->InsetRays() : Forward();
-    const double fixation = Fixation(p.head,base,mean,p.draws);
-    const auto rays = gaze::Converge(p.head,mean,fixation);
+    const Depth fixation = Fixation(p.head,base,mean,p.draws);
+    const auto rays = gaze::Converge(p.head,mean,fixation.metres);
+    if (steering) fixations_.Add(fixation,mean,rays);
     const Plan previous = steered_ == steering ? shown_ : Plan{};
     next_ = Choose(p.head,base,baseWidth,rays,previous,&skips_);
     // A second large glance can arrive before the spare is reusable.
@@ -80,7 +82,7 @@ bool Layer::Draw(const backend::Picture &p, const meshgpu::Renderer &renderer, c
         next_ = previous;
     }
     steered_ = steering;
-    if (eyes) eyes->InsetPlan(p.head,next_,rays,fixation);
+    if (eyes) eyes->InsetPlan(p.head,next_,rays,fixation.metres);
     if (!next_.any) return true;
     const bool reuse = active_ >= 0 && (next_.centre-shown_.centre).norm() < 1e-7 &&
                        std::abs(next_.width-shown_.width) < 1e-7 && (next_.out-shown_.out).norm() < 1e-7;

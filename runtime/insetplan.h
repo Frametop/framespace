@@ -3,6 +3,8 @@
 #pragma once
 
 #include "eyemath.h"
+#include <cstdio>
+#include <string>
 
 namespace inset {
 using avatar::Vec;
@@ -98,14 +100,48 @@ inline bool Useful(const Head &h, const Plan &p, int baseWidth) {
 
 // Where along the mean gaze the eyes meet: the nearest drawn surface, else
 // the sheet, which stands round the content (gaze::Converge).
-inline double Fixation(const Head &h, const Plan &p, const gaze::Pair &rays, const std::vector<world::Draw> &draws) {
+struct Depth {
+    double metres = sheetplan::kFar;
+    enum From { None, Box, Sheet } from = None;
+};
+
+inline Depth Fixation(const Head &h, const Plan &p, const gaze::Pair &rays, const std::vector<world::Draw> &draws) {
     const sheetplan::Look look(h);
     const Vec ray = gaze::Rotate(h.pose,gaze::Mean(rays));
     const double hit = focus::Distance(look.between,ray,draws,true);
-    if (hit < sheetplan::kFar) return hit;
+    if (hit < sheetplan::kFar) return {hit,Depth::Box};
     const double into = -ray.dot(p.out), away = (look.between-p.centre).dot(p.out);
-    return p.any && into > .1 && away > 0 ? away/into : sheetplan::kFar;
+    if (p.any && into > .1 && away > 0) return {away/into,Depth::Sheet};
+    return {};
 }
+
+// Aggregate counts for the status line: where each depth came from, how far
+// it was, and how far aiming turned each eye. No rays or places are kept.
+struct Fixations {
+    unsigned from[3] = {}, metres[5] = {};   // none/box/sheet; under .5, 1, 2, 4 m and beyond
+    double turned = 0, most = 0;              // degrees, summed over eyes and pictures, and the largest
+    unsigned eyes = 0;
+
+    void Add(const Depth &d, const gaze::Pair &raw, const gaze::Pair &aimed) {
+        ++from[d.from];
+        if (d.from != Depth::None) {
+            int i = 0;
+            for (double edge : {.5,1.,2.,4.}) i += d.metres >= edge;
+            ++metres[i];
+        }
+        for (int e : {0,1}) {
+            const double a = std::acos(std::clamp(raw.dir[e].dot(aimed.dir[e]),-1.,1.))/gaze::kDegree;
+            turned += a, most = std::max(most,a), ++eyes;
+        }
+    }
+    std::string Status() const {
+        char out[200];
+        std::snprintf(out,sizeof out,", fixation none/box/sheet %u/%u/%u, metres <.5/1/2/4/more %u/%u/%u/%u/%u, eyes turned mean/max %.2f/%.2f deg",
+                      from[0],from[1],from[2],metres[0],metres[1],metres[2],metres[3],metres[4],
+                      eyes ? turned/eyes : 0.,most);
+        return out;
+    }
+};
 
 // Aggregate rejection counts only. Never retain a rejected gaze ray.
 struct Skips {

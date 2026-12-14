@@ -26,6 +26,7 @@ private:
     } slots_[2];
     Pass pass_;
     Skips skips_;
+    Fixations fixations_;
     Plan shown_, next_;
     int active_ = -1, pending_ = -1, pick_ = -1;
     int density_ = 0;
